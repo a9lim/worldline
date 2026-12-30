@@ -72,7 +72,7 @@ fn updatePhotons(@builtin(global_invocation_id) gid: vec3u) {
     ph.posX += phVX * dt;
     ph.posY += phVY * dt;
 
-    // Age; boson-ledger.wgsl culls the pool once per frame
+    // Age; boson-ledger.wgsl culls the pool once per step
     ph.lifetime += dt;
     photons[i] = ph;
 }
@@ -132,10 +132,10 @@ fn updatePions(@builtin(global_invocation_id) gid: vec3u) {
     pi.wX = piWX; pi.wY = piWY;
     pi.posX += velX * dt;
     pi.posY += velY * dt;
-    pi.age += 1u;
+    pi.age += dt;
 
     // A lepton's age lives in its energy field (repurposed); boson-ledger.wgsl culls the
-    // pool once per frame
+    // pool once per step
     if (pi.kind == 1u) { pi.energy += dt; }
 
     pions[i] = pi;
@@ -153,7 +153,7 @@ fn decayPions(@builtin(global_invocation_id) gid: vec3u) {
     if ((piState.flags & 1u) == 0u) { return; }
     if (piState.kind != 0u) { return; } // only pions decay
 
-    // Decay on the pion's own clock: u.dt holds the whole frame's lab interval
+    // Decay on the pion's own clock: u.dt holds the whole step's lab interval
     // here, and the pion ages by Δτ = dt/γ of it. Pions always carry true
     // proper velocity, so they dilate whatever the Relativity toggle says.
     let isNeutral = abs(piState.charge) < EPSILON;
@@ -322,7 +322,7 @@ fn decayPions(@builtin(global_invocation_id) gid: vec3u) {
                     lep.charge = piDecayCharge; // +1 (positron) or -1 (electron)
                     lep.energy = 0.0;  // repurposed as lifetime tracker
                     lep.emitterId = piDecayEmitter2;
-                    lep.age = 0u;
+                    lep.age = 0.0;
                     lep.flags = 1u; // alive
                     lep.kind = 1u;  // lepton
                     lep._pad1 = 0u;

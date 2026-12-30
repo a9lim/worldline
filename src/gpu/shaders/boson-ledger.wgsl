@@ -4,7 +4,7 @@
 // account instead of deleting it.
 //
 // Entry points:
-//   cullBosons   — once per frame: photons past PHOTON_CULL_AGE and leptons past
+//   cullBosons   — once per step: photons past PHOTON_CULL_AGE and leptons past
 //                  LEPTON_CULL_AGE leave the pools into cosmoAccum (f32 bits, by
 //                  compare-and-swap), which the stats readback collects and clears:
 //                  [1] the culled energy that redshifts (photons, and leptons' kinetic

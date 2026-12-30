@@ -10,12 +10,11 @@ predictions live on in the oracles; what they measured on screen returns with 3.
 
 Steps 1, 2 and 2.5 come first (a9, 2026-12-30); 3 to 7 get talked through once they've landed.
 
-1. **A step schedule from the state.** The substep is chosen from the state alone (encounter times,
-   |v|/|a|, the gyroperiod, field stiffness, the radiation reaction's time scale) and subdivided
-   below the tick where needed; when the budget runs out a frame runs less simulated time and the
-   caption says so. The readbacks that make the dynamics frame-rate dependent (a_max, the Friedmann
-   density) move to the GPU or to step boundaries. Bitwise reproducibility isn't a goal (a9,
-   2026-10-27: it served replay, which was set aside).
+1. **A step schedule from the state** landed 2026-12-30 (MODEL.md, The step): steps of STEP_GRID·2^s
+   from the bodies' rates and the fields' grid, and when the budget runs out time slows and the
+   caption says so. Left over: the rate reaches the host a frame or two late, and the Friedmann
+   densities keep the ledger's frame cadence. Bitwise reproducibility isn't a goal (a9, 2026-10-27:
+   it served replay, which was set aside).
 2. **The history's reader as one timelike curve:** position, velocity and acceleration from one
    interpolant, with impulses as segment breaks. Sight reads through it too, so it lands early.
 

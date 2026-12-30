@@ -20,9 +20,10 @@ design system, build and deployment. `docs/MODEL.md` is the physics and its know
 - The tests sit where a failure would be silent (a conservation law, an analytic oracle, a round
   trip, CPU–GPU agreement, a structural invariant), one per mechanism. A snapshot of a tuned value
   fails on every retune and catches nothing silent, so there are none. The oracle page shares one
-  `GPUPhysics`, `reset()` between cases, which leaves the toggles, the modes and `_maxAccel` and
-  zeroes the pools' counts but not their contents: a case inherits what it doesn't set, and pool
-  entries past a count are an earlier case's.
+  `GPUPhysics`, `reset()` between cases, which leaves the toggles and the modes and zeroes the
+  pools' counts but not their contents: a case inherits what it doesn't set, and pool entries past
+  a count are an earlier case's. `update(dt)` alone takes eight substeps a grid unit until a readback
+  lands, so a case that reads one substep's result passes the count (`update(dt, 1)`).
 - WGSL compiles only in the browser, and a compile error is a validation error, not a throw (the
   oracle page fails the case it lands in).
 - `?perf` times every pass (`src/gpu/gpu-profiler.js`). Metal overlaps passes, so the spans are
@@ -81,6 +82,11 @@ tools/                   benchmarks, screenshots, colour-vision checks
   its passes read: `queue.writeBuffer()` lands before any of an encoder's passes. So a value that
   differs between passes of one substep travels by a copy, `clearBuffer()` or a dynamic offset
   into a static table (the FFT's stages: a write per stage once left Φ ≡ 0).
+- **The step is the state's** (MODEL.md, The step): `stepLevel()` picks each step on the grid
+  from the last readback's rate (`boris-fused.wgsl` reduces it), `gpu.step()` runs the steps a
+  frame owes within `sim.substepBudget`, and `_pace()` in `main.js` adapts the budget and reports
+  the pace to the caption. Pion and lepton ages are lab time (f32), so a pool entry written by hand
+  sets the age as a float.
 - **GPU times are f32 on a rolling epoch** of the world-line clock (lab time, or conformal time
   while the universe expands), rebased past 512 so stored times keep their precision.
   Only world-line samples, creation times and `deathTime` hold absolute GPU times.

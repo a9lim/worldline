@@ -215,7 +215,7 @@ fn emitBoostedLepton(pos: vec2<f32>, w: vec2<f32>, restSpeed: f32, dir: vec2<f32
     lep.charge = charge;
     lep.energy = 0.0;
     lep.emitterId = emitter;
-    lep.age = 0u; lep.flags = 1u;
+    lep.age = 0.0; lep.flags = 1u;
     lep.kind = 1u; lep._pad1 = 0u;
     pions[li] = lep;
     return vec3<f32>(1.0, lab.yz);
@@ -463,7 +463,7 @@ fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
                 pi.charge = piChg;
                 pi.energy = rs.yukawaRadAccum;
                 pi.emitterId = particleAux[i].particleId;
-                pi.age = 0u; pi.flags = 1u;
+                pi.age = 0.0; pi.flags = 1u;
                 pi.kind = 0u; pi._pad1 = 0u;
                 pions[piIdx] = pi;
 

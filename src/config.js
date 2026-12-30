@@ -32,13 +32,37 @@ export const PHOTON_QUANTUM = 0.02;         // a body's radiated energy leaves a
 export const MAX_SPEED_RATIO = 0.999;
 
 // ── Integrator ──
-export const PHYSICS_DT = 1 / 128;
-export const MAX_SUBSTEPS = 32;
+// The step is chosen from the state, never from the frame. Simulated time runs on a grid of
+// STEP_GRID, and a substep is STEP_GRID·2^s for the coarsest s with dt·rate ≤ 1, the rate the
+// state's (each body's, reduced in boris-fused.wgsl, and the fields' grid): one grid unit in 2^−s
+// substeps where the state is stiff, one step over 2^s units where it is calm, starting on a
+// multiple of them. The level refines at once and coarsens one level a step. A frame runs the
+// whole steps it owes, at most its budget of substeps; past that, time slows. A step spans at most
+// a 60 Hz frame's simulated time at the chosen speed (stepSpanLevel), so motion stays smooth when
+// slow. ("Tick" is a clock's: the beads.)
+export const STEP_GRID = 1 / 16;
+export const MAX_STEP_LEVEL = 6;                // at most 64 substeps a grid unit
+export const MAX_SPAN_LEVEL = 4;                // at most 16 grid units a step
+/** The coarsest level a step may take at a speed: 2^s grid units within a 60 Hz frame's time. */
+export function stepSpanLevel(speed) {
+    return Math.max(0, Math.min(MAX_SPAN_LEVEL, Math.floor(Math.log2(speed / 60 / STEP_GRID) + 1e-9)));
+}
+// The rate's terms, each the inverse of a substep's allowance: √(ε/|a|)·STEP_ETA_ACCEL (the drift
+// of one substep from the acceleration alone stays within ε·η²/2), a gyration's turn of
+// STEP_ETA_TURN rad, radiation reaction's damping τω² to STEP_ETA_DAMP, the fields' fastest
+// mode ω_max to STEP_ETA_FIELD rad (leapfrog is stable below 2)
+export const STEP_ETA_ACCEL = 0.25;
+export const STEP_ETA_TURN = 0.25;
+export const STEP_ETA_DAMP = 0.25;
+export const STEP_ETA_FIELD = 1;
+export const SUBSTEP_BUDGET = 32;               // substeps a frame may start with
+export const SUBSTEP_BUDGET_MAX = 512;
+export const BUDGET_LATE = 1 / 55;              // a frame interval past which the budget may shrink
+export const BUDGET_SOON = 1 / 70;              // and short of which it may grow
 export const SPEED_OPTIONS = [4, 8, 16, 32, 64];
 export const DEFAULT_SPEED_INDEX = 2; // 16x (displays as 1x)
 export const DEFAULT_SPEED_SCALE = SPEED_OPTIONS[DEFAULT_SPEED_INDEX];
 export const MAX_FRAME_DT = 1 / 16;             // frame delta cap
-export const ACCUMULATOR_CAP = 2;            // max accumulator as multiple of PHYSICS_DT * MAX_SUBSTEPS
 
 // ── Lengths ──
 // ε: numerical softening for particle–particle forces only.
@@ -52,7 +76,7 @@ export const SHEET_THICKNESS = 8;
 export const SHEET_THICKNESS_SQ = SHEET_THICKNESS * SHEET_THICKNESS;
 export const BH_PW_MIN_GAP = 0.25;           // floor for Paczynski-Wiita horizon gap
 export const BOSON_SOFTENING_SQ = 4;         // photon/pion gravitational lensing
-export const BOSON_MIN_AGE = 4;              // minimum age (substeps) before any absorption
+export const BOSON_MIN_AGE = 1 / 32;         // lab time before a boson can be absorbed
 
 // ── Particle Properties ──
 export const INERTIA_K = 0.4;                // I = (2/5)mr²

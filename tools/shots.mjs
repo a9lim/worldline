@@ -14,11 +14,12 @@
 //    accumulator += speedScale/60, gpu.step(), presetTick(). A preset's N frames are N*speed/60
 //    simulated time whatever the machine's frame rate (kibbleZurek and microlensing run longer).
 //  - After every frame the page waits out every readback in flight (every *Pending flag, and quench's
-//    _pending) and every pipeline still being built. The last substep's maxAccel sets the next frame's
-//    substep count and the ghost count sizes its arrays, so a readback landing a frame early or late
-//    would change the integration; and the Higgs passes don't run until their pipelines exist, a race
-//    with the first frames. reset() leaves maxAccel, the ghost count and the Higgs bath's noise key
-//    at the opening scene's values, so the page zeroes them after the preset loads, as a fresh page has them.
+//    _pending) and every pipeline still being built. The step's rate from the last readback sets the
+//    next step's level and the ghost count sizes its arrays, so a readback landing a frame early or
+//    late would change the integration; and the Higgs passes don't run until their pipelines exist, a
+//    race with the first frames. reset() leaves the ghost count and the Higgs bath's noise key at the
+//    opening scene's values, so the page zeroes them after the preset loads, as a fresh page has them.
+//    The frame's substep budget is the starting one, since the loop that adapts it is stubbed.
 //  - Math.random (only the Higgs initial noise uses it) is a seeded mulberry32, reseeded per preset.
 //  - The toast is suppressed (a quiet load), CSS transitions are off, the opening tilt is cancelled
 //    (a wheel event, as tour.mjs's __t.touch()), and the slow snapshots behind the caption and the
@@ -200,9 +201,9 @@ function driver() {
     sim._openingScene = false;
     await quiesce();
     const p = gp();
-    // A fresh page's values, not the opening scene's: reset() leaves these three, the last
-    // substep's acceleration, the ghost count, and the key of the Higgs bath's noise (one per substep)
-    p._maxAccel = 0; p._ghostCount = 0; p._noiseSeed = 0;
+    // A fresh page's values, not the opening scene's: reset() leaves these two, the ghost count
+    // and the key of the Higgs bath's noise (one per substep)
+    p._ghostCount = 0; p._noiseSeed = 0;
     sim.accumulator = 0;
     sim.fitCamera();
     if (view === 'spacetime') {

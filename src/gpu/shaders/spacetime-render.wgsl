@@ -1156,7 +1156,7 @@ fn vs_boson(@builtin(vertex_index) vid: u32, @builtin(instance_index) idx: u32) 
         let w = vec2(p.wX, p.wY);
         invGamma = inverseSqrt(1.0 + dot(w, w));
         vel = w * invGamma;
-        age = f32(p.age) * PHYSICS_DT;
+        age = p.age;
         let lepton = p.kind == 1u;
         rgb = select(select(INK_MULBERRY_L, INK_MULBERRY_D, dk), select(INK_VERDIGRIS_L, INK_VERDIGRIS_D, dk), lepton);
         strength = 0.8;

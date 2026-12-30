@@ -2,11 +2,16 @@
 // Eliminates 2 extra compute passes + 4 redundant global memory loads/stores.
 // Each thread processes its own particle with no cross-thread dependency.
 //
-// Replaces the separate: borisHalfKick → borisRotate → borisHalfKick dispatch sequence.
+// It also reduces the step's rate, the largest over bodies and over the substeps since the last readback of what
+// each asks of the substep (config.js, Integrator): √(|a|/ε) for its acceleration, its turn
+// rate ω for a gyration, τω² for radiation reaction's damping, each over its allowance. Every
+// force has been summed into totalForce by now, external and field forces included. A prescribed
+// body is put back on its curve after the step, so it asks nothing.
 
 @group(0) @binding(0) var<uniform> uniforms: SimUniforms;
 @group(0) @binding(1) var<storage, read_write> particles: array<ParticleState>;
 @group(0) @binding(2) var<storage, read_write> allForces: array<AllForces>;
+@group(0) @binding(3) var<storage, read_write> stepRate: array<atomic<u32>>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -36,9 +41,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // ── Step 2: Boris rotation ──
     let hasMag = hasToggle0(MAGNETIC_BIT) || uniforms.extBz != 0.0;
     let hasGM = hasToggle0(GRAVITOMAG_BIT);
+    let q = particles[idx].charge;
+    let relOn = hasToggle0(RELATIVITY_BIT);
+    // The turn rate ω = 2|t|/γ (the rotation is 2·atan(t·dt/γ))
+    var omega: f32 = 0.0;
 
     if (hasMag || hasGM) {
-        let q = particles[idx].charge;
         let totalBz = af.bFields.x;
         let totalBgz = af.bFields.y;
 
@@ -47,8 +55,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (hasGM) { t += 2.0 * totalBgz; }
 
         if (t != 0.0) {
-            let relOn = hasToggle0(RELATIVITY_BIT);
             let gamma = select(1.0, sqrt(1.0 + wx * wx + wy * wy), relOn);
+            omega = 2.0 * abs(t) / gamma;
             t *= dt / gamma;
             let s = 2.0 * t / (1.0 + t * t);
 
@@ -69,4 +77,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Write velocity back once (saved: 2 extra struct stores)
     particles[idx].velWX = wx;
     particles[idx].velWY = wy;
+
+    // The rate this body asks of the substep (positive floats order as their bits do)
+    if ((particles[idx].flags & FLAG_PRESCRIBED) != 0u) { return; }
+    let accelOverSoft = sqrt(fx * fx + fy * fy) * invM / uniforms.softening;
+    var rate = max(sqrt(accelOverSoft) * STEP_RATE_ACCEL, omega * STEP_RATE_TURN);
+    if (hasToggle0(RADIATION_BIT) && q != 0.0) {
+        let tau = 2.0 / 3.0 * q * q * invM;
+        rate = max(rate, tau * max(omega * omega, accelOverSoft) * STEP_RATE_DAMP);
+    }
+    if (rate == rate && rate < 1e20) { atomicMax(&stepRate[0], bitcast<u32>(rate)); }
 }

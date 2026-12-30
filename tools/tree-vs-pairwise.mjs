@@ -24,7 +24,7 @@ await page.goto(url + '?perf', { waitUntil: 'networkidle' });
 const fn = async ({ N, scene, thetas, timing, rounds }) => {
   const { default: GPUPhysics } = await import('/worldline/src/gpu/gpu-physics.js');
   const { TOGGLE_KEYS } = await import('/worldline/src/physics-contract.js');
-  const { PHYSICS_DT, BOUND_LOOP } = await import('/worldline/src/config.js');
+  const { STEP_GRID, BOUND_LOOP } = await import('/worldline/src/config.js');
   const { PARTICLE_STATE_SIZE } = await import('/worldline/src/gpu/gpu-buffers.js');
   if (!window.__dev) {
     const adapter = await navigator.gpu.requestAdapter();
@@ -88,7 +88,7 @@ const fn = async ({ N, scene, thetas, timing, rounds }) => {
       perf.reset();
       for (let i = 0; i < n; i++) {
         perf.frameBegin(performance.now());
-        gp.update(PHYSICS_DT);
+        gp.update(STEP_GRID);
         perf.frameEnd(1);
         await device.queue.onSubmittedWorkDone();
         await new Promise((r) => setTimeout(r, 3));

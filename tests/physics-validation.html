@@ -36,7 +36,7 @@ import GPUPhysics from './src/gpu/gpu-physics.js';
 import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 import {
     PION_HALF_LIFE, BOSON_CHARGE, SHEET_THICKNESS, SHEET_THICKNESS_SQ, SOFTENING_SQ, BOUND_LOOP, TORUS,
-    GPU_SCALAR_GRID, PHYSICS_DT, WORLDLINE_LEN, INERTIA_K, COL_MERGE,
+    GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE,
     GPU_MAX_PHOTONS, PHOTON_CULL_AGE,
 } from './src/config.js';
 import { WL_STRIDE } from './src/gpu/gpu-constants.js';
@@ -96,7 +96,6 @@ async function makeSim({ on = [], params = {}, domainW = 64, domainH = 48, bound
     }
     const gp = _gp;
     gp.reset();
-    gp._maxAccel = 0;                       // the first substep count reads the last frame's
     gp.boundaryMode = boundary;
     gp.topologyMode = TORUS;
     gp.treeOverride = tree;
@@ -169,7 +168,7 @@ function addPions(gp, list) {
         const b = i * 12;
         f[b] = p.x; f[b + 1] = p.y; f[b + 2] = p.wx; f[b + 3] = p.wy;
         f[b + 4] = p.mass; f[b + 5] = p.charge; f[b + 6] = 0;
-        u[b + 7] = 0xFFFFFFFF; u[b + 8] = 100; u[b + 9] = 1; u[b + 10] = p.kind ?? 0; u[b + 11] = 0;
+        u[b + 7] = 0xFFFFFFFF; f[b + 8] = 1; u[b + 9] = 1; u[b + 10] = p.kind ?? 0; u[b + 11] = 0;   // past the minimum age
     });
     gp.device.queue.writeBuffer(gp.buffers.pionPool, 0, buf);
     gp.device.queue.writeBuffer(gp.buffers.piCount, 0, new Uint32Array([list.length]));
@@ -217,11 +216,11 @@ function vCircRel(k, r, m) {
     return Math.sqrt((-s * s + Math.sqrt(s ** 4 + 4 * s * s)) / 2);
 }
 
-/** Advance lab time T in frames of dt. */
-async function run(gp, T, dt) {
+/** Advance lab time T in steps of dt, each of `substeps` (else from the state's rate). */
+async function run(gp, T, dt, substeps) {
     const frames = Math.round(T / dt);
     for (let i = 0; i < frames; i++) {
-        gp.update(dt);
+        gp.update(dt, substeps);
         if ((i & 63) === 63) await gp.device.queue.onSubmittedWorkDone();
     }
     await gp.device.queue.onSubmittedWorkDone();
@@ -429,7 +428,7 @@ cases.push({
         gp.addParticle({ x: obs[0], y: obs[1], mass: 1e6, charge: q, bornAt: -Infinity });
         const rows = [];
         for (const T of [3, 17, 31]) {
-            await run(gp, T - gp.simTime, 0.25);
+            await run(gp, T - gp.simTime, 0.25, 1);
             const F = await coulombOnSlot1(gp), want = lwForceFromCurve(c, Q, q, obs, gp.simTime - 0.25);
             rows.push({ F, want, err: Math.hypot(F[0] - want[0], F[1] - want[1]) / Math.hypot(...want) });
         }
@@ -492,7 +491,7 @@ cases.push({
             dx = Math.min(dx, W - dx); dy = Math.min(dy, W - dy);
             if (dx * dx + dy * dy < (bodies[i].r + bodies[j].r) ** 2) want++;
         }
-        gp.update(1 / 1024);
+        gp.update(1 / 1024, 1);   // the counter holds the last substep's pairs
         const got = new Uint32Array(await readBuffer(gp, gp.buffers.collisionPairCounter, 4))[0];
         const pair = await makeSim({ params: { collisionMode: COL_MERGE }, domainW: 64, domainH: 64, boundary: 1 });
         pair.addParticle({ x: 30, y: 32, vx: 0.1, mass: 1 });
@@ -733,7 +732,7 @@ cases.push({
         gp.addParticle({ x: 20, y: 20, mass: 5 });
         gp.addParticle({ x: 41.3, y: 30.2, mass: 8 });
         gp.addParticle({ x: 50, y: 9.7, mass: 3 });
-        await run(gp, 2 * PHYSICS_DT, PHYSICS_DT);
+        await run(gp, 2 * STEP_GRID, STEP_GRID);
         const N = GPU_SCALAR_GRID, g = gp._gravGrid;
         const mass = new Float32Array(await readBuffer(gp, g.massGrid, N * N * 4));
         const phiP = new Float32Array(await readBuffer(gp, g.phiP, N * N * 4));

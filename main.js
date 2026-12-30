@@ -6,7 +6,7 @@ import EffectivePotentialPlot from './src/effective-potential.js';
 import StatsDisplay from './src/stats-display.js';
 import { setupUI } from './src/ui.js';
 import { init as initI18n, setLang as setI18nLang, getLang as getI18nLang, t as tI18n, onChange as onI18nChange } from './src/i18n.js';
-import { WORLD_SCALE, DEFAULT_DOMAIN, ZOOM_MIN, ZOOM_MAX, WHEEL_ZOOM_IN, DEFAULT_SPEED_SCALE, DEFAULT_SPEED_INDEX, PHYSICS_DT, MAX_SUBSTEPS, MAX_FRAME_DT, ACCUMULATOR_CAP, COL_PASS, BOUND_DESPAWN, TORUS, STATS_THROTTLE_MASK, BOSON_CHARGE, MAX_SPEED_RATIO } from './src/config.js';
+import { WORLD_SCALE, DEFAULT_DOMAIN, ZOOM_MIN, ZOOM_MAX, WHEEL_ZOOM_IN, DEFAULT_SPEED_SCALE, DEFAULT_SPEED_INDEX, SUBSTEP_BUDGET, SUBSTEP_BUDGET_MAX, BUDGET_LATE, BUDGET_SOON, MAX_FRAME_DT, COL_PASS, BOUND_DESPAWN, TORUS, STATS_THROTTLE_MASK, BOSON_CHARGE, MAX_SPEED_RATIO } from './src/config.js';
 import { createPhysicsSettings } from './src/physics-settings.js';
 import { loadState, quickSave, quickLoad, downloadState, uploadState } from './src/save-load.js';
 import GPUBackend from './src/gpu/gpu-backend.js';
@@ -139,6 +139,15 @@ class Simulation {
         this.lastTime = 0;
         this.running = true;
         this.accumulator = 0;
+        // The frame's budget of substeps and the pace (_pace()): the last frame whose GPU work
+        // was submitted and the last known done, and simulated time run and asked, each
+        // smoothed; the caption shows the pace when slow
+        this.substepBudget = SUBSTEP_BUDGET;
+        this._gpuFrame = 0;
+        this._gpuDone = 0;
+        this._ranAvg = 0;
+        this._wantAvg = 0;
+        this.pace = 1;
         this._hidden = false;
         this._loopScheduled = false; // prevent duplicate rAF chains
         this._sbFrame = 0;
@@ -619,7 +628,8 @@ class Simulation {
     }
 
     _loopBody(timestamp) {
-        const rawDt = Math.min((timestamp - this.lastTime) / 1000, MAX_FRAME_DT);
+        const interval = (timestamp - this.lastTime) / 1000;
+        const rawDt = Math.min(interval, MAX_FRAME_DT);
         this.lastTime = timestamp;
 
         const gpu = this.gpu;
@@ -629,20 +639,43 @@ class Simulation {
         }
         const perf = this.perf;
         if (perf) { perf.frameBegin(timestamp); this._perfSubsteps = gpu.physics.substepsRun; }
-        try { this._frame(rawDt, gpu, perf); }
+        try { this._frame(rawDt, gpu, perf, interval); }
         finally { perf?.frameEnd(gpu.physics.substepsRun - this._perfSubsteps); }
     }
 
-    _frame(rawDt, gpu, perf) {
+    /**
+     * The frame's budget of substeps keeps frames near 60 Hz or better, and the pace follows
+     * what ran. A frame later than BUDGET_LATE whose predecessor's GPU work wasn't done by the
+     * time it stepped means the step holds the GPU back, and the budget shrinks by a fifth; a
+     * frame the budget bound that came sooner than BUDGET_SOON grows it by an eighth. Either
+     * signal alone misleads: a throttled or CPU-bound page has long frames the GPU didn't cause,
+     * and a GPU kept fully busy at 120 Hz is always a little behind. A calm scene's steps span
+     * several grid units, so even a budget of one keeps much of its time. The pace is simulated time
+     * run over time asked, smoothed over about twenty frames.
+     */
+    _pace(interval, want, ran) {
+        const { used, bound } = this.gpu.lastStep;
+        const behind = this._gpuDone < this._gpuFrame;
+        if (behind && interval > BUDGET_LATE && used > 1) this.substepBudget = Math.floor(this.substepBudget * 0.8);
+        else if (bound && interval < BUDGET_SOON) this.substepBudget += Math.max(1, this.substepBudget >> 3);
+        this.substepBudget = Math.min(SUBSTEP_BUDGET_MAX, Math.max(1, this.substepBudget));
+        this._ranAvg += (ran - this._ranAvg) * 0.05;
+        this._wantAvg += (want - this._wantAvg) * 0.05;
+        this.pace = this._wantAvg > 0 ? Math.min(1, this._ranAvg / this._wantAvg) : 1;
+    }
+
+    _frame(rawDt, gpu, perf, interval = rawDt) {
         if (this.running) {
             this._dirty = true;
-            this.accumulator += rawDt * this.speedScale;
-            const maxAccum = PHYSICS_DT * MAX_SUBSTEPS * ACCUMULATOR_CAP;
-            if (this.accumulator > maxAccum) this.accumulator = maxAccum;
+            const want = rawDt * this.speedScale;
+            this.accumulator += want;
             perf?.phase('step');
-            gpu.step(this);
+            this._pace(interval, want, gpu.step(this));
             if (this.presetTick) this.presetTick();
             perf?.phase('frame');
+        } else {
+            this.pace = 1;
+            this._ranAvg = this._wantAvg = 0;
         }
 
         this.input.pollGPUHitResult();
@@ -663,6 +696,11 @@ class Simulation {
             perf?.phase('render');
             gpu.render(this);
             perf?.mark('firstFrame');
+        }
+        // The frame's GPU work, which the next frame's _pace asks after
+        if (this.running) {
+            const id = ++this._gpuFrame;
+            gpu.device.queue.onSubmittedWorkDone().then(() => { this._gpuDone = id; });
         }
     }
 }

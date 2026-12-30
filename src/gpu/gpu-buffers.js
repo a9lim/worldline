@@ -261,8 +261,8 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     // ── Phase 4: 1PN velocity-Verlet correction ──
     const f1pnOld = storageBuffer('f1pnOld', FLOAT_SIZE, maxParticles * 2);
 
-    // Max acceleration for adaptive substepping (single u32, atomicMax in force shader)
-    const maxAccelBuffer = storageBuffer('maxAccel', UINT_SIZE, 1);
+    // The step's rate since the last readback (one f32 as u32 bits, atomicMax in boris-fused.wgsl)
+    const stepRateBuffer = storageBuffer('stepRate', UINT_SIZE, 1);
 
     // ── Boson pool buffers (Phase 4: packed photon/pion structs) ──
     // Photon pool: array<Photon, GPU_MAX_PHOTONS> (32 bytes each)
@@ -342,7 +342,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         // Stats
         statsBuffer, statsStagingA, statsStagingB,
         // Adaptive substepping
-        maxAccelBuffer,
+        stepRateBuffer,
         // Ghost generation
         ghostCounter, ghostOriginalIdx, radiusMax,
         ghostState, ghostAux, ghostDerived,

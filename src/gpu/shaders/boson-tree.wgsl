@@ -221,7 +221,7 @@ fn applyPionPionCoulomb(@builtin(global_invocation_id) gid: vec3u) {
 // Pairwise scan over pion pool (pions + leptons, PION_POOL_CAP entries).
 /** A pion or lepton that can annihilate: alive, charged, past the minimum age. */
 fn annihilable(p: Pion) -> bool {
-    return (p.flags & 1u) != 0u && abs(p.charge) >= EPSILON && p.age >= BOSON_MIN_AGE;
+    return (p.flags & 1u) != 0u && abs(p.charge) >= EPSILON && p.age >= BOSON_MIN_AGE_TIME;
 }
 
 /**
@@ -329,7 +329,7 @@ fn annihilatePions(@builtin(global_invocation_id) gid: vec3u) {
         let ePhRest = mInv * 0.5;
 
         // Random rest-frame angle from hash
-        let rng = pcgRand((i * 73856093u) ^ (pi1.age * 19349663u));
+        let rng = pcgRand((i * 73856093u) ^ (bitcast<u32>(pi1.age) * 19349663u));
         let angle = rng * TWO_PI;
         let cosA = cos(angle);
         let sinA = sin(angle);

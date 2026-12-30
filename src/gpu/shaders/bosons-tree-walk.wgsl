@@ -84,7 +84,7 @@ fn updatePhotonsTree(@builtin(global_invocation_id) gid: vec3u) {
     ph.velX = phVX; ph.velY = phVY;
     ph.posX += phVX * dt;
     ph.posY += phVY * dt;
-    ph.lifetime += dt;   // boson-ledger.wgsl culls the pool once per frame
+    ph.lifetime += dt;   // boson-ledger.wgsl culls the pool once per step
     photons[i] = ph;
 }
 
@@ -166,7 +166,7 @@ fn updatePionsTree(@builtin(global_invocation_id) gid: vec3u) {
     pi.wX = piWX; pi.wY = piWY;
     pi.posX += velX * dt;
     pi.posY += velY * dt;
-    pi.age += 1u;
+    pi.age += dt;
 
     // A lepton's age lives in its energy field; boson-ledger.wgsl culls the pool
     if (pi.kind == 1u) { pi.energy += dt; }

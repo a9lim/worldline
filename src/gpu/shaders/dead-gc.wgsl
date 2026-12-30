@@ -1,6 +1,6 @@
 // ─── Dead Particle Garbage Collection ───
 // Transitions RETIRED particles to FREE when their signal delay history expires.
-// Runs once per frame (not per substep).
+// Runs once per step (not per substep).
 
 // Constants provided by generated wgslConstants block.
 

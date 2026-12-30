@@ -43,9 +43,8 @@ const LIST_MAX: u32 = 512u;        // list entries summed at a time
 @group(1) @binding(2) var<storage, read_write> derived_in: array<ParticleDerived>;
 @group(1) @binding(3) var<storage, read_write> treeCount: array<u32>;
 
-// Group 2: force accumulators + maxAccel — 2 bindings (radiationState removed, jerk now in AllForces)
+// Group 2: force accumulators
 @group(2) @binding(0) var<storage, read_write> allForces: array<AllForces>;
-@group(2) @binding(1) var<storage, read_write> maxAccel: array<atomic<u32>>;
 
 // Group 3: world lines (shared-worldline.wgsl)
 @group(3) @binding(0) var<storage, read_write> wlData: array<f32>;
@@ -633,13 +632,4 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
 
     // Write accumulated forces back to global memory ONCE
     allForces[o.idx] = out;
-
-    // Adaptive substepping: atomicMax of |F/m| as fixed-point u32
-    let totalFSq = out.totalForce.x * out.totalForce.x + out.totalForce.y * out.totalForce.y;
-    let invMass = derived_in[o.idx].invMass;
-    let accelSq = totalFSq * invMass * invMass;
-    if (accelSq == accelSq && accelSq < 1e20) {
-        let accelBits = bitcast<u32>(sqrt(accelSq));
-        atomicMax(&maxAccel[0], accelBits);
-    }
 }

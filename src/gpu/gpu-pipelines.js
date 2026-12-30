@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 225;
+const SHADER_VERSION = 226;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -122,16 +122,16 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     // --- pairForce (4 bind groups) ---
     // Group 0: uniforms
     // Group 1: particleState (rw) + derived (rw) + particleAux (rw) = 3 storage
-    // Group 2: allForces (rw) + maxAccel (rw) = 2 storage
+    // Group 2: allForces (rw) = 1 storage
     // Group 3: wlData (rw) + wlMeta (rw) + wlHints (rw) = 3 storage
-    // Total: 8 storage buffers per stage
+    // Total: 7 storage buffers per stage
     // Prepend the world-line readers (delayedState) and the 1PN pair forces
     const pairForceCode = commonWGSL + '\n' + forceIncludes + '\n'
         + await fetchShader('pair-force.wgsl');
     const pairForce = await (async () => {
         const module = device.createShaderModule({ label: 'pairForce', code: pairForceCode });
         const layouts = [['uniform'], ['storage', 'storage', 'storage'],
-            ['storage', 'storage'], ['storage', 'storage', 'storage']];
+            ['storage'], ['storage', 'storage', 'storage']];
         const bindGroupLayouts = layouts.map((entries, groupIdx) =>
             device.createBindGroupLayout({
                 label: `pairForce_group${groupIdx}`,
@@ -184,9 +184,9 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     // --- borisFused ---
     // Fused halfKick1 + borisRotate + halfKick2 in one pass.
     // Eliminates 2 extra dispatches + barrier overhead + redundant global memory loads.
-    // uniforms + particleState (rw) + allForces (rw) = 2 storage (same as individual shaders)
+    // uniforms + particleState (rw) + allForces (rw) + the step's rate (rw) = 3 storage
     const borisFused = await makePipeline('borisFused', 'boris-fused.wgsl', [
-        ['uniform', 'storage', 'storage'],
+        ['uniform', 'storage', 'storage', 'storage'],
     ]);
 
     return {
@@ -247,7 +247,7 @@ export async function createTreeBuildPipelines(device, wgslConstants = '', items
  * Bind groups:
  *   Group 0: nodes (ro) + uniforms = 1 storage + 1 uniform
  *   Group 1: particleState + the tree's sorted keys + derived + axYukMod + the tree's body count = 5 storage
- *   Group 2: allForces (rw) + maxAccel (rw) = 2 storage
+ *   Group 2: allForces (rw) = 1 storage
  *   Group 3: wlData (rw) + wlMeta (rw) = 2 storage
  *   Total: 10 storage buffers + 1 uniform
  */
@@ -277,12 +277,11 @@ export async function createTreeForcePipeline(device, wgslConstants = '') {
         ],
     });
 
-    // Group 2: force accumulators + maxAccel (radiationState removed — jerk now in AllForces)
+    // Group 2: force accumulators
     const group2Layout = device.createBindGroupLayout({
         label: 'treeForce_group2',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // allForces
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // maxAccel
         ],
     });
 

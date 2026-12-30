@@ -54,9 +54,8 @@ var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
 @group(1) @binding(1) var<storage, read_write> derived: array<ParticleDerived>;
 @group(1) @binding(2) var<storage, read_write> particleAux: array<ParticleAux>;
 
-// Bind group 2: force accumulators + maxAccel — 2 bindings
+// Bind group 2: force accumulators
 @group(2) @binding(0) var<storage, read_write> allForces: array<AllForces>;
-@group(2) @binding(1) var<storage, read_write> maxAccel: array<atomic<u32>>;
 
 // Bind group 3: world lines (shared-worldline.wgsl) and the per-pair light-cone hints, each
 // pair's bracket kept for its next call (in a crowded scene the paths curve too much over a
@@ -401,7 +400,6 @@ fn main(
         var pAngVel: f32 = 0.0;
         var pMagMom: f32 = 0.0;
         var pAngMom: f32 = 0.0;
-        var pInvMass: f32 = 0.0;
         // Pre-hoisted tidal locking constant: ri5 = mass^(5/3) = bodyRadiusSq^2 * bodyRadius
         var pRi5: f32 = 0.0;
 
@@ -417,7 +415,6 @@ fn main(
             pAngVel = d.angVel;
             pMagMom = d.magMoment;
             pAngMom = d.angMomentum;
-            pInvMass = d.invMass;
             let pBodyRSq = d.bodyRSq;
             pRi5 = pBodyRSq * pBodyRSq * sqrt(pBodyRSq);
         }
@@ -611,15 +608,6 @@ fn main(
             );
 
             allForces[idx] = af;
-
-            // Adaptive substepping: atomicMax of |F/m|^2 as fixed-point u32
-            let totalFSq = af.totalForce.x * af.totalForce.x + af.totalForce.y * af.totalForce.y;
-            let accelSq = totalFSq * pInvMass * pInvMass;
-            // Guard against NaN/Inf which would corrupt adaptive stepping
-            if (accelSq == accelSq && accelSq < 1e20) {
-                let accelBits = bitcast<u32>(sqrt(accelSq));
-                atomicMax(&maxAccel[0], accelBits);
-            }
         }
     }
 }

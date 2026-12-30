@@ -1,7 +1,7 @@
 // usage: node bench-b2b.mjs OUTDIR URL_A URL_B [scenarios.json] [reps=2] [names,…]
 // Times each benchmark scenario's physics step and render back to back on tree A, then tree B,
 // alternating: after the scenario's steps and warm-up the loop stops, and 40 calls of
-// sim.gpu.stepOnce (one PHYSICS_DT) or sim.gpu.render run one after another, seven times each,
+// sim.gpu.stepOnce (one STEP_GRID) or sim.gpu.render run one after another, seven times each,
 // wall time per call after onSubmittedWorkDone. The GPU's clocks are up, so this reads what the
 // work costs rather than what a light scene's idle clocks make it read live.
 // Prints the lowest of the seven per run, every run, for A → B. No ?perf.

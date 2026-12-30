@@ -174,6 +174,30 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - **A prescribed body** sources every law and responds to nothing; the agent that drives it pays
   W = Δ(γm) − ∫F_other·v dt (Jackson's prescribed currents), the inertial term included.
 
+## The step
+
+- Simulated time runs on a grid of 1/16 (`STEP_GRID`). A step's substep is STEP_GRID·2^s: one
+  grid unit in 2^−s substeps where the state is stiff, one substep over 2^s units where it is
+  calm, starting on a multiple of them; at most 64 substeps a unit, 16 units a step, and a 60 Hz
+  frame's simulated time at the chosen speed, so slow motion stays smooth.
+- s is the coarsest level with dt·rate ≤ 1. Each body's rate is the largest of √(|a|/ε)/η, its
+  gyrofrequency 2|t|/γ over η, and with Radiation on τ·max(ω², |a|/ε)/η for the reaction's time
+  τ = 2q²/3m, reduced on the GPU (`boris-fused.wgsl`); the fields' is their grid's fastest mode,
+  √(4/Δx² + 4/Δy² + m²)/η. η is 1/4 for bodies and 1 for the fields, and prescribed bodies don't
+  vote. The level refines at once and coarsens one level a step.
+- The bodies' rate reaches the host by readback, a frame or two late, so a run's steps still
+  depend a little on the frame rate: an eccentric binary run to t = 240 lands within 0.007 of
+  itself at 30, 60 and 144 Hz, against 0.095 from a 1/1024-step reference. Until the first readback
+  after a reset a grid unit takes eight substeps.
+- A frame runs the whole steps it owes, within a budget of substeps that keeps frames near 60 Hz:
+  it shrinks by a fifth when a frame comes late with the previous frame's GPU work unfinished, and
+  grows by an eighth when it binds on a frame that came quickly. When it binds, simulated time
+  slows rather than the step growing, and the caption gives the pace as "time X×".
+- Once a step: pool culls and packing, pion decay (on dt/γ, exact for any dt), the boson
+  interaction, dead-slot collection and the readback; expansion's Strang split too.
+- The Friedmann closure's densities arrive with the ledger's readback, every eighth frame, scaled
+  as a⁻³ and a⁻⁴ in between: the dynamics' one remaining frame cadence.
+
 ## The ledger
 
 E is rest plus kinetic, spin, each force's conserved energy (T + V; with Relativity, Darwin's
@@ -194,9 +218,8 @@ drift there means nothing.
   time-odd force within about 2ε.
 - Inside a horizon Paczyński–Wiita's gap pins and the force plateaus at about 16·m_i m_j; captures
   turn the plateau's work into mass, and that loop is the runaway in crowded black-hole scenes.
-- The step depends on the wall clock (a frame's simulated time split into at most 32 substeps of
-  √(ε/a_max), from a readback a frame old), so the same run takes different steps at different
-  frame rates, and when the cap binds accuracy goes rather than time slowing.
+- An encounter that stiffens within a step is integrated at the level chosen before it until the
+  rate's readback arrives, a frame or two later, so a fast flyby's first steps are coarse.
 - A pool full of live bosons drops a multi-product event's products.
 
 ## Aims for new work
@@ -217,8 +240,8 @@ ratification (roadmap step 3).
    operator that makes it and checked against an independently predicted number; checked against
    its own meters alone, closure is a tautology.
 4. **Time slows before accuracy goes:** when the step budget runs out, a frame runs less simulated
-   time and the caption says so, so a figure behaves the same at any frame rate. Today accuracy
-   goes instead (Known faults).
+   time and the caption says so, so a scene behaves the same at any frame rate. Holds since
+   roadmap step 1, up to the rate's readback latency (The step).
 5. **Causality as a gate:** no source acts before light from its creation arrives, and a removed one
    acts until light from its removal has passed.
 6. **Off before wired:** where the coupling behind a bug is itself wrong, a fix that wires it up

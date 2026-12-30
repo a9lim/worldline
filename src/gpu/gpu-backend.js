@@ -3,7 +3,7 @@
  * to the Simulation — stepping, event readbacks, rendering, stats, auto-save.
  */
 import {
-    PHYSICS_DT,
+    STEP_GRID, stepSpanLevel,
     STATS_THROTTLE_MASK, INERTIA_K, EPSILON, BOUND_LOOP, TORUS,
 } from '../config.js';
 import GPUPhysics, { LENS_RES } from './gpu-physics.js';
@@ -51,6 +51,7 @@ export default class GPUBackend {
         this.renderer = renderer;
         this.autoSave = null;
         this._autoSaveCounter = 0;
+        this.lastStep = { used: 0, bound: false };
     }
 
     canAddParticle() {
@@ -102,15 +103,16 @@ export default class GPUBackend {
     }
 
     /**
-     * Advance by dt; under expansion the camera follows the universe's growth. The universe
-     * grows once per update(), so a frame with H·dt above EXPANSION_STEP is split: the split
-     * between the stretch and the dynamics, and Hubble friction, stay accurate to that.
+     * Advance by dt (a step); under expansion the camera follows the universe's growth. The
+     * universe grows once per update(), so a step with H·dt above EXPANSION_STEP is split: the
+     * split between the stretch and the dynamics, and Hubble friction, stay accurate to that.
      */
-    _advance(sim, dt) {
+    _advance(sim, dt, substeps) {
         const a0 = this.physics.scaleA;
         const H = this.physics.expanding ? this.physics.cosmology.H : 0;
         const chunks = H > 0 ? Math.min(MAX_EXPANSION_CHUNKS, Math.ceil(H * dt / EXPANSION_STEP)) : 1;
-        for (let i = 0; i < chunks; i++) this.physics.update(dt / chunks);
+        if (chunks === 1) this.physics.update(dt, substeps);
+        else for (let i = 0; i < chunks; i++) this.physics.update(dt / chunks);
         const a1 = this.physics.scaleA;
         if (a1 !== a0) {
             this.renderer.setDomain(this.physics.domainW, this.physics.domainH);
@@ -123,16 +125,34 @@ export default class GPUBackend {
     }
 
     stepOnce(sim) {
-        this._advance(sim, PHYSICS_DT);
+        this._advance(sim, STEP_GRID);
     }
 
+    /**
+     * Run the whole steps the accumulator holds (physics.stepLevel), as far as the frame's
+     * budget of substeps (sim.substepBudget) allows; the first always runs. A step over more
+     * time than the accumulator holds waits for the next frame. When the budget binds, the
+     * accumulator keeps only its fraction of a grid unit, so time slows rather than the step
+     * growing. Returns the simulated time run; lastStep holds the substeps it took and whether
+     * the budget bound.
+     */
     step(sim) {
         this.physics.setCamera(sim.spacetime ? sim.spacetime.planeBox() : sim.camera);
-        const substeps = Math.floor(sim.accumulator / PHYSICS_DT);
-        if (substeps > 0) {
-            this._advance(sim, PHYSICS_DT * substeps);
-            sim.accumulator -= substeps * PHYSICS_DT;
+        const span = stepSpanLevel(sim.speedScale);
+        let ran = 0, used = 0, bound = false;
+        for (;;) {
+            const s = this.physics.stepLevel(span);
+            const dt = s > 0 ? STEP_GRID * (1 << s) : STEP_GRID, n = s < 0 ? 1 << -s : 1;
+            if (sim.accumulator < dt) break;
+            if (used > 0 && used + n > sim.substepBudget) { bound = true; break; }
+            this._advance(sim, dt, n);
+            used += n;
+            ran += dt;
+            sim.accumulator -= dt;
         }
+        if (bound) sim.accumulator %= STEP_GRID;
+        this.lastStep.used = used;
+        this.lastStep.bound = bound;
 
         this._processKugelblitzEvents(sim);
 
@@ -140,6 +160,7 @@ export default class GPUBackend {
             this._autoSaveCounter = 0;
             this.physics.serialize(sim).then(state => { this.autoSave = state; });
         }
+        return ran;
     }
 
     pollInput(sim) {

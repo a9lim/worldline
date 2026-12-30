@@ -18,7 +18,7 @@
  *  10. applyTorques
  *  11. radiationReaction      (Phase 4 — Larmor, Hawking, pion emission)
  *  12. borisDrift
- *  13. (cosmological expansion: once per frame after the substeps, on a periodic domain)
+ *  13. (cosmological expansion: split around a step's substeps, on a periodic domain)
  *  14. compute1PN_VV          (Phase 4 — 1PN recompute + VV correction kick)
  *  15. scalarFieldEvolve      (Phase 5 — deposit → [self-grav] → KDK → gradients)
  *  17-18. collisions          (Phase 3 — detect + resolve)
@@ -27,8 +27,8 @@
  *  21. bosonUpdate            (Phase 4 — photon/pion drift, absorption, decay)
  *  24. boundary
  *
- * Post-substep (once per frame):
- *  - heatmap compute + blur   (Phase 5 — every HEATMAP_INTERVAL frames)
+ * Post-substep (once per step, update()):
+ *  - heatmap compute + blur   (Phase 5 — every HEATMAP_INTERVAL steps)
  *  - bosonInteraction         (Phase 4 — build boson tree + particle/boson gravity + pion Coulomb)
  *  - deadParticleGC           (Phase 3)
  *  World lines record at the end of every substep: a sample for every particle when the
@@ -42,7 +42,7 @@ import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniform
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createBosonDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
 import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, ONE_PN_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, AXION_BIT, BOSON_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
-import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, SOFTENING, BH_SOFTENING, SOFTENING_SQ, BH_SOFTENING_SQ, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, AXION_COUPLING, BOSON_CHARGE, EPOCH_SPAN, EPOCH_STEP, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
+import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, SOFTENING, BH_SOFTENING, SOFTENING_SQ, BH_SOFTENING_SQ, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, AXION_COUPLING, BOSON_CHARGE, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
 import Cosmology, { SCHEDULE_KEYS, slabVolume } from '../cosmology.js';
 import { GPU_PARAMETER_SLOTS } from '../physics-contract.js';
@@ -79,7 +79,7 @@ const _postSubDt = new Float32Array(1); // scratch for writing total dt to unifo
 
 // One frame's readback (_encodeFrameReadback), byte offsets: the small counters, then the merge
 // results, the kugelblitz event and the free stack
-const RB_MAX_ACCEL = 0, RB_GHOSTS = 4, RB_MERGES = 8, RB_KB = 12, RB_FREE_TOP = 16;
+const RB_STEP_RATE = 0, RB_GHOSTS = 4, RB_MERGES = 8, RB_KB = 12, RB_FREE_TOP = 16;
 const RB_MERGE_RESULTS = 32;
 const RB_KB_EVENT = RB_MERGE_RESULTS + MAX_PARTICLES * MERGE_RESULT_SIZE;
 const RB_FREE_STACK = RB_KB_EVENT + 64;
@@ -452,8 +452,11 @@ export default class GPUPhysics {
         // Free slot management: CPU-side mirror of GPU free stack
         this._cpuFreeSlots = [];
 
-        // Adaptive substepping state
-        this._maxAccel = 0;
+        // The step's schedule (update()): the rate the last readback gave, negative until one
+        // since the last reset has, and the last substep's length, which a step coarsens from
+        // by at most a factor of two
+        this._stepRate = -1;
+        this._lastSub = 0;
 
         this._ready = false;
     }
@@ -987,7 +990,7 @@ export default class GPUPhysics {
         this._bg_pairForce1 = bg('pairForce_g1', p2.pairForce.bindGroupLayouts[1],
             [b.particleState, b.derived, b.particleAux]);
         this._bg_pairForce2 = bg('pairForce_g2', p2.pairForce.bindGroupLayouts[2],
-            [b.allForces, b.maxAccelBuffer]);
+            [b.allForces]);
         // Group 3: world lines (signal delay) and the per-pair light-cone hints
         this._bg_pairForce3 = bg('pairForce_g3', p2.pairForce.bindGroupLayouts[3],
             [b.wlData, b.wlMeta, b.wlHints]);
@@ -998,7 +1001,7 @@ export default class GPUPhysics {
 
         // borisFused (halfKick + rotate + halfKick in one pass)
         this._bg_borisFused = bg('borisFused', p2.borisFused.bindGroupLayouts[0],
-            [this.uniformBuffer, b.particleState, b.allForces]);
+            [this.uniformBuffer, b.particleState, b.allForces, b.stepRateBuffer]);
 
         // borisDrift (writes vel to derived, reads/writes particleState + allForces for display force reconstruction)
         this._bg_drift = bg('drift', p2.borisDrift.bindGroupLayouts[0],
@@ -1223,13 +1226,12 @@ export default class GPUPhysics {
             ],
         });
 
-        // Group 2: allForces + maxAccel (radiationState removed — jerk now in AllForces)
+        // Group 2: allForces
         this._treeForceGroup2 = this.device.createBindGroup({
             label: 'treeForce_g2',
             layout: layouts[2],
             entries: [
                 { binding: 0, resource: { buffer: b.allForces } },
-                { binding: 1, resource: { buffer: b.maxAccelBuffer } },
             ],
         });
 
@@ -1624,7 +1626,7 @@ export default class GPUPhysics {
     }
 
     /**
-     * Dispatch pion decay (once per frame, NOT per substep), on each pion's proper time
+     * Dispatch pion decay (once per step, NOT per substep), on each pion's proper time
      * over the frame's whole lab interval.
      */
     _dispatchPionDecay(encoder) {
@@ -1644,7 +1646,7 @@ export default class GPUPhysics {
 
     /**
      * Dispatch boson interaction passes (Phase 4).
-     * Runs once per frame after all substeps: build boson tree, gravity, Coulomb, annihilation.
+     * Runs once per step after its substeps: build boson tree, gravity, Coulomb, annihilation.
      */
     _dispatchBosonInteraction(encoder, plan = updateGPUDispatchPlan(this, this._dispatchPlan)) {
         if (!plan.bosonInteraction) return;
@@ -1795,7 +1797,7 @@ export default class GPUPhysics {
 
     /**
      * Dispatch dead particle garbage collection (Phase 3).
-     * Runs once per frame (not per substep), after all substeps complete.
+     * Runs once per step (not per substep), after its substeps complete.
      */
     _dispatchDeadGC(encoder) {
         if (this.aliveCount === 0) return;
@@ -2425,7 +2427,7 @@ export default class GPUPhysics {
 
     /**
      * Grow the universe by `ratio` = a_new/a_old (expansion.wgsl): positions ×ratio,
-     * peculiar momenta and photon energies ÷ratio. Once per frame,
+     * peculiar momenta and photon energies ÷ratio. Once per step,
      * after the substeps; the caller then sets the domain to the new a.
      */
     _dispatchExpansion(encoder, ratio) {
@@ -2762,24 +2764,65 @@ export default class GPUPhysics {
     }
 
     /**
-     * Run one frame: adaptive substepping with full Phase 2 force computation + Boris integrator.
-     * When paused, the caller does not call update() — no compute dispatches are issued.
-     * @param {number} dt - Total simulation time to advance this frame
+     * The next step's level on the grid (config.js, Integrator): its substep is STEP_GRID·2^s,
+     * s the coarsest with substep·rate ≤ 1 for the larger of the bodies' rate (boris-fused.wgsl,
+     * from the last readback) and the fields' grid, at most one level coarser than the last
+     * substep, at most maxSpan, and for s > 0 starting on a multiple of 2^s grid units. Until a
+     * readback since the last reset has given the bodies' rate, s is at most −3.
      */
-    update(dt) {
+    stepLevel(maxSpan) {
+        const rate = Math.max(this._stepRate, this._fieldStepRate());
+        let s = rate > 0 ? Math.floor(Math.log2(1 / (rate * STEP_GRID)) + 1e-9) : maxSpan;
+        if (this._stepRate < 0) s = Math.min(s, -3);
+        if (this._lastSub > 0) s = Math.min(s, Math.round(Math.log2(this._lastSub / STEP_GRID)) + 1);
+        s = Math.max(-MAX_STEP_LEVEL, Math.min(s, maxSpan));
+        const at = Math.round(this.simTime / STEP_GRID);
+        while (s > 0 && at % (1 << s) !== 0) s--;
+        return s;
+    }
+
+    /**
+     * The substeps a step of dt takes when its count isn't given (the oracles' fixed steps):
+     * 2^k, k the least level with dt·rate ≤ 2^k, refining at once and coarsening by at most a
+     * factor of two from the last substep's length, at most 2^MAX_STEP_LEVEL; 8 until a
+     * readback since the last reset has given the bodies' rate.
+     */
+    substepsFor(dt) {
+        const rate = Math.max(this._stepRate, this._fieldStepRate());
+        let k = this._stepRate < 0 ? 3 : 0;
+        if (rate * dt > 1) k = Math.max(k, Math.ceil(Math.log2(rate * dt) - 1e-9));
+        if (this._lastSub > 0) k = Math.max(k, Math.ceil(Math.log2(dt / (2 * this._lastSub)) - 1e-9));
+        return 1 << Math.min(MAX_STEP_LEVEL, k);
+    }
+
+    /**
+     * The fields' rate: their fastest grid mode, ω_max² = 4/Δx² + 4/Δy² + m², over its
+     * allowance (leapfrog is stable below ω·dt = 2). Δx is physical, so it eases as the
+     * universe grows.
+     */
+    _fieldStepRate() {
+        if (!this._fieldDeposit || !(this._higgsEnabled || this._axionEnabled)) return 0;
+        const cw = this.domainW / GPU_SCALAR_GRID, ch = this.domainH / GPU_SCALAR_GRID;
+        let m2 = 0;
+        if (this._higgsEnabled) m2 += this._higgsMass * this._higgsMass;
+        if (this._axionEnabled) m2 += this._axionMass * this._axionMass;
+        return Math.sqrt(4 / (cw * cw) + 4 / (ch * ch) + m2) / STEP_ETA_FIELD;
+    }
+
+    /**
+     * Run one step: its substeps, each the whole body, field and boson step in its own command
+     * buffer, then the step's own passes (pool culls and packing, pion decay, boson
+     * interaction, dead-slot collection) and the readback.
+     * When paused, the caller does not call update() — no compute dispatches are issued.
+     * @param {number} dt - Simulated time to advance: a grid unit, or a step over 2^s of them
+     * @param {number} numSubsteps - its substeps (the step's level), else from the rate
+     */
+    update(dt, numSubsteps = this.substepsFor(dt)) {
         // Fields and bosons step without bodies: every body pass is sized by aliveCount
         if (!this._ready || dt <= 0) return;
         this._chooseForceSum();
-
-        // Adaptive substepping: use maxAccel from previous frame
-        const softening = this._blackHoleEnabled ? BH_SOFTENING : SOFTENING;
-        let dtSafe = this._maxAccel > 1e-9
-            ? Math.sqrt(softening / this._maxAccel)
-            : dt;
-        // Cyclotron limit would need Bz readback — for Phase 2, use conservative estimate
-        const maxSubsteps = 32;
-        const numSubsteps = Math.min(Math.ceil(dt / dtSafe), maxSubsteps);
         const dtSub = dt / numSubsteps;
+        this._lastSub = dtSub;
 
         // Expansion, split symmetrically (Strang): half the stretch before the substeps and
         // half after, with the substeps in the static universe at the midpoint a. A first-order
@@ -2802,7 +2845,7 @@ export default class GPUPhysics {
             this._frameH = 0;
         }
 
-        // Write slow-changing uniforms once per frame (toggles, domain, sliders, etc.)
+        // Write slow-changing uniforms once per step (toggles, domain, sliders, etc.)
         this._maybeRebaseEpoch();
         writeFrameUniforms(this.device, this.uniformBuffer, {
             dt: dtSub,
@@ -2844,7 +2887,7 @@ export default class GPUPhysics {
         updateGPUDispatchPlan(this, this._dispatchPlan);
 
         // One submit per substep: each substep's queue.writeBuffer() calls (simTime above
-        // all) must land before that substep's passes, not before the whole frame's.
+        // all) must land before that substep's passes, not before the whole step's.
         this.substepsRun += numSubsteps;
         for (let step = 0; step < numSubsteps; step++) {
             this.simTime += dtSub;
@@ -2861,7 +2904,7 @@ export default class GPUPhysics {
             this._writePrescribedList();
         }
 
-        // Post-substep passes (once per frame)
+        // Post-substep passes (once per step)
         {
             const encoder = this.device.createCommandEncoder({ label: 'post-substep' });
 
@@ -2896,7 +2939,7 @@ export default class GPUPhysics {
                 this.dispatchHeatmap(encoder, this._lastCamera);
             }
 
-            // Pion decay: once per frame, so the shader gets the frame's whole dt.
+            // Pion decay and boson interaction: once per step, on the step's whole dt
             _postSubDt[0] = dt;
             this.device.queue.writeBuffer(this.uniformBuffer, UNIFORM_DT_OFFSET, _postSubDt);
             this._dispatchPionDecay(encoder);
@@ -2940,7 +2983,9 @@ export default class GPUPhysics {
             !!this._fieldExcitation && (this._higgsEnabled || this._axionEnabled);
         slot.kugelblitz = this._dispatchPlan.kugelblitzReadback;
         const b = this.buffers, dst = slot.buf, max = b.maxParticles;
-        encoder.copyBufferToBuffer(b.maxAccelBuffer, 0, dst, RB_MAX_ACCEL, 4);
+        // The step's rate since the last readback, then cleared, so no step's goes unread
+        encoder.copyBufferToBuffer(b.stepRateBuffer, 0, dst, RB_STEP_RATE, 4);
+        encoder.clearBuffer(b.stepRateBuffer, 0, 4);
         encoder.copyBufferToBuffer(b.ghostCounter, 0, dst, RB_GHOSTS, 4);
         encoder.copyBufferToBuffer(b.mergeResultCounter, 0, dst, RB_MERGES, 4);
         encoder.copyBufferToBuffer(b.mergeResultBuffer, 0, dst, RB_MERGE_RESULTS, max * MERGE_RESULT_SIZE);
@@ -2964,9 +3009,9 @@ export default class GPUPhysics {
 
     _readFrameReadback(slot, raw) {
         const f = new Float32Array(raw), u = new Uint32Array(raw);
-        // NaN/Inf guard: a corrupted value would break adaptive substepping
-        const a = f[RB_MAX_ACCEL / 4];
-        this._maxAccel = (a === a && a < 1e20) ? a : 0;
+        // NaN/Inf guard: a corrupted rate would break the step's schedule
+        const r = f[RB_STEP_RATE / 4];
+        this._stepRate = (r === r && r < 1e20) ? r : 0;
         // The counter keeps counting past the ghost slots (ghost-gen drops the overflow), and a
         // copy sized by it would invalidate every substep's command buffer
         this._ghostCount = this.boundaryMode === BOUND_LOOP ? Math.min(u[RB_GHOSTS / 4], MAX_PARTICLES) : 0;
@@ -3110,9 +3155,6 @@ export default class GPUPhysics {
         // Pass 0c: tree build (Phase 3 — after ghost gen, before force computation)
         this._dispatchTreeBuild(encoder);
 
-        // Clear maxAccel for adaptive substepping (reset before force computation)
-        encoder.clearBuffer(this.buffers.maxAccelBuffer, 0, 4);
-
         // Pass 1: resetForces (DMA clear is faster than compute dispatch for zeroing)
         encoder.clearBuffer(this.buffers.allForces, 0, this.aliveCount * 160);
 
@@ -3213,7 +3255,7 @@ export default class GPUPhysics {
         // Pass 12b: proper-time clocks and spoke angles (after the drift: new velocities)
         this._dispatchClocks(encoder);
 
-        // Pass 13: cosmological expansion runs once per frame, after the substeps (update())
+        // Pass 13: cosmological expansion is split around a step's substeps (update())
 
         // Pass 14: 1PN velocity-Verlet correction
         this._dispatch1PNVV(encoder);
@@ -3505,8 +3547,12 @@ export default class GPUPhysics {
             const enc = this.device.createCommandEncoder({ label: 'reset-events' });
             enc.clearBuffer(this.buffers.mergeResultCounter, 0, 4);
             if (this._kbBuffers) enc.clearBuffer(this._kbBuffers.counter, 0, 4);
+            // and so does the step's rate: the new scene's is unknown until a readback gives it
+            enc.clearBuffer(this.buffers.stepRateBuffer, 0, 4);
             this.device.queue.submit([enc.finish()]);
         }
+        this._stepRate = -1;
+        this._lastSub = 0;
         this.aliveCount = 0;
         this._treeLatched = false;
         // An emptied store gives its memory back

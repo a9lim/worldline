@@ -80,7 +80,7 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
         lep.charge = sign * BOSON_CHARGE;
         lep.energy = 0.0;
         lep.emitterId = particleAux[pid].particleId;
-        lep.age = 0u;
+        lep.age = 0.0;
         lep.flags = 1u;
         lep.kind = 1u;
         lep._pad1 = 0u;

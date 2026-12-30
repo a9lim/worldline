@@ -72,7 +72,7 @@ struct Pion {
     posX: f32, posY: f32,
     wX: f32, wY: f32,
     mass: f32, charge: f32, energy: f32,
-    emitterId: u32, age: u32, flags: u32,
+    emitterId: u32, age: f32, flags: u32,   // age: lab time since emission
     kind: u32, _pad1: u32,   // kind: 0=pion, 1=lepton
 };
 

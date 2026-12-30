@@ -178,7 +178,7 @@ fn claimPion(i: u32, useTree: bool) {
     var absorber = 0u;
     let pi = pions[i];
     // Leptons are not absorbed
-    if ((pi.flags & 1u) != 0u && pi.kind == 0u && pi.age >= BOSON_MIN_AGE) {
+    if ((pi.flags & 1u) != 0u && pi.kind == 0u && pi.age >= BOSON_MIN_AGE_TIME) {
         let energy = pi.mass * sqrt(1.0 + pi.wX * pi.wX + pi.wY * pi.wY);
         let b = Boson(searchPos(pi.posX, pi.posY), pi.emitterId, energy, pi.mass * pi.wX, pi.mass * pi.wY);
         absorber = findAbsorber(b, useTree);

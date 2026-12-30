@@ -1,10 +1,10 @@
 // ─── The figure caption ───
 // One live italic line under the scene: "Fig. 3.", the figure's number in the list of figures,
 // then its name and its live values (read from the scene snapshot, the stats and the GPU state),
-// the observer's, and the selected body's, · between them. Rebuilt a few times a second, and
-// written only on change. The figure's knobs (presets.js) are values you drag (controls.js
-// Knob): the line marks one with a token, and the writer keeps each knob's element across
-// rewrites, changing only the text around it, so a drag survives them.
+// the observer's, the selected body's, and the pace when time runs slow, · between them. Rebuilt
+// a few times a second, and written only on change. The figure's knobs (presets.js) are values
+// you drag (controls.js Knob): the line marks one with a token, and the writer keeps each knob's
+// element across rewrites, changing only the text around it, so a drag survives them.
 import { getLang } from './i18n.js';
 import { PRESET_ORDER, JET_D } from './presets.js';
 import { Knob } from './controls.js';
@@ -24,6 +24,7 @@ const TEXT = {
         bodies: (n) => `${n} ${n === 1 ? 'body' : 'bodies'}`,
         observer: (g, lag) => `γ ${g}` + (lag ? ` · now = lab − ${lag}` : ''),
         selected: (v, tau) => `red body ${v}c · τ ${tau}`,
+        pace: (x) => `time ${x}×`,
         cyclotron: (B, E, d) => `B ${B} · E ${E} · E/B ${d}c`,
         twinBounce: (v, g, tt, th) => `v ${v}c · γ ${g} · traveller τ ${tt} · home τ ${th}`,
         accelerated: (a, h) => `α ${a} · horizon ${h} behind`,
@@ -46,6 +47,7 @@ const TEXT = {
         bodies: (n) => `物体${n}個`,
         observer: (g, lag) => `γ ${g}` + (lag ? `・今 = 実験室 − ${lag}` : ''),
         selected: (v, tau) => `赤い物体 ${v}c・τ ${tau}`,
+        pace: (x) => `時間 ${x}×`,
         cyclotron: (B, E, d) => `B ${B}・E ${E}・E/B ${d}c`,
         twinBounce: (v, g, tt, th) => `v ${v}c・γ ${g}・旅人 τ ${tt}・家 τ ${th}`,
         accelerated: (a, h) => `α ${a}・地平線は後方 ${h}`,
@@ -273,6 +275,10 @@ export default class Caption {
         // The selected body, unless it is the figure's own and its values have named it
         const sel = sim.selectedIdx >= 0 ? sim.stats.selected : null;
         if (sel && !(desc && run && sim.selectedIdx === run.select)) parts.push(L.selected(fmt(sel.speed), fmt(sel.tau, 1)));
+        // Time running slower than the speed asks, the step's budget having bound (main.js
+        // _pace), in the speed control's units; shown below 90% of it and until back past 97%
+        this._slow = sim.pace < (this._slow ? 0.97 : 0.9);
+        if (this._slow) parts.push(L.pace(fmt(sim.speedScale / 16 * sim.pace)));
         this._write(parts.filter(Boolean).join(L.sep), this._force);
         this._force = false;
     }
