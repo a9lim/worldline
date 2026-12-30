@@ -1,7 +1,7 @@
 // ─── Marks ───
 // The plate's own marks as inline SVG, drawn the way the scene draws them, in its inks: the
 // key's swatches (scene-key.js), the frames of the margin's ticks, which show a law's mark
-// while it is in force, the list of figures' small drawings, the edge diagrams, and the body
+// while it is in force, the worlds' small drawings, the edge diagrams, and the body
 // glyphs of the next body and the selected one. Colours are CSS variables, so every mark
 // follows the theme without a redraw.
 
@@ -156,10 +156,10 @@ export function fillMarks(root = document) {
     }
 }
 
-// ─── The list of figures: each preset's experiment in a 48 × 32 drawing ───
+// ─── The worlds: each one's opening in a 48 × 32 drawing ───
 const PLATES = {
-    // Charges of both signs gyrating while they drift: two trochoids of opposite hand
-    cyclotron: () => {
+    // The lab: charges of both signs gyrating while they drift, two trochoids of opposite hand
+    lab: () => {
         const troch = (y0, s, c) => {
             const pts = [];
             for (let i = 0; i <= 64; i++) { const t = i / 64 * 4 * Math.PI; pts.push([5 + t * 2.6 - s * 3.3 * Math.sin(t), y0 + s * 3.3 * Math.cos(t)]); }
@@ -167,55 +167,12 @@ const PLATES = {
         };
         return troch(10, 1, ink('sienna')) + troch(22.5, -1, ink('prussian'));
     },
-    // Home's world line straight up, the traveller's out and back, both beaded by proper time
-    twinBounce: () => line(10, 30, 10, 2, MUTED, 1) + path('M10,30 L37,16 L10,2', MUTED, 1)
-        + [24.5, 19, 13.5, 8].map((y) => circle(10, y, 1.3, 'none', MUTED, 0)).join('')
-        + [[20.8, 24.4], [31.6, 18.8], [31.6, 13.2], [20.8, 7.6]].map(([x, y]) => circle(x, y, 1.3, 'none', MUTED, 0)).join(''),
-    // The accelerated observer's hyperbola among its lattice's, about their corner; the two
-    // horizons through it, and a body at rest in the lab crossing the future one
-    accelerated: () => {
-        const hyp = (xi, c, w) => {
-            const pts = [];
-            for (let i = 0; i <= 24; i++) { const t = -15 + 30 * i / 24; pts.push([9 + Math.sqrt(xi * xi + t * t), 16 - t]); }
-            return path(poly(pts), c, w);
-        };
-        return line(9, 16, 25, 0, MUTED, 0.9, ' stroke-dasharray="2 2"') + line(9, 16, 25, 32, MUTED, 0.9, ' stroke-dasharray="2 2"')
-            + hyp(5, MUTED, 0.9) + hyp(11, TEXT, 1.2) + hyp(19, MUTED, 0.9)
-            + line(17, 24, 17, 8, MUTED, 1) + line(17, 8, 17, 1, faint(MUTED, 40), 1);
-    },
-    // A ring of lamps seen from an eye moving through it: crowded forward
-    seenSky: () => {
-        let out = '';
-        for (let k = 0; k < 12; k++) {
-            const th = (k + 0.5) * Math.PI / 6, c = Math.cos(th);
-            const tp = Math.sign(Math.sin(th)) * Math.acos((c + 0.7) / (1 + 0.7 * c));
-            out += circle(24 + 13 * Math.cos(tp), 16 + 13 * Math.sin(tp), 1.5, MUTED, fillOf(MUTED), 0.9);
-        }
-        return out + circle(24, 16, 2, ACCENT, fillOf(ACCENT), 1) + arrowTo(26.5, 16, 33, 16, ACCENT, 1, 2.4);
-    },
-    // A jet's blobs leaving its core, nearly along the line of sight to the eye
-    superluminal: () => line(8, 25, 38, 25, faint(MUTED, 55), 0.8, ' stroke-dasharray="1.5 2"')
-        + circle(5.5, 25, 1.8, ACCENT, fillOf(ACCENT), 1) + circle(41, 25, 2.6, MUTED, fillOf(MUTED), 1)
-        + [8, 15, 22, 29].map((d) => circle(41 - d * 0.906, 25 - d * 0.423, 1.3, MUTED, fillOf(MUTED), 0.9)).join('')
-        + arrowTo(41 - 31 * 0.906, 25 - 31 * 0.423, 41 - 36 * 0.906, 25 - 36 * 0.423, MUTED, 0.9, 2.2),
-    // The wheel at rest, and moving: contracted, its spoke bent
-    wheel: () => circle(12, 16, 8.5, MUTED, fillOf(MUTED), 1.1) + line(12, 16, 17.5, 9.5, markOf(MUTED), 1.1)
-        + `<ellipse cx="36" cy="16" rx="4.2" ry="8.5" style="stroke:${MUTED};fill:${fillOf(MUTED)};stroke-width:1.1"/>`
-        + path('M36,16 Q38.4,12.2 35.4,8.6', markOf(MUTED), 1.1),
-    // An electron bent past the nucleus, shedding a packet along its path
-    bremsstrahlung: () => circle(24, 20, 5.5, ink('sienna'), fillOf(ink('sienna')), 1.1)
-        + path('M2,10 C14,10 19,11 26,9.5 C33,8 38,4 46,1.5', ink('prussian'), 1)
-        + packet(ink('ochre'), 40, 13.5, 6, 1.8, 3.2),
-    // Domains of +v and −v hatched each their own way, a wall between
-    kibbleZurek: () => hatch(1, 1, 22, 30, true, ink('sap')) + hatch(23, 1, 24, 30, false, ink('violet'))
+    // The cosmos: the Higgs's domains of +v and −v hatched each their own way, a wall between
+    cosmos: () => hatch(1, 1, 22, 30, true, ink('sap')) + hatch(23, 1, 24, 30, false, ink('violet'))
         + path('M23,1 C18,10 29,20 22,31', TEXT, 1.3),
-    // A star split into two arcs on the Einstein ring around the lens
-    microlensing: () => circle(24, 16, 9.5, faint(MUTED, 55), 'none', 0.8, ' stroke-dasharray="1.5 2"')
-        + path('M16.5,10.2 A9.5,9.5 0 0 1 31.5,10.2', ACCENT, 1.6) + path('M21.2,25.1 A9.5,9.5 0 0 0 26.8,25.1', ACCENT, 1.6)
-        + circle(24, 16, 2.6, MUTED, fillOf(MUTED), 1),
 };
 
-/** The list of figures' drawing for a preset. */
+/** World `key`'s drawing. */
 export function plateGlyph(key) {
     const draw = PLATES[key];
     return `<svg viewBox="0 0 48 32" width="48" height="32" aria-hidden="true">${draw ? draw() : ''}</svg>`;

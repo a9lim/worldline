@@ -129,8 +129,10 @@ const ma = man(A), mb = man(B);
 const phys = [];
 if (ma && mb) {
   console.log(`\nphysics fingerprints (${ma.rev} vs ${mb.rev}):`);
-  for (const [p, ra] of Object.entries(ma.presets)) {
-    const rb = mb.presets[p];
+  // A manifest from before 2.5 names its scenes presets
+  const sa = ma.scenes ?? ma.presets, sb = mb.scenes ?? mb.presets;
+  for (const [p, ra] of Object.entries(sa)) {
+    const rb = sb[p];
     if (!rb) { console.log('  ' + pad(p, 16), 'missing in B'); continue; }
     const lines = [];
     for (const theme of Object.keys(ra.fingerprints || {})) {

@@ -176,8 +176,8 @@ export const GPU_MAX_PARTICLES = 4096;         // GPU buffer pre-allocation limi
 export const DEFAULT_HUBBLE = 0.01;   // H₀ of the imposed schedules, H_Λ of the Friedmann closure
 
 // ── Domain, Viewport & Camera ──
-// The domain is simulation state, independent of the window: presets set it, and the
-// blank sandbox is DEFAULT_DOMAIN square. The window is a camera onto it.
+// The domain is simulation state, independent of the window: each world sets it
+// (worlds.js), DEFAULT_DOMAIN square unless it says otherwise. The window is a camera onto it.
 export const DEFAULT_DOMAIN = 64;
 export const WORLD_SCALE = 16;               // pixels per world unit at 100% zoom
 export const ZOOM_MIN = 2;

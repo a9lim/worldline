@@ -2,7 +2,7 @@
 // Lightweight runtime translator scoped to worldline. Reads from a flat-key
 // dictionary in i18n/strings.js. Walks the DOM for data-i18n attributes,
 // swaps text/title/aria-label in place, and notifies subscribers so JS-driven
-// content (info popovers, presets dropdown, reference overlay, about panel)
+// content (info popovers, the worlds' names, reference overlay, about panel)
 // can re-render with the new language.
 //
 // Boot precedence: ?lang= URL param > localStorage > navigator.language ('ja*' → ja) > 'en'.

@@ -40,7 +40,7 @@ export function loadState(stored, sim) {
     if (!ok) return false;
     sim.select(-1);
 
-    // The settings, modes and speed through the presets' path, then the camera
+    // The world, settings, modes and speed through the worlds' path (applyConfig), then the camera
     applyConfig(sim, stateConfig(state));
     if (state.camera) {
         sim.camera.x = state.camera.x;
@@ -61,9 +61,12 @@ function stateConfig(state) {
         if (state[key] != null) settings[key] = state[key];
     }
     const s = state.settings;
-    if (!s) return { settings };
+    // The world it was saved in; a save from before the worlds is the cosmos if it expands
+    const world = s?.world === 'lab' || s?.world === 'cosmos' ? s.world : settings.expansionEnabled ? 'cosmos' : 'lab';
+    if (!s) return { world, settings };
     if (s.friction != null) settings.bounceFriction = s.friction;
     return {
+        world,
         settings,
         // 'repel' was renamed to 'bounce' in an earlier version
         modes: { collision: s.collision === 'repel' ? 'bounce' : s.collision, boundary: s.boundary, topology: s.topology },

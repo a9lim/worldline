@@ -1,15 +1,17 @@
 // usage: node tour.mjs OUTDIR scenarios.json [width=1440] [height=900] [dpr=2]
-// Each scenario: { name, scheme?, preset?, js?, wait?, margin? (bool), steps? [{js, wait}] }
+// Each scenario: { name, scheme?, scene?, js?, wait?, margin? (bool), steps? [{js, wait}] }
 // Benchmark mode: a scenario with bench: { warm = 1500, measure = 4000 } (ms) loads with ?perf,
 // runs its steps, waits warm, resets the profiler, waits measure, and records sim.perf.summary()
 // (src/gpu/gpu-profiler.js); all of them land in OUTDIR/bench.json. WL_URL overrides the server.
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { installScenes } from './scenes.mjs';
 const require = createRequire('/Users/a9lim/Work/Exploratory/package.json');
 const { chromium } = require('playwright-core');
 const CHROME = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1243/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
-// Runs against the sims server (launch.json "sims", port 8791). Each scenario may set preset,
-// scheme, margin, steps [{ js, wait }], ev (evaluated after, printed). __t.* helpers are below.
+// Runs against the sims server (launch.json "sims", port 8791). Each scenario may set scene
+// (scenes.mjs), scheme, margin, steps [{ js, wait }], ev (evaluated after, printed). __t.*
+// helpers are below; __scene(name) and the rest of scenes.mjs are installed beside them.
 const [out, file, width = '1440', height = '900', dpr = '2'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const scenarios = JSON.parse(readFileSync(file, 'utf8'));
@@ -19,8 +21,8 @@ const BASE = process.env.WL_URL || 'http://localhost:8791/worldline/';
 const bench = {};
 const HELPERS = `
 window.__t = {
-  // A figure by its preset key (a tree from before the margin's rework had a preset dropdown)
-  preset(n) { if (window.sim.loadFigure) { window.sim.loadFigure(n); return; } const s = document.getElementById('preset-select'); s.value = n; s.dispatchEvent(new Event('change')); },
+  // A scene by its name (scenes.mjs)
+  scene(n) { return window.__scene(n); },
   tog(id, on) { const e = document.getElementById(id); if (e.checked !== on) e.click(); },
   // Store keys and modes, through the controls (works on any tree with sim.syncControls)
   set(settings) { Object.assign(window.sim.settings, settings); window.sim.syncControls(); },
@@ -48,9 +50,10 @@ for (const sc of scenarios) {
   await page.goto((sc.url || BASE) + query, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.sim && window.sim.gpu && window.sim.gpu.physics.aliveCount > 0, null, { timeout: 15000 }).catch(() => errs.push('no gpu/alive'));
   await page.evaluate(HELPERS);
+  await page.evaluate(installScenes);
   if (!sc.keepOpening) await page.evaluate(() => window.__t.touch());
   if (sc.margin !== undefined) await page.evaluate(m => window.__t.margin(m), sc.margin);
-  if (sc.preset) await page.evaluate(n => window.__t.preset(n), sc.preset);
+  if (sc.scene) await page.evaluate(n => window.__t.scene(n), sc.scene);
   const steps = sc.steps || [{ js: sc.js || '', wait: sc.wait ?? 2500 }];
   let i = 0;
   for (const st of steps) {

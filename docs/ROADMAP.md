@@ -21,16 +21,19 @@ Steps 1, 2 and 2.5 come first (a9, 2026-12-30); 3 to 7 get talked through once t
    it rather than breaking the line; only merges break it. An impulse with its own radiation
    model (a hard bounce's bremsstrahlung) would want a resolved duration or a break of its own.
 
-2.5. **Two worlds, no figures.** The list of figures and every preset go. The margin's first tab,
-   renamed, chooses between two worlds, each a minimal opening already running: the **lab**, flat
-   spacetime under every law but expansion, opening on charges gyrating in a field (today's
-   opening without the figure's caption and knobs), and the **cosmos**, gravity and the scalar
-   fields, opening on the Higgs cooling through its transition. Expansion stays out of the
-   cosmos's opening for now, having been finicky. What the figures read out (the twin's two ages,
-   Rindler's ruler against radar, aberration's k, the jet's apparent speed) stays vestigial until
-   3.0's instruments; their checks stay in the oracles. The bench and screenshot tools move from
-   presets to scripted scenes, and `?embed&fig=N` gives way to embedding a save. Step 4's retune
-   then costs two openings rather than nine figures.
+2.5. **Two worlds, no figures** landed 2026-12-30. The list of figures, the presets and the
+   caption's knobs are gone. The World tab comes first and opens with the two worlds (keys 1 and
+   2), each a minimal opening already running: the **lab**, flat spacetime under every law but
+   expansion, which it holds off, opening on charges gyrating in crossed fields; and the
+   **cosmos**, gravity and the Higgs on a torus, opening on the field cooling through its
+   transition, with expansion its own to switch on but off in the opening, having been finicky.
+   The former Figure tab, now only the observer and the layers, is **View**. The caption leads
+   with the world's name; the quench's τ_Q, once a knob, is a scale in the Higgs section that
+   runs the quench again on release. What the figures read out (the twin's two ages, Rindler's
+   ruler against radar, aberration's k, the jet's apparent speed) stays vestigial until 3.0's
+   instruments; their checks stay in the oracles, and their scenes live on as the tools'
+   (`tools/scenes.mjs`). No embed ever shipped; when one is wanted, it takes a save. Step 4's
+   retune now costs two openings rather than nine figures.
 
 3. **Ratify the regimes** (MODEL.md, Aims 2) once the open questions below are settled.
 4. **Conservative gravity, the kernels and the Higgs action**, energies and momenta in the same

@@ -8,6 +8,7 @@ import { setupUI } from './src/ui.js';
 import { init as initI18n, setLang as setI18nLang, getLang as getI18nLang, t as tI18n, onChange as onI18nChange } from './src/i18n.js';
 import { WORLD_SCALE, DEFAULT_DOMAIN, ZOOM_MIN, ZOOM_MAX, WHEEL_ZOOM_IN, DEFAULT_SPEED_SCALE, DEFAULT_SPEED_INDEX, SUBSTEP_BUDGET, SUBSTEP_BUDGET_MAX, BUDGET_LATE, BUDGET_SOON, MAX_FRAME_DT, COL_PASS, BOUND_DESPAWN, TORUS, STATS_THROTTLE_MASK, BOSON_CHARGE, MAX_SPEED_RATIO } from './src/config.js';
 import { createPhysicsSettings } from './src/physics-settings.js';
+import { loadWorld } from './src/worlds.js';
 import { loadState, quickSave, quickLoad, downloadState, uploadState } from './src/save-load.js';
 import GPUBackend from './src/gpu/gpu-backend.js';
 import Frames from './src/frames.js';
@@ -154,7 +155,8 @@ class Simulation {
         this._ttFrame = 0; // tooltip refresh throttle counter
         this._dirty = true; // render dirty flag — skip frames when nothing changed
         this._statsDirty = false; // request stats on the next frame even while paused
-        this._spawningPreset = false; // presets.js sets this around a preset's spawn()
+        this._spawningInitial = false; // worlds.js loadScene() sets this around a scene's spawn()
+        this.world = 'lab';            // worlds.js WORLDS: the lab or the cosmos
 
         this.speedIndex = DEFAULT_SPEED_INDEX;
         this.dom = {
@@ -272,15 +274,12 @@ class Simulation {
     }
 
     /**
-     * Open on a living frame: the cyclotron preset, already running and seen from above;
-     * a moment later the plane tilts into spacetime once, unless the visitor has taken over
-     * by then. With reduced motion it opens tilted and still, on a history run up front.
+     * Open on a living frame: the lab's opening, already running and seen from above; a moment
+     * later the plane tilts into spacetime once, unless the visitor has taken over by then. With
+     * reduced motion it opens tilted and still, on a history run up front.
      */
     _openScene() {
-        if (this.figure !== 'none' || this.gpu.physics.aliveCount > 0) return;
-        this._openingScene = true;
-        this.loadFigure('cyclotron');
-        this._openingScene = false;
+        loadWorld(this, 'lab');
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             for (let i = 0; i < 240; i++) {
                 this.accumulator += this.speedScale / 60;
@@ -500,18 +499,9 @@ class Simulation {
 
     /** Center the camera on the domain and zoom to fit it; in a frame, on the observer. */
     fitCamera() {
-        const f = this.frames, run = this.figureRun;
-        if (f && f.active) {
-            // A frame's camera is in its observer's coordinates: a figure's own view of its own
-            // observer (presets.js), or the observer at the centre
-            const own = run && run.fit && run.view && f.kind === run.view.kind && f.slot === run.view.slot;
-            if (own) {
-                const { hw, hh, cx } = run.fit;
-                this.camera.reset(cx, 0, 0.92 * Math.min(this.width / (2 * hw), this.height / (2 * hh)));
-            } else this.camera.reset(0, 0, this._fitZoom());
-            return;
-        }
-        this.camera.reset(this.physW / 2, this.physH / 2, this._fitZoom());
+        // A frame's camera is in its observer's coordinates, the observer at the centre
+        if (this.frames && this.frames.active) this.camera.reset(0, 0, this._fitZoom());
+        else this.camera.reset(this.physW / 2, this.physH / 2, this._fitZoom());
     }
 
     /** Resize the simulated domain (world units). Particles are not moved. */
@@ -555,11 +545,11 @@ class Simulation {
         }
         const gamma = 1 / Math.sqrt(Math.max(1 - MAX_SPEED_RATIO * MAX_SPEED_RATIO, 1 - vx * vx - vy * vy));
 
-        // Preset bodies are initial conditions, moving uniformly forever as far as signal
+        // An opening's bodies are initial conditions, moving uniformly forever as far as signal
         // delay is concerned; anything spawned later is born now, and its field spreads at c.
         const idx = gpu.addParticle({
             x, y, vx: vx * gamma, vy: vy * gamma, mass, charge, angw, antimatter,
-            bornAt: this._spawningPreset ? -Infinity : null,
+            bornAt: this._spawningInitial ? -Infinity : null,
         });
         if (idx < 0) return -1;
         if (!options.skipBaseline) this.stats.resetBaseline();
@@ -569,9 +559,9 @@ class Simulation {
 
     /**
      * Add a prescribed body (src/prescribed.js): its world line is `curve`, its t0 lab time
-     * (simTime; the world-line clock in a static universe). A preset's are initial conditions
+     * (simTime; the world-line clock in a static universe). A scene's are initial conditions
      * with the curve's past; anything added later is born now, or at `bornAt` with its past
-     * from then (the jet's blobs already on their way).
+     * from then.
      */
     addPrescribed(curve, options = {}) {
         const gpu = this.gpu;
@@ -580,7 +570,7 @@ class Simulation {
             mass: options.mass ?? 1,
             charge: Math.round((options.charge ?? 0) / BOSON_CHARGE) * BOSON_CHARGE,
             tau: options.tau ?? 0,
-            bornAt: options.bornAt ?? (this._spawningPreset ? -Infinity : null),
+            bornAt: options.bornAt ?? (this._spawningInitial ? -Infinity : null),
         });
         if (idx < 0) return -1;
         if (!options.skipBaseline) this.stats.resetBaseline();
@@ -590,8 +580,6 @@ class Simulation {
 
     /** Clear the simulation: particles, bosons, fields, selection. */
     reset() {
-        this.presetTick = null;
-        this.figureRun = null;
         this.spacetime.minDepth = 0;
         this.select(-1);
         if (this.gpu) this.gpu.reset(this);
@@ -671,7 +659,6 @@ class Simulation {
             this.accumulator += want;
             perf?.phase('step');
             this._pace(interval, want, gpu.step(this));
-            if (this.presetTick) this.presetTick();
             perf?.phase('frame');
         } else {
             this.pace = 1;

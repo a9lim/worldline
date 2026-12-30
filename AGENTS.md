@@ -30,7 +30,9 @@ design system, build and deployment. `docs/MODEL.md` is the physics and its know
   the frame and the sum overstates it; a light scene clocks the GPU down, so only runs back to
   back compare.
 - `tools/` (Playwright from `~/Work/Exploratory` and Chrome for Testing; usage in each header):
-  `tour.mjs` scenarios and benchmarks over `bench-scenarios.json`, `bench-ab/b2b/compare.mjs` A/B
+  `scenes.mjs` the scenes they load (the worlds, and the old figures' scenes the worlds don't open
+  on, which on a tree from before 2.5 load as those figures), `tour.mjs` scenarios and benchmarks
+  over `bench-scenarios.json`, `bench-ab/b2b/compare.mjs` A/B
   between trees, `tree-vs-pairwise.mjs` the force walk, `shots.mjs`/`shots-diff.mjs` reproducible
   plate screenshots with physics hashes (an unchanged tree reproduces byte for byte), `cvd.mjs`
   the inks under colour-vision deficiencies, `serve.mjs` a chosen checkout (a frozen base).
@@ -40,15 +42,15 @@ design system, build and deployment. `docs/MODEL.md` is the physics and its know
 ```
 main.js                  Simulation: state, device lifecycle, fixed-timestep loop
 src/config.js            constants, modes, Kerr–Newman and Paczyński–Wiita helpers, the force-summation rule
-src/physics-settings.js  the store (sim.settings) and applyConfig(), the one path presets and saves take
+src/physics-settings.js  the store (sim.settings) and applyConfig(), the one path the worlds and saves take
 src/physics-contract.js  toggle and parameter keys shared by saves and the GPU slot map
 src/ui.js                colophon, figure bar, the margin's tabs, LAWS (prerequisites), shortcuts
 src/controls.js, marks.js   the margin's controls; the plate's marks as inline SVG
 src/input.js             spawn, select, delete by GPU hit tests; the hand; the sheet's edge
 src/spacetime.js         the tilted view: orbit camera, the Lab/Observer boost display
-src/caption.js, scene-key.js   the figure caption and the key
+src/caption.js, scene-key.js   the caption and the key
 src/overlay.js, field-atlas.js the 2D canvas: field contours and lines, scale bar, box
-src/presets.js           the figures: data, knobs, spawn, observer, tick
+src/worlds.js            the two worlds (lab, cosmos): openings as data, loadScene(), loadWorld()
 src/prescribed.js        prescribed world lines (the CPU reference shared-prescribed.wgsl must match)
 src/frames.js, frame-panel.js, streak.js, radar.js   observers, Seen's streak plate, radar
 src/cosmology.js, quench.js, lens-panel.js           a(t); the Higgs quench; the backdrop and probe
@@ -69,10 +71,11 @@ tools/                   benchmarks, screenshots, colour-vision checks
   (`(slot, generation)` across reuse), and every readback carries the selection and state version
   it was requested for, so one in flight across a change can't set the selection or the drift
   baseline.
-- **One path into the state:** presets and saves go through `applyConfig()`, then `update()` applies
-  `LAWS` and the mode locks (black holes force merge, expansion the torus), which may turn more off.
-  A preset is data; what it doesn't set is off or default. A figure's per-load state is
-  `sim.figureRun`, cleared by `reset()`, so nothing outlives the run.
+- **One path into the state:** a world's opening and a save go through `applyConfig()`, then
+  `update()` applies `LAWS` and the locks (the lab never expands, black holes force merge, expansion
+  the torus), which may turn more off. An opening is data; what it doesn't set is off or default.
+  `sim.world` is state (saved; a save without it is the cosmos if it expands): the locks follow it,
+  and Reset keeps it, with the domain and the laws.
 - **The domain is state** (`sim.domainW/H`, saved); the window is only the camera.
 - **Signs:** in the force shaders r is source − observer, so a positive radial coefficient
   attracts; the Boris parameter `(q/2m)·Bz + 2·Bgz` makes the stored fields act as
@@ -100,8 +103,8 @@ tools/                   benchmarks, screenshots, colour-vision checks
   radar included, takes one curve (`wlFit` in `shared-worldline.wgsl`), so sight and the forces
   agree on where a body was.
 - **A source acts only once its light arrives:** before its first sample its past is uniform motion
-  back to its creation, so a hand-spawned body acts late, while preset and loaded bodies are born at
-  −∞. A removed body keeps sourcing from its death snapshot until its last light passes.
+  back to its creation, so a hand-spawned body acts late, while an opening's and loaded bodies are
+  born at −∞. A removed body keeps sourcing from its death snapshot until its last light passes.
 - **Trees are built from sorted Morton keys**, so the same positions give the same tree; the
   CAS-built trees they replaced lost items and summed empty roots, faults the root's totals show.
   Each node sums its own leaf range, since WGSL's relaxed atomics don't order a climb's reads after

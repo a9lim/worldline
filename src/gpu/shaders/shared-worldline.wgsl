@@ -380,7 +380,7 @@ fn delayedStateHinted(
     if (side == 1u) {
         *hint = lastIdx;
         // Uniform motion back from the first sample, no further than the source's creation
-        // (−∞ for preset and loaded bodies)
+        // (−∞ for a scene's and loaded bodies)
         let oldest = wlPointAt(v, 0u);
         let dx = oldest.pos - xo;
         let Tr = T - oldest.t;

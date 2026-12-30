@@ -1,6 +1,6 @@
 // The prescribed curves (src/prescribed.js) are the CPU reference the GPU follows
-// (shared-prescribed.wgsl, checked against them in physics-validation.html), the figures'
-// predictions and the known past written at spawn. So they have to be kinematics: here each
+// (shared-prescribed.wgsl, checked against them in physics-validation.html) and the known
+// past written at spawn. So they have to be kinematics: here each
 // kind's position, proper velocity, dw/dt and proper time agree with one another, and the
 // twin's shuttle reads Bondi's k-calculus.
 import test from 'node:test';

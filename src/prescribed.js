@@ -2,7 +2,7 @@
 // A prescribed body's world line is given, not computed: it sources every law
 // like any body and responds to nothing, and the agent that drives it pays. These are its
 // curves, evaluated here for the host (the known past written into the ring at spawn, the
-// figures' predictions, the oracles) and in shared-prescribed.wgsl for the GPU (prescribed.wgsl
+// oracles) and in shared-prescribed.wgsl for the GPU (prescribed.wgsl
 // keeps the body on its curve; spacetime-render.wgsl draws its known future). The two must
 // agree: a curve here is the same curve there.
 //

@@ -10,7 +10,6 @@
    - a tick is a hairline frame that shows a law's mark from the key while the
      law is in force (src/marks.js);
    - a scale is a ruled line with ticks and a needle in its parameter's ink;
-   - a knob is a number in the caption you drag;
    - edges are identification diagrams, applied fields arrows you drag.
    ═══════════════════════════════════════════════ */
 
@@ -278,22 +277,6 @@ input.scale:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg
 input.scale:focus-visible::-moz-range-thumb { outline: 1.5px solid var(--accent); outline-offset: 2px; }
 input.scale:disabled { opacity: 0.4; cursor: default; }
 
-/* ─── Knob: a number in the caption you drag (src/controls.js Knob) ─── */
-.knob {
-    color: var(--text);
-    cursor: ew-resize;
-    border-bottom: 1px dotted color-mix(in srgb, var(--accent) 70%, transparent);
-    padding: 0 1px;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    font-variant-numeric: lining-nums tabular-nums;
-    transition: color 0.15s var(--ease-out);
-}
-
-.knob:hover, .knob.drag { color: var(--accent); }
-.knob:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; }
-
 /* ─── The margin ─── */
 .margin {
     display: flex;
@@ -520,28 +503,12 @@ kbd.tick-law {
 
 .field-k { font-size: 0.93rem; color: var(--text-secondary); }
 
-/* ─── The list of figures (src/ui.js builds it from CHAPTERS) ─── */
-.figures { display: grid; }
+/* ─── The worlds (src/ui.js builds them from worlds.js): each its drawing and its name ─── */
+.worlds { display: grid; }
 
-/* A chapter: its numeral over the figures' numbers, its name over theirs, ruled off above */
-.figure-chapter {
+.world-row {
     display: grid;
-    grid-template-columns: 14px minmax(0, 1fr);
-    align-items: baseline;
-    gap: 0 10px;
-    margin-top: 6px;
-    padding: 7px 0 2px;
-    border-top: 1px solid var(--border);
-    font-size: 0.86rem;
-    font-style: italic;
-    color: var(--text-muted);
-}
-.figure-chapter:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-.figure-chapter .chapter-no { font-style: normal; text-align: right; }
-
-.figure-row {
-    display: grid;
-    grid-template-columns: 14px 48px minmax(0, 1fr);
+    grid-template-columns: 48px minmax(0, 1fr);
     align-items: center;
     gap: 0 10px;
     padding: 3px 0;
@@ -554,22 +521,17 @@ kbd.tick-law {
     transition: color 0.15s var(--ease-out);
 }
 
-.figure-row > svg { display: block; overflow: visible; }
-.figure-row .figure-no { color: var(--text-muted); font-size: 0.86rem; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
-.figure-row:hover { color: var(--text); }
-.figure-row[aria-pressed="true"] { color: var(--accent); }
+.world-row > svg { display: block; overflow: visible; }
+.world-row:hover { color: var(--text); }
+.world-row[aria-pressed="true"] { color: var(--accent); }
 
-.figure-row[aria-pressed="true"] .figure-name {
+.world-row[aria-pressed="true"] .world-name {
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.3em;
 }
 
-.figure-row:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; }
-
-/* The active figure's knobs, under its row, as scales */
-.figure-knobs { padding: 2px 0 4px 72px; }
-.figure-knobs .scale-row { grid-template-columns: minmax(58px, max-content) minmax(0, 1fr) 3.4em; }
+.world-row:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; }
 
 /* ─── The next body: its glyph beside its scales ─── */
 .next-body {
@@ -781,7 +743,6 @@ kbd.tick-law {
 
 /* ─── Japanese: labels upright and tracked, as base.css sets the group labels ─── */
 :lang(ja) .tick-law,
-:lang(ja) .figure-chapter,
 :lang(ja) .scale-row > output { font-style: normal; }
 :lang(ja) .field-k,
 :lang(ja) .scale-row > label { letter-spacing: 0.05em; }
@@ -840,6 +801,6 @@ kbd.tick-law {
     .choice button { padding: 5px 0; }
     .tick { padding: 6px 0; }
     .scale-row { padding: 5px 0; }
-    .figure-row { padding: 5px 0; }
+    .world-row { padding: 5px 0; }
     .margin .info-trigger { padding: 4px 6px; }
 }

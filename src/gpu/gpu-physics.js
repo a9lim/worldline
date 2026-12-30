@@ -2034,7 +2034,7 @@ export default class GPUPhysics {
     /**
      * Add a prescribed body: `curve` (src/prescribed.js) gives its world line, t0
      * on the world-line clock (conformalTime), and the body starts where the curve is now. Its
-     * clock reads `tau` now unless the curve sets tau0. A body born at −∞ (a figure's initial
+     * clock reads `tau` now unless the curve sets tau0. A body born at −∞ (a scene's initial
      * condition) has a past too, the curve's, written into its ring, so it acts at once with the
      * field of its whole recorded motion; otherwise it is born now, like any body.
      * Returns the slot, or −1.
@@ -3319,6 +3319,7 @@ export default class GPUPhysics {
                 topology: TOPO_NAMES[sim.topology],
                 speed: sim.speedScale,
                 friction: this._bounceFriction,
+                world: sim.world,
             },
             camera: {
                 x: sim.camera.x,
@@ -3650,7 +3651,7 @@ export default class GPUPhysics {
         });
     }
 
-    /** Reset field buffers to vacuum on preset load */
+    /** Reset field buffers to vacuum when a scene loads */
     resetFields() {
         if (this._higgsBuffers) this._initFieldToVacuum('higgs');
         if (this._axionBuffers) this._initFieldToVacuum('axion');

@@ -2,7 +2,7 @@
  * The scalar fields' half of GPUPhysics: the Higgs and axion grids' deposition, their joint
  * Störmer–Verlet step, the forces they put on the bodies, grid gravity (the Φ convolution by
  * FFT), merge excitations, Hubble friction, the Langevin bath and the field ledger, and the
- * presets' handles on them (setField, setHiggsQuench, readHiggsField).
+ * scenes' handles on them (setField, setHiggsQuench, readHiggsField).
  *
  * The methods share GPUPhysics' state through `this`, and installFieldMethods() defines them on
  * its prototype, so a call reads the same either side of the file boundary.
@@ -842,7 +842,7 @@ const FieldMethods = {
     },
 
     /**
-     * Quench the Higgs through its symmetry-breaking transition (the Kibble–Zurek preset): the
+     * Quench the Higgs through its symmetry-breaking transition (quench.js startQuench): the
      * mass term becomes ε·μ² with ε = −1 + t/τ_Q, clamped to [−1, 1], so it crosses the critical
      * point τ_Q after the call; `noise` is the Langevin bath's temperature on the Higgs damping.
      * tau ≤ 0 ends the quench.
@@ -869,7 +869,7 @@ const FieldMethods = {
 
     /**
      * Set a field ('higgs' or 'axion') at rest: `value` is a number (uniform) or a function
-     * (ix, iy) → φ over the FIELD_GRID_RES² grid. Presets use it for initial conditions.
+     * (ix, iy) → φ over the FIELD_GRID_RES² grid. Scenes use it for initial conditions.
      */
     setField(which, value) {
         const fb = which === 'higgs' ? this._higgsBuffers : this._axionBuffers;

@@ -11,11 +11,11 @@ import { REFERENCE_STRINGS } from './strings-reference.js';
 const UI_EN = {
     // ── document <head> ──
     'meta.title': "Worldline — Interactive Particle Physics Simulator | a9l.im",
-    'meta.description': "Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in nine curated figures, and tilt the plane into spacetime to see the world lines they trace.",
+    'meta.description': "Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.",
     'meta.ogTitle': "Worldline — Interactive Particle Physics Simulator",
-    'meta.ogDescription': "Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in nine curated figures, and tilt the plane into spacetime to see the world lines they trace.",
+    'meta.ogDescription': "Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.",
     'meta.twitterTitle': "Worldline — Interactive Particle Physics Simulator",
-    'meta.twitterDescription': "Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in nine curated figures, and tilt the plane into spacetime to see the world lines they trace.",
+    'meta.twitterDescription': "Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.",
 
     // ── Topbar ──
     'topbar.modeNormalTitle': 'Normal mode (X)',
@@ -116,8 +116,11 @@ const UI_EN = {
     'group.phaseSpace': 'Phase space',
     'group.effPotential': 'Effective potential',
 
-    // ── Preset dropdown ──
-    'shortcut.group.presets': "Figures",
+    // ── The worlds (worlds.js) ──
+    'shortcut.group.worlds': "Worlds",
+    'group.worlds': "Worlds",
+    'world.lab': "Lab",
+    'world.cosmos': "Cosmos",
 
     // ── Particle properties ──
     'props.mass': "mass",
@@ -135,6 +138,7 @@ const UI_EN = {
     'force.pionMass': "pion mass",
     'force.axionMass': "mass",
     'force.higgsMass': "mass",
+    'force.quenchTime': "quench time",
     'force.gravityAria': 'Gravity info',
     'force.gravitomagAria': 'Gravitomagnetic info',
     'force.coulombAria': 'Coulomb info',
@@ -247,7 +251,7 @@ const UI_EN = {
 
     // ── About panel ──
     'about.title': 'Worldline',
-    'about.description': "Spawn bodies and watch them interact through gravity, electromagnetism and stranger forces, then tilt the plane into spacetime to see the world lines they trace. Fling matter into orbit, follow a moving observer, choose the laws the bodies obey, and drag the numbers in each of nine figures’ captions to change them.",
+    'about.description': "Spawn bodies and watch them interact through gravity, electromagnetism and stranger forces, then tilt the plane into spacetime to see the world lines they trace. Open a lab or a cosmos, fling matter into orbit, follow a moving observer, and choose the laws the bodies obey.",
     'about.controls.addParticle': 'Add particle',
     'about.controls.addParticleVal': 'Click on canvas',
     'about.controls.fling': 'Fling particle',
@@ -337,21 +341,6 @@ const UI_EN = {
     'info.bosoninter.title': 'Boson interaction',
     'info.bosoninter.body': 'Boson↔boson gravity and pion↔pion Coulomb via Barnes–Hut tree walks. Requires Gravity or Coulomb. Includes π⁺π⁻ annihilation into photon pairs.',
 
-    // ── Presets (name + short desc) ──
-    'preset.kibbleZurek.name': 'Kibble–Zurek walls',
-    'preset.microlensing.name': 'Microlensing',
-    'preset.cyclotron.name': 'Cyclotron drift',
-    'preset.wheel.name': 'Relativistic wheel',
-    'preset.twinBounce.name': 'Twin paradox',
-    'preset.bremsstrahlung.name': 'Bremsstrahlung',
-    'preset.accelerated.name': 'Rindler horizon',
-    'preset.seenSky.name': 'Aberration',
-    'preset.superluminal.name': 'Apparent superluminal motion',
-    'chapter.clocks': 'Clocks and simultaneity',
-    'chapter.light': 'Light',
-    'chapter.fields': 'Fields and radiation',
-    'chapter.gravity': 'Gravity',
-    'chapter.universe': 'The universe',
 
     // ── Edu-content (long-form crawler text) ──
     'edu.summary': 'About this simulation',
@@ -361,8 +350,8 @@ const UI_EN = {
     'edu.p.physics': 'Eleven force and correction families are exposed: Newtonian gravity, gravitomagnetism (frame-dragging), Coulomb electrostatics, the magnetic Lorentz force, Yukawa interaction, Higgs field coupling, axion field coupling, cosmological expansion as a slice of an FRW universe, first post-Newtonian corrections, spin-orbit coupling, and radiation reaction. The controls enforce dependencies between coupled mechanisms.',
     'edu.h.fields': 'Scalar fields',
     'edu.p.fields': 'Two scalar fields — Higgs and axion — live on a PQS grid with C² interpolation. The Higgs field modulates particle mass through its local vacuum expectation value, while the axion field couples to charge. Both evolve via Störmer-Verlet integration and exert gradient forces on particles.',
-    'edu.h.presets': 'Presets',
-    'edu.p.presets': "Nine curated figures in five chapters each show one effect. Clocks and simultaneity: the twin paradox, a relativistic wheel, and the horizon of an observer under constant acceleration. Light: aberration, a ring of lamps seen by an eye moving through it, and the apparent superluminal motion of a jet. Fields and radiation: cyclotron drift, where charges of both signs trace helices in spacetime, and bremsstrahlung, where a beam of fast electrons bent by a nucleus sheds light beamed forward. Gravity: microlensing of a backdrop star. The universe: Kibble–Zurek walls in a quenched Higgs field. The dotted numbers in each caption are its knobs: drag one to change the figure.",
+    'edu.h.worlds': 'Two worlds',
+    'edu.p.worlds': "Worldline opens on one of two worlds, listed in the World tab. The lab is flat spacetime under every law but expansion. It opens on eight charges of both signs gyrating in crossed electric and magnetic fields: they drift at E/B while they trace helices in spacetime and shed synchrotron light. The cosmos is gravity and the Higgs field on a torus. It opens on the field in its symmetric phase as its mass term is quenched through the symmetry-breaking transition, so domains of +v and −v freeze out with walls between them, fewer the slower the quench (the Kibble–Zurek mechanism); expansion can be switched on there. Either opening is only a start: every law, body and field is yours to change, and Reset empties the scene and keeps the world.",
     'edu.h.expansion': 'Cosmological expansion',
     'edu.p.expansion': "With expansion on, the periodic domain becomes a slice of an expanding Friedmann–Robertson–Walker universe. Bodies at rest keep their comoving positions while the space between them grows; peculiar momenta and photon energies fall as 1/a; scalar fields feel Hubble friction; and bound systems keep their size. The history can be imposed (de Sitter, matter, radiation, ΛCDM) or follow from the universe's own contents through the Friedmann equation, with matter, radiation and field energy each diluting at its own rate. Signals travel on light cones that are straight in comoving coordinates and conformal time, and because Maxwell's equations are conformally invariant a charge's Liénard–Wiechert field stays exact, its radiation dimmed by the redshift. The Measure tab shows the scale factor, the Hubble rate, the Hubble radius and the event horizon, and books the energy the expansion takes or gives as its own line, so the energy drift still measures numerical error. An axion field frozen by Hubble friction starts oscillating once the Hubble rate falls below its mass and then dilutes like cold matter (misalignment), and a Higgs field quenched through its symmetry-breaking transition freezes into domains, and a slower quench leaves fewer walls between them: the Kibble–Zurek mechanism (Kibble, 1976; Zurek, 1985).",
     'edu.h.lensing': 'Gravitational lensing',
@@ -376,21 +365,20 @@ const UI_EN = {
     'edu.h.boris': 'Boris integrator',
     'edu.p.boris': 'Worldline uses the Boris algorithm to integrate particle trajectories. It splits non-magnetic force application into half-kicks around a magnetic rotation, preserving phase-space volume for that core update. Adaptive substepping limits the timestep under high acceleration or cyclotron frequency.',
     'edu.h.access': 'Accessibility',
-    'edu.p.access': "Worldline provides keyboard shortcuts, light and dark themes, labelled controls, and numerical readouts for conserved quantities and the selected body. The canvas contains continuous motion and world lines; under a reduced-motion preference the opening scene starts paused and already tilted, and anyone can pause, single-step, or choose a quieter figure.",
+    'edu.p.access': "Worldline provides keyboard shortcuts, light and dark themes, labelled controls, and numerical readouts for conserved quantities and the selected body. The canvas contains continuous motion and world lines; under a reduced-motion preference the opening scene starts paused and already tilted, and anyone can pause, single-step, or reset to an empty scene.",
     'edu.h.outcomes': 'Learning outcomes',
     'edu.p.outcomes': 'After using Worldline, students should be able to: explain how gravitational and electromagnetic forces produce qualitatively different orbital dynamics; describe the role of the Barnes-Hut algorithm in reducing force computation from O(N²) to O(N log N); identify how relativistic corrections (1PN, gravitomagnetism) modify Newtonian predictions at high velocities; distinguish between conservative and dissipative forces in phase-space evolution; describe how horizon capture, Hawking radiation, Schwinger discharge, and extremal charge shedding govern black hole evolution in the toy model; and explain how superradiance transfers angular momentum from a spinning black hole to a scalar field.',
     'edu.h.prereq': 'Prerequisites',
-    'edu.p.prereq': 'Familiarity with Newton’s laws of motion and basic vector calculus. No prior knowledge of relativity or particle physics is required — the presets are designed to introduce each concept incrementally.',
+    'edu.p.prereq': 'Familiarity with Newton’s laws of motion and basic vector calculus. No prior knowledge of relativity or particle physics is required: each law’s info tip gives its formula and what it does.',
     'edu.h.refs': 'References',
 
-    // ── The margin: Figure, Laws, World, Measure ──
+    // ── The margin: World, Laws, View, Measure ──
     'margin.aria': "Controls",
     'tab.aria': "Margin",
-    'tab.figure': "Figure",
+    'tab.view': "View",
     'tab.laws': "Laws",
     'tab.world': "World",
     'tab.measure': "Measure",
-    'group.figures': "List of figures",
     'group.observerReadout': "The observer",
     'group.layers': "Layers",
     'layers.field': "Field",
@@ -418,15 +406,6 @@ const UI_EN = {
     'ext.at': "{m} at {a}°",
     'particle.force': "Force |F|",
     'group.backdropStar': "The backdrop star",
-    'knob.B': "B",
-    'knob.E': "E",
-    'knob.v': "speed",
-    'knob.tau': "quench time",
-    'knob.M': "lens mass",
-    'knob.alpha': "acceleration α",
-    'knob.theta': "angle θ",
-    'about.controls.knob': "Change a figure",
-    'about.controls.knobVal': "Drag a dotted number in the caption",
     'stats.forceSum': "Forces summed",
     'stats.pairwise': "pairwise",
     'stats.byTree': "by tree, θ {t}",
@@ -436,11 +415,11 @@ const UI_EN = {
 const UI_JA = {
     // ── document <head> ──
     'meta.title': 'Worldline | a9l.im',
-    'meta.description': '重力・電磁気・相対論的効果が粒子の運動をどう形作るかを探る。11種の力、スカラー場、厳選した九つの図を備えたインタラクティブな多体シミュレータ。WebGPUによりブラウザ上でリアルタイム動作。',
+    'meta.description': '重力・電磁気・相対論的効果が粒子の運動をどう形作るかを探る。11種の力、スカラー場、実験室と宇宙の二つの世界を備えたインタラクティブな多体シミュレータ。WebGPUによりブラウザ上でリアルタイム動作。',
     'meta.ogTitle': 'Worldline — インタラクティブ粒子物理シミュレータ',
-    'meta.ogDescription': '重力・電磁気・相対論的効果が粒子の運動をどう形作るかを探る。厳選した九つの図を備えたインタラクティブな多体シミュレータ、ブラウザ上でリアルタイム動作。',
+    'meta.ogDescription': '重力・電磁気・相対論的効果が粒子の運動をどう形作るかを探る。実験室と宇宙の二つの世界を備えたインタラクティブな多体シミュレータ、ブラウザ上でリアルタイム動作。',
     'meta.twitterTitle': 'Worldline — インタラクティブ粒子物理シミュレータ',
-    'meta.twitterDescription': '重力・電磁気・相対論的効果が粒子の運動をどう形作るかを探る。厳選した九つの図を備えたインタラクティブな多体シミュレータ。',
+    'meta.twitterDescription': '重力・電磁気・相対論的効果が粒子の運動をどう形作るかを探る。実験室と宇宙の二つの世界を備えたインタラクティブな多体シミュレータ。',
 
     // ── Topbar ──
     'topbar.modeNormalTitle': '通常モード (X)',
@@ -539,8 +518,11 @@ const UI_JA = {
     'group.phaseSpace': '位相空間',
     'group.effPotential': '有効ポテンシャル',
 
-    // ── Preset dropdown ──
-    'shortcut.group.presets': "図",
+    // ── The worlds (worlds.js) ──
+    'shortcut.group.worlds': "世界",
+    'group.worlds': "世界",
+    'world.lab': "実験室",
+    'world.cosmos': "宇宙",
 
     // ── Particle properties ──
     'props.mass': '質量',
@@ -558,6 +540,7 @@ const UI_JA = {
     'force.pionMass': 'パイオン質量',
     'force.axionMass': "質量",
     'force.higgsMass': "質量",
+    'force.quenchTime': "クエンチ時間",
     'force.gravityAria': '重力の説明',
     'force.gravitomagAria': '重力磁気の説明',
     'force.coulombAria': 'クーロンの説明',
@@ -670,7 +653,7 @@ const UI_JA = {
 
     // ── About panel ──
     'about.title': 'Worldline',
-    'about.description': "物体を生成し、重力・電磁気・より奇妙な力による相互作用を観察し、平面を時空へ傾けて、物体がたどる世界線を見ます。物質を軌道に投げ込み、動く観測者の視点で追い、物体が従う法則を選び、九つの図のキャプションにある数字をドラッグして図を変えてください。",
+    'about.description': "物体を生成し、重力・電磁気・より奇妙な力による相互作用を観察し、平面を時空へ傾けて、物体がたどる世界線を見ます。実験室か宇宙を開き、物質を軌道に投げ込み、動く観測者の視点で追い、物体が従う法則を選んでください。",
     'about.controls.addParticle': '粒子を追加',
     'about.controls.addParticleVal': 'キャンバスをクリック',
     'about.controls.fling': '粒子を投げる',
@@ -760,21 +743,6 @@ const UI_JA = {
     'info.bosoninter.title': 'ボソン相互作用',
     'info.bosoninter.body': 'バーンズ＝ハットツリーウォークによるボソン↔ボソン重力とパイオン↔パイオンクーロン。重力またはクーロンが必要。$\\pi^+\\pi^-$ 対消滅から光子対への遷移を含みます。',
 
-    // ── Presets ──
-    'preset.kibbleZurek.name': 'キブル＝ズレックの磁壁',
-    'preset.microlensing.name': 'マイクロレンズ',
-    'preset.cyclotron.name': 'サイクロトロン・ドリフト',
-    'preset.wheel.name': '相対論的な車輪',
-    'preset.twinBounce.name': '双子のパラドックス',
-    'preset.bremsstrahlung.name': '制動放射',
-    'preset.accelerated.name': 'リンドラー地平線',
-    'preset.seenSky.name': '光行差',
-    'preset.superluminal.name': '見かけの超光速運動',
-    'chapter.clocks': '時計と同時性',
-    'chapter.light': '光',
-    'chapter.fields': '場と放射',
-    'chapter.gravity': '重力',
-    'chapter.universe': '宇宙',
 
     // ── Edu-content (long-form crawler text) ──
     'edu.summary': 'このシミュレーションについて',
@@ -784,8 +752,8 @@ const UI_JA = {
     'edu.p.physics': '11種類の力・補正系を操作できます：ニュートン重力、重力磁気（フレームドラッギング）、クーロン静電気、磁気ローレンツ力、湯川相互作用、ヒッグス場結合、アクシオン場結合、ハッブル流による宇宙膨張、第1ポストニュートン補正、スピン軌道結合、放射反作用。連成する機構の依存関係はコントロール側で維持されます。',
     'edu.h.fields': 'スカラー場',
     'edu.p.fields': '2つのスカラー場 — ヒッグスとアクシオン — はC²補間付きのPQS格子上で定義されます。ヒッグス場は局所的な真空期待値を通じて粒子質量を変調し、アクシオン場は電荷に結合します。両者ともストーマー＝ヴェルレ法で時間発展し、勾配力で粒子に作用します。',
-    'edu.h.presets': 'プリセット',
-    'edu.p.presets': "厳選した九つの図が五つの章に分かれ、それぞれ一つの効果を示します。時計と同時性では、双子のパラドックス、相対論的な車輪、一定の加速度で進む観測者の地平線。光では、灯りの輪の中を動く目に見える光行差と、ジェットの見かけの超光速運動。場と放射では、正負の電荷が時空にらせんを描くサイクロトロン・ドリフトと、原子核に曲げられた高速電子の列が前方へ光を放つ制動放射。重力では背景の星のマイクロレンズ。宇宙では、急冷したヒッグス場にできるキブル＝ズレックの壁です。キャプションの点線の数字はその図のつまみで、ドラッグすると図が変わります。",
+    'edu.h.worlds': '二つの世界',
+    'edu.p.worlds': "Worldlineは二つの世界のどちらかで始まり、どちらも「世界」タブに並んでいます。実験室は宇宙膨張以外のあらゆる法則が働く平らな時空です。正負の電荷8個が直交する電場と磁場の中で回転運動をする場面から始まり、電荷は E/B で漂いながら時空にらせんを描き、シンクロトロン光を放ちます。宇宙はトーラス上の重力とヒッグス場です。対称相にある場の質量項が対称性の破れる転移を越えて急冷される場面から始まり、+v と −v の領域が凍りつき、その間に壁が残ります。急冷が遅いほど壁は少なくなります（キブル＝ズレック機構）。宇宙膨張はここでオンにできます。どちらの始まりも出発点にすぎず、法則・物体・場はすべて自由に変えられます。リセットは世界をそのままに場面を空にします。",
     'edu.h.expansion': '宇宙膨張',
     'edu.p.expansion': '膨張をオンにすると、周期的な領域は膨張するフリードマン＝ロバートソン＝ウォーカー宇宙の一断面になります。静止した物体は共動座標に留まり、その間の空間が伸びます。特異運動量と光子のエネルギーは 1/a で減り、スカラー場はハッブル摩擦を受け、束縛系は大きさを保ちます。膨張の歴史は課すこと（ド・ジッター、物質優勢、放射優勢、ΛCDM）も、宇宙自身の内容物からフリードマン方程式で決めることもでき、物質・放射・場のエネルギーはそれぞれ固有の割合で薄まります。信号は共動座標と共形時間で真っ直ぐな光円錐の上を伝わり、マクスウェル方程式が共形不変なので、電荷のリエナール＝ヴィーヘルト場は厳密なまま、その放射は赤方偏移の分だけ弱まります。測定タブにはスケール因子、ハッブル率、ハッブル半径、事象の地平面が表示され、膨張が奪い与えるエネルギーは別の行に記録されるので、エネルギーのドリフトは数値誤差を表し続けます。ハッブル摩擦で凍結したアクシオン場はハッブル率が質量を下回ると振動を始めて冷たい物質のように薄まり（ミスアラインメント）、対称性の破れる転移をクエンチしたヒッグス場は領域に凍結し、クエンチが遅いほど領域の間の壁は少なくなります。これがキブル＝ズレック機構です（Kibble, 1976; Zurek, 1985）。',
     'edu.h.lensing': '重力レンズ',
@@ -799,21 +767,20 @@ const UI_JA = {
     'edu.h.boris': 'ボリス積分器',
     'edu.p.boris': 'Worldlineは粒子軌道の積分にボリスアルゴリズムを使用します。非磁気力を磁場回転の前後のハーフキックに分け、中心となる更新で位相空間体積を保ちます。高加速度または高サイクロトロン周波数では、適応的サブステップが時間刻みを制限します。',
     'edu.h.access': 'アクセシビリティ',
-    'edu.p.access': "Worldlineにはキーボードショートカット、ライト／ダークテーマ、ラベル付きコントロール、保存量と選択した物体の数値表示があります。キャンバスには継続的な動きと世界線が含まれます。動きを減らす設定では最初の場面が一時停止し、傾いた状態で始まります。一時停止・1ステップ実行・静かな図も利用できます。",
+    'edu.p.access': "Worldlineにはキーボードショートカット、ライト／ダークテーマ、ラベル付きコントロール、保存量と選択した物体の数値表示があります。キャンバスには継続的な動きと世界線が含まれます。動きを減らす設定では最初の場面が一時停止し、傾いた状態で始まります。一時停止・1ステップ実行・空の場面へのリセットも利用できます。",
     'edu.h.outcomes': '学習成果',
     'edu.p.outcomes': 'Worldlineを使った後、学習者は以下を達成できます：重力と電磁気が定性的に異なる軌道力学をどう生み出すかを説明する；バーンズ＝ハットアルゴリズムが力計算を O(N²) から O(N log N) に削減する役割を述べる；相対論的補正（1PN、重力磁気）が高速領域でニュートン的予測をどう修正するかを示す；位相空間発展における保存力と散逸力の区別ができる；地平面捕獲、ホーキング放射、シュウィンガー放電、極限電荷放出が玩具モデル内のBH発展をどう支配するかを述べる；超放射が回転BHから角運動量をスカラー場へ移す機構を説明する。',
     'edu.h.prereq': '前提知識',
-    'edu.p.prereq': 'ニュートンの運動法則と基本的なベクトル解析に親しんでいること。相対論や素粒子物理の予備知識は不要です — プリセットは各概念を段階的に導入するよう設計されています。',
+    'edu.p.prereq': 'ニュートンの運動法則と基本的なベクトル解析に親しんでいること。相対論や素粒子物理の予備知識は不要です。各法則の情報ヒントに式と働きがあります。',
     'edu.h.refs': '参考文献',
 
-    // ── The margin: Figure, Laws, World, Measure ──
+    // ── The margin: World, Laws, View, Measure ──
     'margin.aria': "操作",
     'tab.aria': "余白",
-    'tab.figure': "図",
+    'tab.view': "表示",
     'tab.laws': "法則",
     'tab.world': "世界",
     'tab.measure': "測定",
-    'group.figures': "図の一覧",
     'group.observerReadout': "観測者",
     'group.layers': "描画",
     'layers.field': "場",
@@ -841,15 +808,6 @@ const UI_JA = {
     'ext.at': "{m}、{a}°",
     'particle.force': "力 |F|",
     'group.backdropStar': "背景の星",
-    'knob.B': "B",
-    'knob.E': "E",
-    'knob.v': "速さ",
-    'knob.tau': "クエンチ時間",
-    'knob.M': "レンズの質量",
-    'knob.alpha': "加速度 α",
-    'knob.theta': "角度 θ",
-    'about.controls.knob': "図を変える",
-    'about.controls.knobVal': "キャプションの点線の数字をドラッグ",
     'stats.forceSum': "力の和",
     'stats.pairwise': "対ごと",
     'stats.byTree': "木で、θ {t}",

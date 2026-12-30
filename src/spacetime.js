@@ -39,7 +39,7 @@ export default class SpacetimeView {
         this.s = 0;
         this._sTo = 0;
         this.onCoords = null;     // called with true/false when the observer's frame starts/stops
-        this.minDepth = 0;        // the least time shown, set by a preset (the twin's round trip)
+        this.minDepth = 0;        // the least time shown, a scene's to raise (a twin's round trip)
         this._obs = { s: 0, psi: 0, n: [1, 0], u: [0, 0], gamma: 1, tA: 0, xA: [0, 0], aNow: [0, 0],
                       lag: 0, offset: [0, 0], frameOn: false, lorentz: true, active: false };
     }
@@ -52,7 +52,7 @@ export default class SpacetimeView {
 
     /**
      * Time shown below the plane, in time units (light runs one unit of space per unit):
-     * DEPTH_FRACTION of the visible plane's height, or a preset's minDepth if that is more,
+     * DEPTH_FRACTION of the visible plane's height, or a scene's minDepth if that is more,
      * up to the world lines' reach. frame() fits the plane and that past to the screen.
      */
     depth() {

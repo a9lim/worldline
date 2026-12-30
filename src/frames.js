@@ -55,7 +55,7 @@ export default class Frames {
 
     /**
      * Frames need a static universe: an expanding (or expanded) one has no global inertial
-     * frames, and the world lines are comoving. Clearing or loading a preset resets a to 1.
+     * frames, and the world lines are comoving. Clearing or loading a scene resets a to 1.
      */
     get allowed() {
         const gp = this.sim._gpuPhysics;

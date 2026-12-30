@@ -1,8 +1,8 @@
 // ─── The Higgs quench ───
-// The Kibble–Zurek figure's protocol and what it measures. startQuench() puts the Higgs in
-// its symmetric phase, φ ≈ 0 under a Langevin bath, and ramps its mass term through the
-// transition τ_Q later (GPUPhysics.setHiggsQuench); the Higgs section's Quench time slider
-// re-runs it. QuenchPanel reads the field back a few times a second while a quench runs and
+// The Higgs quench's protocol and what it measures (the cosmos opens on one). startQuench()
+// puts the Higgs in its symmetric phase, φ ≈ 0 under a Langevin bath, and ramps its mass term
+// through the transition τ_Q later (GPUPhysics.setHiggsQuench); releasing the Higgs section's
+// quench time runs it again. QuenchPanel reads the field back a few times a second while a quench runs and
 // measures it (measureHiggs): the ordered fraction, which the caption follows, and the wall
 // density, which the Measure tab's Quench section and the caption show.
 import { GPU_SCALAR_GRID } from './config.js';
@@ -97,7 +97,7 @@ export default class QuenchPanel {
         }).catch(() => {}).finally(() => { this._pending = false; });
     }
 
-    /** The Measure tab's readouts while a quench runs (its time is Kibble–Zurek's knob). */
+    /** The Measure tab's readouts while a quench runs (its time is the Higgs section's quench time). */
     _show() {
         const el = this.el, s = this.summary, on = !!this._q;
         if (el.section.hidden === on) el.section.hidden = !on;

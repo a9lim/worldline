@@ -1,8 +1,8 @@
 // ─── Physics Settings ───
 // The toggle and parameter store the UI writes and GPUPhysics.setToggles() reads.
-// Defaults match the checked state of the toggles in index.html. A configuration (a preset,
-// a save) reaches it through applyConfig(), the one path that writes the store, the modes,
-// the speed and the view, and then has the controls show them.
+// Defaults match the checked state of the toggles in index.html. A configuration (a world's
+// opening, a save) reaches it through applyConfig(), the one path that writes the store, the
+// world, the modes, the speed and the view, and then has the controls show them.
 import { PI, DEFAULT_PION_MASS, DEFAULT_AXION_MASS, DEFAULT_HIGGS_MASS, DEFAULT_HUBBLE, SPEED_OPTIONS, colFromString, boundFromString, topoFromString } from './config.js';
 
 export function createPhysicsSettings() {
@@ -57,7 +57,8 @@ const VIEW_KEYS = ['showVelocity', 'showForce', 'showForceComponents'];
  * Then sim.syncControls() (ui.js) has every control show the store, runs the laws'
  * prerequisites and the mode locks once, which may turn more off, and pushes the result to the GPU.
  */
-export function applyConfig(sim, { settings, modes, speed, view } = {}) {
+export function applyConfig(sim, { world, settings, modes, speed, view } = {}) {
+    if (world) sim.world = world;
     if (settings) Object.assign(sim.settings, settings);
     if (modes) {
         sim.collisionMode = colFromString(modes.collision);

@@ -7,7 +7,7 @@ see the world lines they trace, with live conservation readouts to check the num
 
 **[Open it](https://a9l.im/worldline)** · part of [a9l.im](https://a9l.im)
 
-The laws, the figures, the controls and what each readout means are in
+The laws, the two worlds, the controls and what each readout means are in
 [about.md](about.md), which is also the sim's about panel. [AGENTS.md](AGENTS.md) maps the
 code, and [docs/MODEL.md](docs/MODEL.md) is the physics model with its known limits.
 

@@ -1,7 +1,7 @@
 ---
 name: Worldline
 title: Worldline — Interactive Particle Physics Simulator
-description: Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in nine curated figures, and tilt the plane into spacetime to see the world lines they trace.
+description: Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.
 updated: 2026-12-30
 ---
 
@@ -22,7 +22,7 @@ The Laws tab sets the model. Seven of its ticks are interactions:
 - **Yukawa** is a screened attraction e^(−μr)/r, whose quanta are massive pions.
 - **Higgs** and **Axion** are scalar fields (see below).
 
-**Mechanics** is Newton's, relativity, or relativity with 1PN. Relativity gives bodies proper velocity w = γv and turns on signal delay. 1PN adds the O(v²) two-body terms the other sectors leave out: Einstein–Infeld–Hoffmann (with Gravitomagnetism), Bažański's gravity–charge term and the scalar Breit term. Electromagnetism needs no Darwin term, because under Relativity it already acts through each charge's full field. **Spin–orbit** kicks spinning bodies along field gradients (Stern–Gerlach F = μ∇B_z, Mathisson–Papapetrou F = 2L∇B_g). **Radiation** and **Black holes** are described below. **Bosons interact** lets photons, pions and leptons gravitate, and lets charged pions interact electrically. A boson cluster whose energy exceeds half its extent collapses into a body (a kugelblitz, by the hoop conjecture). **Expanding**, on the World tab, is not a force: it makes the domain an expanding universe. The World tab adds uniform gravity, electric field and B_z on top, the first two as arrows dragged to their strength and direction.
+**Mechanics** is Newton's, relativity, or relativity with 1PN. Relativity gives bodies proper velocity w = γv and turns on signal delay. 1PN adds the O(v²) two-body terms the other sectors leave out: Einstein–Infeld–Hoffmann (with Gravitomagnetism), Bažański's gravity–charge term and the scalar Breit term. Electromagnetism needs no Darwin term, because under Relativity it already acts through each charge's full field. **Spin–orbit** kicks spinning bodies along field gradients (Stern–Gerlach F = μ∇B_z, Mathisson–Papapetrou F = 2L∇B_g). **Radiation** and **Black holes** are described below. **Bosons interact** lets photons, pions and leptons gravitate, and lets charged pions interact electrically. A boson cluster whose energy exceeds half its extent collapses into a body (a kugelblitz, by the hoop conjecture). **Expanding**, on the World tab and in the cosmos only, is not a force: it makes the domain an expanding universe. The World tab adds uniform gravity, electric field and B_z on top, the first two as arrows dragged to their strength and direction.
 
 Collisions pass through, merge or bounce. A merge adds rest masses and conserves momentum and angular momentum. The kinetic energy it loses goes into the scalar fields if one is on, and otherwise leaves the books. Matter meeting antimatter in Merge mode annihilates into two photons.
 
@@ -46,7 +46,7 @@ Charges act through their Liénard–Wiechert fields. A fast charge's field flat
 
 Gravity, Yukawa and the dipole forces have no field solution. They use a toy instead: the static law at the delayed position, times the aberration factor (1 − n̂·v)⁻³, capped at 100. It is not conservative. At first order in v the pull points to where the source was, so a binary gains energy each orbit (Laplace's argument). In general relativity, velocity-dependent terms cancel this aberration (Carlip, 2000). Measured: an equal-mass binary at v = 0.16 loses 80% of its binding energy in one orbit. Under Relativity every force is summed pairwise from the sources' delayed states, Barnes–Hut or not, since a tree node's aggregate has no world line.
 
-A body spawned by hand acts on nothing until its light arrives. A removed body keeps acting until its last light has passed. Bodies from a preset or a save count as having always existed.
+A body spawned by hand acts on nothing until its light arrives. A removed body keeps acting until its last light has passed. Bodies from a world's opening or a save count as having always existed.
 
 ## Proper time and the spoke
 
@@ -74,7 +74,7 @@ With Radiation on, three kinds of radiation carry energy away:
 
 The energy leaves in quanta of 0.02. Photons are a surrogate. The rates are the 3D formulas, and each quantum then travels in the plane at c, in a direction drawn from the in-plane slice of the angular pattern (sin²θ about the acceleration, beamed forward at high γ). They carry the energy and beaming of 3D emission, but they are not planar electrodynamics. Gravitational quanta are drawn in madder, electromagnetic ones in ochre.
 
-Reaction is strong at these charges. An electron of mass 0.1 and charge −1 has τ = 2q²/3m = 6.7, comparable to a pass, and can radiate more than its kinetic energy. The bremsstrahlung preset's electrons have mass 0.3 for that reason.
+Reaction is strong at these charges. An electron of mass 0.1 and charge −1 has τ = 2q²/3m = 6.7, comparable to a pass, and can radiate more than its kinetic energy.
 
 Neutral pions decay into two photons (rest-frame half-life 32), and charged ones into a lepton and a photon (64). Bodies absorb photons and pions with their full four-momentum, across a periodic seam too. Photons bend by twice the Newtonian deflection, pions by (1 + v²), and photons never convert into pairs. The pools hold 16384 photons and 4096 each of pions and leptons. Photons are culled at lab age 256 and leptons at 512. The cull bounds memory, is not a lifetime, and can destroy a bound structure. Culled energy is booked as escaped radiation.
 
@@ -104,11 +104,11 @@ Both fields carry an ether damping, on by default (2m_H and g·m_a). It is a fri
 
 With Gravity on, the fields evolve in the metric ds² = −e^(2Φ)dt² + e^(−2Φ)dx², whose Klein–Gordon equation is φ̈ = e^(4Φ)∇²φ − e^(2Φ)V′ + 4Φ̇φ̇. Φ comes from the fields' energy and the bodies' rest mass, convolved by FFT with −1/√(r² + ℓ²), ℓ = 8: a Plummer kernel standing in for a slab, with periodic boundaries. The fields' share of Φ also pulls on the bodies, and oscillations near a mass slow by e^Φ.
 
-The Kibble–Zurek preset ramps the Higgs mass term through the transition over a quench time τ_Q, crossing it τ_Q after the start, with a Langevin heat bath. τ_Q is 120 by default; it is the figure's knob, from 10 to 1000, and changing it re-runs the quench. The field freezes into ±v domains, and a slower quench leaves fewer walls, as a power of τ_Q (Kibble, 1976; Zurek, 1985): mean-field theory predicts a wall density ∝ τ_Q^(−1/4), and the analytic checks measure an exponent near 0.22.
+A quench ramps the Higgs mass term through the transition over a quench time τ_Q, crossing it τ_Q after the start, with a Langevin heat bath. The cosmos opens on one at τ_Q = 120; the Higgs's quench time sets τ_Q from 10 to 1000, and releasing it runs the quench again from the symmetric phase, in either world. The field freezes into ±v domains, and a slower quench leaves fewer walls, as a power of τ_Q (Kibble, 1976; Zurek, 1985): mean-field theory predicts a wall density ∝ τ_Q^(−1/4), and the analytic checks measure an exponent near 0.22.
 
 ## Expansion
 
-Expansion requires the torus: the periodic domain is the whole universe, a slab of comoving thickness 8 cut from flat 3D FRW. The Klein bottle and RP² aren't homogeneous, so a uniform background would pull on bodies there.
+Expansion belongs to the cosmos (the lab holds it off) and requires the torus: the periodic domain is the whole universe, a slab of comoving thickness 8 cut from flat 3D FRW. The Klein bottle and RP² aren't homogeneous, so a uniform background would pull on bodies there.
 
 - **History.** a(t) follows de Sitter, matter, radiation, ΛCDM (Ω_m = 0.3), or the Friedmann equation H² = (8π/3)ρ̄ + H_Λ². In the Friedmann case, ρ̄ is measured from bodies, bosons, radiation and the fields' slab energy, scaled as a⁻³ or a⁻⁴ between measurements. a stops at 1000.
 - **Dynamics.** Positions stretch and peculiar momenta and photon energies fall as 1/a. The stretch is split symmetrically around substeps that run at the midpoint a, a Strang split once a step (H·dt ≤ 0.02). Bodies at rest keep their comoving places, and a bound pair feels only the tidal term (ä/a)d.
@@ -119,7 +119,7 @@ Expansion requires the torus: the periodic domain is the whole universe, a slab 
 
 ## Frames
 
-The view can be drawn for other observers: zero momentum, the selected particle, a boost at a chosen speed and direction, a frame co-rotating at a chosen rate, a constant acceleration, or free fall (the selected particle followed without a Lorentz transformation, so uniform gravity vanishes and tides remain). Worldline cuts every recorded world line with the observer's surface of simultaneity. In a boosted frame, moving rulers contract, lab-synchronized clocks disagree across the view, and a fast wheel seen in its own rest frame is round. The observer's present lags the lab's so that everything drawn has already been computed, and the Measure tab reports the lag. The Figure tab chooses the observer, and the figure bar's lab · observer switches between the lab and it. Frames are only a view: spawning and selection act in the lab, arrows and the field overlays stay lab-only, and a frame that is not a boost draws no world lines.
+The view can be drawn for other observers: zero momentum, the selected particle, a boost at a chosen speed and direction, a frame co-rotating at a chosen rate, a constant acceleration, or free fall (the selected particle followed without a Lorentz transformation, so uniform gravity vanishes and tides remain). Worldline cuts every recorded world line with the observer's surface of simultaneity. In a boosted frame, moving rulers contract, lab-synchronized clocks disagree across the view, and a fast wheel seen in its own rest frame is round. The observer's present lags the lab's so that everything drawn has already been computed, and the Measure tab reports the lag. The View tab chooses the observer, and the figure bar's lab · observer switches between the lab and it. Frames are only a view: spawning and selection act in the lab, arrows and the field overlays stay lab-only, and a frame that is not a boost draws no world lines.
 
 An accelerating observer keeps a constant proper acceleration α along a chosen direction. Its world line is a hyperbola about a corner 1/α behind it, every one of its slices passes through the corner, and tilted, its two horizons are drawn as hatched null planes; from above, the corner line marks where the horizon stands. Bodies fade with the frame's lapse αξ as they near the horizon, where their clocks freeze, and stay faint beyond it.
 
@@ -154,35 +154,14 @@ The Fields overlay prints fields the way a textbook figure does:
 - the out-of-plane magnetic field as ⊙ and ⊗ on a lattice whose spacing halves with each tenfold rise in strength;
 - Yukawa's potential as dotted contours.
 
-Higgs and axion fields are hatched one way above zero and the other below, with domain walls drawn in. A key names each mark in the scene, a scale bar gives lengths in units of c = 1, and the caption states what the figure shows, with live values.
+Higgs and axion fields are hatched one way above zero and the other below, with domain walls drawn in. A key names each mark in the scene, a scale bar gives lengths in units of c = 1, and the caption names the world and gives what is happening in it, with live values.
 
-## Figures
+## Worlds
 
-Nine figures in five chapters, keys 1 to 9, each set their own domain, forces and view, and some their own observer. A dotted number in a figure's caption is its knob, and dragging it changes the figure: the cyclotron's B and E and the beam's speed act at once, and every other knob re-runs the figure.
+The World tab opens one of two worlds, keys 1 and 2. Each opens already running, on a minimal scene the visitor takes over; choosing the world it already is runs its opening again, and Reset empties the scene and keeps the world, its laws and its domain.
 
-*Clocks and simultaneity*
-
-- **Twin paradox**: one twin flies to a wall at 0.8c and back, turning at proper acceleration 0.5, and ages 0.6 of the home twin's time while it coasts (√(1 − v²) at the knob's speed). The traveller opens selected, so its ticks send light: home receives them every kT on the way out and every T/k on the way back, and counting each other's ticks gives both ages with no simultaneity at all (Bondi's k-calculus). Tilted, the traveller's rest frame sweeps across home's line at the turn while its radar time stays continuous.
-- **Relativistic wheel**: a wheel with rim speed 0.9c, shown at rest and moving at 0.9c, where its spoke bends by about 93°.
-- **Rindler horizon**: the view belongs to an observer accelerating at α among a lattice of bodies at rest in its frame, each on its own hyperbola about the same corner (Rindler, 1966). On the observer's slices the lattice stands still, its clocks running at αξ, slower toward the horizon 1/α behind the observer, where the corner line is drawn. The caption gives the selected body's distance by ruler, on the observer's slice, and by radar, (1/α)·arcosh[(α²(ξ² + y²) + 1)/(2αξ)], which grows without bound toward the horizon. Two bodies at rest in the lab are dropped from the observer's rest. They fall toward the horizon, slowing and fading, and under Seen they appear ever closer to the moment they cross it without reaching it. The run starts again while the history still reaches back to the corner.
-
-*Light*
-
-- **Aberration**: an eye shuttles at v through the centre of a ring of 24 lamps, and the view is what it sees. The ring crowds forward, cos θ′ = (cos θ + v)/(1 + v cos θ); at the centre it is an ellipse with the eye at a focus, of eccentricity v. On a coast the lamp dead ahead is shifted by D = k = √((1 + v)/(1 − v)), 81 times brighter at 0.8c, and the one behind by 1/k, and the caption reads both from the streak plate. Each turn swings the sky round.
-- **Apparent superluminal motion**: an eye at rest watches a jet 80 away whose core ejects a blob every 10 at v, θ off the line of sight toward the eye. A blob crosses the sky at v sin θ/(1 − v cos θ), faster than light near cos θ = v, where it reaches γv: 3.04c at 0.95c and 18° (Rees, 1966). The caption reads it from the slope of the blob's track on the streak plate where it leaves the core, times the core's distance. It runs at a quarter of the usual speed, since the seen blobs race.
-
-*Fields and radiation*
-
-- **Cyclotron drift**: charges of both signs at about 0.5c gyrate in B_z = 0.8 and drift across an electric field at 0.15c. In spacetime they trace helices of opposite hand, leaning the same way. Their synchrotron light is weak, a few photons a run.
-- **Bremsstrahlung**: electrons at 0.95c swing past a nucleus of charge 6 and shed forward-beamed light.
-
-*Gravity*
-
-- **Microlensing**: a mass passes 0.3 Einstein radii from a backdrop star, which splits in two and brightens to a peak magnification of about 3.4.
-
-*The universe*
-
-- **Kibble–Zurek walls**: the Higgs quench, with no bodies at all. The Measure tab and the caption report the ordered fraction and the wall density, as the walls formed and now.
+- **Lab**: flat spacetime under every law but expansion, which it holds off, on a 64 × 64 torus. It opens on eight charges of both signs at 0.35c to 0.6c gyrating in B_z = 0.8 and drifting across an electric field of 0.12 at E/B = 0.15c, with Coulomb, magnetism, Relativity and Radiation on. In spacetime they trace helices of opposite hand, leaning the same way, and shed a few photons of synchrotron light a run.
+- **Cosmos**: gravity and the Higgs on a 128 × 128 torus. It opens on the Higgs quench with no bodies at all; the Measure tab and the caption report the ordered fraction and the wall density, as the walls formed and now. Expansion is the cosmos's to switch on; its opening leaves it off.
 
 ## Energy and what the drift means
 
@@ -204,7 +183,7 @@ So the drift is not just numerical error. Only Newtonian gravity and Coulomb, su
 
 ## Topology, scope and technical details
 
-The domain has a fixed size, 64 × 64 unless a preset sets its own, and the window is a camera onto it. Its edges are open, a wall, or glued into a torus, Klein bottle or RP², each drawn as its identification diagram on the World tab; Klein and RP² crossings mirror velocity, spin and spoke. Forces use minimum-image displacements.
+The domain has a fixed size, 64 × 64 in the lab and 128 × 128 in the cosmos, and the window is a camera onto it. Its edges are open, a wall, or glued into a torus, Klein bottle or RP², each drawn as its identification diagram on the World tab; Klein and RP² crossings mirror velocity, spin and spoke. Forces use minimum-image displacements.
 
 Worldline is for seeing effects one or a few at a time. Its analytic checks run against the same GPU code, in their own regimes, in the repository's `tests/physics-validation.html`. Several gravities coexist without defining one spacetime: the clocks' lapse, the fields' metric, the holes' pseudo-potential, the thin lens and FRW. Their combinations are not certified, and nothing inside the softening length is.
 
@@ -212,4 +191,4 @@ WebGPU runs and draws everything. There is no CPU fallback, and browsers without
 
 ## Accessibility
 
-Worldline has keyboard shortcuts, light and dark themes, labelled controls, and numerical readouts for conserved quantities and the selected particle. Under a reduced-motion preference the opening scene starts paused and already tilted, and anyone can pause, single-step or choose a quieter preset.
+Worldline has keyboard shortcuts, light and dark themes, labelled controls, and numerical readouts for conserved quantities and the selected particle. Under a reduced-motion preference the opening scene starts paused and already tilted, and anyone can pause, single-step or reset to an empty scene.

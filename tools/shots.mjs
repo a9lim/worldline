@@ -1,26 +1,27 @@
-// usage: node shots.mjs OUTDIR [--presets a,b] [--themes light,dark] [--zooms fit,in,out]
+// usage: node shots.mjs OUTDIR [--scenes a,b] [--themes light,dark] [--zooms fit,in,out]
 //        [--frames N] [--seed S] [--width 1440] [--height 900] [--dpr 1]
 //        [--view plane|spacetime] [--margin open|closed] [--jitter MS]
 // Deterministic plate screenshots, for diffing a tree against another (shots-diff.mjs).
 // WL_URL picks the server (default http://localhost:8791/worldline/); needs the same
 // playwright-core and Chrome as tour.mjs.
 //
-// For each preset (PRESET_ORDER) and theme, one fresh page: freeze the preset into a reproducible
-// frame, then screenshot it at each zoom as OUTDIR/{preset}-{theme}-{zoom}.png, plus
+// For each scene (scenes.mjs SCENE_NAMES) and theme, one fresh page: freeze the scene into a
+// reproducible frame, then screenshot it at each zoom as OUTDIR/{scene}-{theme}-{zoom}.png, plus
 // OUTDIR/manifest.json (parameters, git rev, and fingerprints of the physics state per page).
 //
 // What makes a frame reproducible (everything the live loop leaves to chance):
 //  - The loop is paused and its _frame stubbed. Frames are driven by hand, as the loop does:
-//    accumulator += speedScale/60, gpu.step(), presetTick(). A preset's N frames are N*speed/60
-//    simulated time whatever the machine's frame rate (kibbleZurek and microlensing run longer).
+//    accumulator += speedScale/60, gpu.step(), then the scene's tick (scenes.mjs __sceneTick; a
+//    tree from before 2.5, its presetTick). A scene's N frames are N*speed/60 simulated time
+//    whatever the machine's frame rate (the cosmos and the lens run longer).
 //  - After every frame the page waits out every readback in flight (every *Pending flag, and quench's
 //    _pending) and every pipeline still being built. The step's rate from the last readback sets the
 //    next step's level and the ghost count sizes its arrays, so a readback landing a frame early or
 //    late would change the integration; and the Higgs passes don't run until their pipelines exist, a
 //    race with the first frames. reset() leaves the ghost count and the Higgs bath's noise key at the
-//    opening scene's values, so the page zeroes them after the preset loads, as a fresh page has them.
+//    opening scene's values, so the page zeroes them after the scene loads, as a fresh page has them.
 //    The frame's substep budget is the starting one, since the loop that adapts it is stubbed.
-//  - Math.random (only the Higgs initial noise uses it) is a seeded mulberry32, reseeded per preset.
+//  - Math.random (only the Higgs initial noise uses it) is a seeded mulberry32, reseeded per scene.
 //  - The toast is suppressed (a quiet load), CSS transitions are off, the opening tilt is cancelled
 //    (a wheel event, as tour.mjs's __t.touch()), and the slow snapshots behind the caption and the
 //    key (the scene read every 400 ms, the quench measurement every 250 ms) are forced, then the page
@@ -29,8 +30,8 @@
 //    in the constructor and setToggles() but not on a theme change, so a flipped page keeps the old
 //    theme's body inks until a setting changes, and differs from a page opened in the theme. The
 //    physics is deterministic, so the two pages hold the same frame; the manifest checks the hashes.
-//  - The zooms are the fitted camera (sim.fitCamera()), 2x and 0.5x about its centre: the domain's,
-//    or for a figure in its own observer that observer's view.
+//  - The zooms are the fitted camera, 2x and 0.5x about its centre: the domain's, or for a scene
+//    in its own observer that observer's view (scenes.mjs __sceneFit).
 //  - Not stepped: wall-clock animation (the spacetime tilt, unless --view spacetime jumps there with
 //    spacetime.set()), hover, and selection. --jitter MS waits a random time before the freeze, to
 //    check that the frame doesn't remember the opening scene.
@@ -38,6 +39,7 @@
 import { createRequire } from 'node:module';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { SCENE_NAMES, installScenes } from './scenes.mjs';
 const require = createRequire('/Users/a9lim/Work/Exploratory/package.json');
 const { chromium } = require('playwright-core');
 const CHROME = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1243/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
@@ -47,7 +49,7 @@ const BASE = process.env.WL_URL || 'http://localhost:8791/worldline/';
 const args = process.argv.slice(2);
 const out = args.shift();
 if (!out || out.startsWith('--')) { console.error('usage: node shots.mjs OUTDIR [options]; see the header'); process.exit(2); }
-const opt = { presets: null, themes: 'light,dark', zooms: 'fit,in,out', frames: null, seed: '1', width: '1440', height: '900', dpr: '1', view: 'plane', margin: 'default', jitter: '0' };
+const opt = { scenes: null, themes: 'light,dark', zooms: 'fit,in,out', frames: null, seed: '1', width: '1440', height: '900', dpr: '1', view: 'plane', margin: 'default', jitter: '0' };
 for (let i = 0; i < args.length; i++) {
   const k = args[i].replace(/^--/, '');
   if (k in opt) opt[k] = args[++i];
@@ -57,11 +59,10 @@ const themes = opt.themes.split(',');
 const ZOOMS = { fit: 1, in: 2, out: 0.5 };
 const zooms = opt.zooms.split(',').map((z) => [z, ZOOMS[z] ?? +z]);
 if (zooms.some(([, f]) => !(f > 0))) { console.error('bad --zooms ' + opt.zooms); process.exit(2); }
-// Frames of 1/60 s at the preset's speed; most presets show their figure by 240 (the reduced-
-// motion opening runs the same). The quench needs t > its 120 to order; the lens passes at ~120;
-// the Rindler figure runs again at t 56, so it is taken before.
-const FRAMES = { cyclotron: 240, twinBounce: 240, wheel: 240, accelerated: 180, seenSky: 240, superluminal: 240,
-  bremsstrahlung: 240, kibbleZurek: 600, microlensing: 450 };
+// Frames of 1/60 s at the scene's speed; most scenes show what they show by 240 (the reduced-
+// motion opening runs the same). The quench at τ_Q 120 orders near t 230 (91% by 238, gravity
+// or not); the lens passes at ~120; the Rindler scene runs again at t 56, so it is taken before.
+const FRAMES = { lab: 240, cosmos: 1000, twin: 240, wheel: 240, rindler: 180, seen: 240, jet: 240, brems: 240, lens: 450 };
 mkdirSync(out, { recursive: true });
 
 // ── The page side ──
@@ -71,7 +72,7 @@ function driver() {
   const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
   const gp = () => sim._gpuPhysics;
   // Pipelines are built lazily and asynchronously (the shader files are fetched): the Higgs and
-  // other field pipelines the first time a preset enables them, the clock, arrow and ring pipelines
+  // other field pipelines the first time a scene enables them, the clock, arrow and ring pipelines
   // again at every theme change. Frames run before they exist skip their passes, so the count of
   // such calls in flight is something to wait out. Every async _init*/_ensure* method is counted.
   const building = { n: 0 };
@@ -182,6 +183,9 @@ function driver() {
     return rounds;
   }
 
+  // The scene's own camera, or the domain's (a tree from before 2.5 keeps a figure's in fitCamera)
+  const fit = () => (window.__sceneFit ? window.__sceneFit() : sim.fitCamera());
+
   async function freeze(name, frames, seed, view) {
     // Stop the loop's own stepping and drawing before anything else, then pause the usual way
     sim._frame = () => {};
@@ -194,10 +198,9 @@ function driver() {
       t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
-    sim._openingScene = true;                   // quiet: no toast
-    // The figure list's loader, or (a tree from before the margin's rework) the preset dropdown
-    if (sim.loadFigure) sim.loadFigure(name);
-    else { const select = document.getElementById('preset-select'); select.value = name; select.dispatchEvent(new Event('change')); }
+    sim._openingScene = true;                   // quiet: no toast (a tree from before 2.5)
+    window.__sceneManual = true;                // ticked below, after each step
+    await window.__scene(name);
     sim._openingScene = false;
     await quiesce();
     const p = gp();
@@ -205,7 +208,7 @@ function driver() {
     // and the key of the Higgs bath's noise (one per substep)
     p._ghostCount = 0; p._noiseSeed = 0;
     sim.accumulator = 0;
-    sim.fitCamera();
+    fit();
     if (view === 'spacetime') {
       const { EL_SPACETIME, AZ_SPACETIME } = await import('./src/spacetime.js');
       sim.spacetime.set(EL_SPACETIME, AZ_SPACETIME);
@@ -214,7 +217,8 @@ function driver() {
     for (let i = 0; i < frames; i++) {
       sim.accumulator += sim.speedScale / 60;
       sim.gpu.step(sim);
-      if (sim.presetTick) sim.presetTick();
+      if (window.__sceneTick) window.__sceneTick();
+      else if (sim.presetTick) sim.presetTick();
       if (sim.quench && sim.settings.higgsEnabled && i % 15 === 14) { sim.quench._at = 0; sim.quench.update(); }
       await quiesce();
     }
@@ -223,7 +227,7 @@ function driver() {
 
   async function show(factor) {
     await raf(); await raf();                  // layout (the margin) settles before the camera is fitted
-    sim.fitCamera();
+    fit();
     const z = sim.camera.zoom * factor;
     sim.camera.reset(sim.camera.x, sim.camera.y, z);   // about the fit's centre: a frame's is its observer's
     return { zoom: sim.camera.zoom };
@@ -236,21 +240,15 @@ function driver() {
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--use-angle=metal'] });
 let rev = '';
 try { rev = execSync('git rev-parse --short HEAD && git status --porcelain | wc -l | tr -d " "', { cwd: new URL('.', import.meta.url).pathname }).toString().trim().replace('\n', ' +dirty:'); } catch {}
-const manifest = { date: new Date().toISOString(), rev, url: BASE, options: opt, presets: {} };
+const manifest = { date: new Date().toISOString(), rev, url: BASE, options: opt, scenes: {} };
 const t00 = Date.now();
 
-// The presets come from the page's own PRESET_ORDER
-const probe = await browser.newContext();
-const pg0 = await probe.newPage();
-await pg0.goto(BASE, { waitUntil: 'domcontentloaded' });
-const order = await pg0.evaluate(async () => (await import('./src/presets.js')).PRESET_ORDER);
-await probe.close();
-const presets = opt.presets ? opt.presets.split(',') : order;
-for (const p of presets) if (!order.includes(p)) { console.error(`unknown preset ${p}; have ${order.join(', ')}`); process.exit(2); }
+const scenes = opt.scenes ? opt.scenes.split(',') : SCENE_NAMES;
+for (const s of scenes) if (!SCENE_NAMES.includes(s)) { console.error(`unknown scene ${s}; have ${SCENE_NAMES.join(', ')}`); process.exit(2); }
 
-for (const name of presets) {
+for (const name of scenes) {
   const rec = { frames: opt.frames ? +opt.frames : FRAMES[name] ?? 240, shots: {}, fingerprints: {}, errors: [], seconds: 0 };
-  manifest.presets[name] = rec;
+  manifest.scenes[name] = rec;
   for (const theme of themes) {
     const t0 = Date.now();
     const ctx = await browser.newContext({ viewport: { width: +opt.width, height: +opt.height }, colorScheme: theme, deviceScaleFactor: +opt.dpr, reducedMotion: 'no-preference' });
@@ -264,6 +262,7 @@ for (const name of presets) {
       await page.evaluate(() => window.dispatchEvent(new Event('wheel')));    // takes the opening tilt (main.js _openScene)
       await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}' });
       await page.evaluate(driver);
+      await page.evaluate(installScenes);
       // --jitter: let the opening scene run a random time first, to check the frame doesn't remember it
       if (+opt.jitter) await page.waitForTimeout(Math.random() * +opt.jitter);
       rec.freeze = await page.evaluate(([n, f, s, v]) => window.__shots.freeze(n, f, s, v), [name, rec.frames, (+opt.seed) * 7919 + 1, opt.view]);
@@ -291,5 +290,5 @@ for (const name of presets) {
 }
 manifest.seconds = +((Date.now() - t00) / 1000).toFixed(1);
 writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest, null, 1));
-console.log(`${Object.values(manifest.presets).reduce((n, p) => n + Object.keys(p.shots).length, 0)} shots in ${manifest.seconds}s -> ${out}`);
+console.log(`${Object.values(manifest.scenes).reduce((n, p) => n + Object.keys(p.shots).length, 0)} shots in ${manifest.seconds}s -> ${out}`);
 await browser.close();

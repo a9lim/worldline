@@ -1,5 +1,5 @@
 // ─── Frame panel ───
-// The Figure tab's Observer: which observer the view is drawn for (frames.js), as words, with
+// The View tab's Observer: which observer the view is drawn for (frames.js), as words, with
 // its parameters and the look-back scrubber, which only acts while paused; and the Measure
 // tab's readouts of it (speed, γ, and how far behind the lab its now is). The figure bar's
 // lab · observer switches between the lab and the observer chosen here.

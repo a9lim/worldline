@@ -1,11 +1,11 @@
 // ─── UI Setup ───
-// Wires the colophon, the figure bar and the margin's four tabs (Figure, Laws, World, Measure)
+// Wires the colophon, the figure bar and the margin's four tabs (World, Laws, View, Measure)
 // to the sim. Every control shows the settings store (sim.settings), the modes and the view;
 // a control writes the store and calls update(), which applies the laws' prerequisites and the
 // mode locks to the store and shows the result everywhere, then pushes it to the GPU.
-import { loadPreset, PRESETS, PRESET_ORDER, CHAPTERS } from './presets.js';
+import { WORLD_KEYS, loadWorld } from './worlds.js';
 import { startQuench } from './quench.js';
-import { DEFAULT_DOMAIN, COL_MERGE, COL_BOUNCE, BOUND_DESPAWN, BOUND_BOUNCE, BOUND_LOOP, TORUS, SPEED_OPTIONS, COL_NAMES, TOPO_NAMES, colFromString, topoFromString } from './config.js';
+import { COL_MERGE, COL_BOUNCE, BOUND_DESPAWN, BOUND_BOUNCE, BOUND_LOOP, TORUS, SPEED_OPTIONS, COL_NAMES, TOPO_NAMES, colFromString, topoFromString } from './config.js';
 import { REFERENCE } from './reference.js';
 import { quickSave, quickLoad, downloadState, uploadState } from './save-load.js';
 import { bindChoice, showChoice, enableChoice, bindPad } from './controls.js';
@@ -96,136 +96,18 @@ export function setupUI(sim) {
         syncModeBtn();
     });
 
-    // ═══ Figure ═══
-
-    // ─── The list of figures, and the active figure's knobs ───
-    // A figure is a preset: its row loads it (or re-runs it, keeping its knobs), keys 1–9 too.
-    // The rows stand in their chapters (presets.js CHAPTERS), each under its numeral and name,
-    // numbered on through them. Its knobs (presets.js) sit under its row as scales and in the
-    // caption as numbers you drag (caption.js), one value: a knob over a store key reads and
-    // writes the store live; a knob of its own holds a value the figure's spawn and tick read
-    // from `run.knobs`, and one marked `rerun` runs the figure again when it settles.
-    const figureList = $('figure-list');
-    const figureRows = {};
-    const knobBox = document.createElement('div');
-    knobBox.className = 'figure-knobs';
-    const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
-    let figureNo = 0;
-    CHAPTERS.forEach((ch, c) => {
-        const head = document.createElement('div');
-        head.className = 'figure-chapter';
-        head.innerHTML = `<span class="chapter-no">${NUMERALS[c]}</span>`
-            + `<span data-i18n="chapter.${ch.key}">${_T('chapter.' + ch.key, ch.key)}</span>`;
-        figureList.append(head);
-        for (const key of ch.figures) {
-            const row = document.createElement('button');
-            row.type = 'button';
-            row.className = 'figure-row';
-            row.setAttribute('aria-pressed', 'false');
-            row.innerHTML = `<span class="figure-no">${++figureNo}</span>${plateGlyph(key)}`
-                + `<span class="figure-name" data-i18n="preset.${key}.name">${_T('preset.' + key + '.name', PRESETS[key].name)}</span>`;
-            row.addEventListener('click', () => loadFigure(key, { keep: sim.figure === key }));
-            figureList.append(row);
-            figureRows[key] = row;
-        }
-    });
-
-    sim.figure = 'none';
-    sim.knobValues = {};
-    sim.knobs = [];
-    const knobScales = [];
-
-    /** The active figure's knobs: { key, def, get, input, commit } for the caption and the scales. */
-    const makeKnobs = (fig) => {
-        const defs = PRESETS[fig]?.knobs || {};
-        return Object.entries(defs).map(([key, def]) => {
-            const get = def.store ? () => S[def.store] : () => sim.knobValues[key];
-            const input = (v) => {
-                if (def.store) { S[def.store] = v; syncGPU(); sim.syncControls(); }
-                else sim.knobValues[key] = v;
-                showKnobs();
-                sim.caption?.refresh();
-                sim._dirty = true;
-            };
-            const commit = () => {
-                if (def.rerun) loadFigure(fig, { keep: true });
-                else def.commit?.(sim);
-            };
-            return { key, def, get, input, commit, label: _T(def.label, key) };
-        });
-    };
-    const showKnobs = () => {
-        for (const { k, el, out } of knobScales) {
-            const v = k.get();
-            el.value = k.def.log ? Math.log10(v) : v;
-            out.textContent = k.def.fmt(v);
-        }
-        sim.caption?.syncKnobs();
-    };
-    const buildKnobs = () => {
-        knobBox.replaceChildren();
-        knobScales.length = 0;
-        for (const k of sim.knobs) {
-            const row = document.createElement('div');
-            row.className = 'scale-row';
-            const id = 'knob-' + k.key;
-            const d = k.def;
-            const ink = d.ink ? `var(--ink-${d.ink})` : 'var(--text-muted)';
-            row.innerHTML = `<label for="${id}">${k.label}</label>`
-                + `<input type="range" class="scale" id="${id}" min="${d.log ? Math.log10(d.min) : d.min}" max="${d.log ? Math.log10(d.max) : d.max}" step="${d.log ? 0.01 : d.step}" style="--ink: ${ink}">`
-                + `<output for="${id}"></output>`;
-            const el = row.querySelector('input'), out = row.querySelector('output');
-            el.addEventListener('input', () => { k.input(d.log ? 10 ** +el.value : +el.value); _haptics.trigger('selection'); });
-            el.addEventListener('change', () => k.commit());
-            knobScales.push({ k, el, out });
-            knobBox.append(row);
-        }
-        knobBox.hidden = !sim.knobs.length;
-        const row = figureRows[sim.figure];
-        if (row) row.after(knobBox); else knobBox.remove();
-        showKnobs();
-    };
-    const showFigure = () => {
-        for (const [key, row] of Object.entries(figureRows)) row.setAttribute('aria-pressed', String(key === sim.figure));
-    };
-
-    /** Load a figure ('none' clears); `keep` re-runs it with its knobs as they are. */
-    const loadFigure = (key, { keep = false } = {}) => {
-        const preset = PRESETS[key];
-        if (!preset) { clearScene(); return; }
-        if (!keep || sim.figure !== key) {
-            sim.knobValues = {};
-            for (const [k, d] of Object.entries(preset.knobs || {})) if (!d.store) sim.knobValues[k] = d.value;
-        }
-        // A store knob's value survives a re-run: the preset writes its default, then the knob
-        const kept = keep ? Object.fromEntries(Object.entries(preset.knobs || {}).filter(([, d]) => d.store).map(([, d]) => [d.store, S[d.store]])) : null;
-        sim.figure = key;
-        loadPreset(key, sim, { quiet: sim._openingScene || keep, knobs: sim.knobValues, settings: kept, rerun: keep });
-        sim.knobs = makeKnobs(key);
-        sim.caption?.rebuildKnobs();   // before buildKnobs, whose sync reads the caption's knobs
-        buildKnobs();
-        showFigure();
-        sim._dirty = true;
-        _haptics.trigger('medium');
-    };
-    sim.loadFigure = loadFigure;
-
-    // ─── Clear ───
+    // ─── Reset (the margin's foot): the scene empties, the world, its laws and its domain stay ───
     const clearScene = () => {
-        if (sim.figureRun?.view && sim.frames.active) sim.observe('lab');
         sim.reset();
-        sim.setDomain(DEFAULT_DOMAIN, DEFAULT_DOMAIN);
         sim.stats.resetBaseline();
-        sim.figure = 'none';
-        sim.knobs = [];
-        sim.caption?.rebuildKnobs();
-        buildKnobs();
-        showFigure();
+        sim.caption?.refresh();
         sim._dirty = true;
         showToast(_T('toast.cleared', 'Simulation cleared'));
         _haptics.trigger('warning');
     };
     $('clearBtn').addEventListener('click', clearScene);
+
+    // ═══ View ═══
 
     // ─── The observer: the lab or another frame (frame-panel.js owns its parameters) ───
     const observerChoice = $('observer-choice');
@@ -287,7 +169,8 @@ export function setupUI(sim) {
     // ─── Scales over the store ───
     // `{id}Input` holds to(value) and `{id}Value` shows it; input writes from(control) to the
     // store, and show() puts the store back in the control without firing its handler.
-    // Hubble is logarithmic (log₁₀ H, from 10⁻⁴, effectively none, to 0.5)
+    // Hubble is logarithmic (log₁₀ H, from 10⁻⁴, effectively none, to 0.5), and so is the Higgs
+    // quench's τ_Q (10 to 1000), which runs the quench again from the symmetric phase on release
     const fmt2 = (v) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
     const LOG = { to: (v) => Math.log10(Math.max(v, 1e-4)), from: (v) => 10 ** v };
     const storeScales = [
@@ -296,6 +179,7 @@ export function setupUI(sim) {
         { prop: 'axionMass', id: 'axionMass' },
         { prop: 'hubbleParam', id: 'hubble', ...LOG, fmt: (v) => (10 ** v).toPrecision(2) },
         { prop: 'higgsMass', id: 'higgsMass' },
+        { prop: 'quenchTime', id: 'quench', ...LOG, fmt: (v) => String(Math.round(10 ** v)) },
         { prop: 'extBz', id: 'extBz' },
     ].map(({ prop, id, to = (v) => v, from = (v) => v, fmt = fmt2 }) => {
         const el = $(id + 'Input');
@@ -303,7 +187,6 @@ export function setupUI(sim) {
         _forms.bindSlider(el, out, (v) => {
             S[prop] = from(v);
             syncGPU();
-            if (prop === 'extBz') { sim.caption?.syncKnobs(); showKnobs(); }
             _haptics.trigger('selection');
         }, fmt);
         return {
@@ -315,7 +198,35 @@ export function setupUI(sim) {
         };
     });
 
+    $('quenchInput').addEventListener('change', () => startQuench(sim));
+
     // ═══ World ═══
+
+    // ─── The worlds (worlds.js), each row its drawing and name: a row opens its world, or runs
+    // its opening again if it is the world already; keys 1 and 2 too ───
+    const worldList = $('world-list');
+    const worldRows = {};
+    const showWorld = () => {
+        for (const [key, row] of Object.entries(worldRows)) row.setAttribute('aria-pressed', String(key === sim.world));
+    };
+    const openWorld = (key) => {
+        loadWorld(sim, key);
+        showWorld();
+        sim.caption?.refresh();
+        sim._dirty = true;
+        _haptics.trigger('medium');
+    };
+    for (const key of WORLD_KEYS) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'world-row';
+        row.setAttribute('aria-pressed', 'false');
+        row.innerHTML = `${plateGlyph(key)}<span class="world-name" data-i18n="world.${key}">${_T('world.' + key, key)}</span>`;
+        row.addEventListener('click', () => openWorld(key));
+        worldList.append(row);
+        worldRows[key] = row;
+    }
+    sim.loadWorld = openWorld;
 
     // ─── The next body: its scales, and the glyph of what a click will place ───
     const nextGlyph = $('next-body-glyph');
@@ -345,9 +256,9 @@ export function setupUI(sim) {
         update();
     });
 
-    // ─── Universe: static, or expanding (expansion locks the edges to the torus, decision 3:
-    // the universe is the periodic domain, and only the torus is homogeneous, so only there
-    // does the mean density's minimum-image pull cancel) ───
+    // ─── Universe: static, or expanding, in the cosmos only (expansion locks the edges to the
+    // torus, decision 3: the universe is the periodic domain, and only the torus is homogeneous,
+    // so only there does the mean density's minimum-image pull cancel) ───
     const universeChoice = $('universe-choice');
     bindChoice(universeChoice, (v) => {
         S.expansionEnabled = v === 'expanding';
@@ -384,7 +295,6 @@ export function setupUI(sim) {
                 S[name] = m;
                 S[name + 'Angle'] = a;
                 syncGPU();
-                showKnobs();   // the cyclotron's E is this field
                 sim.sceneKey?.refresh();
                 sim._dirty = true;
             },
@@ -405,7 +315,8 @@ export function setupUI(sim) {
             ok[key] = rule(S);
             if (!ok[key]) S[key] = false;
         }
-        // The locks: black holes merge; expansion is the torus
+        // The locks: the lab never expands; black holes merge; expansion is the torus
+        if (sim.world === 'lab') S.expansionEnabled = false;
         if (S.blackHoleEnabled) sim.collisionMode = COL_MERGE;
         if (S.expansionEnabled) { sim.boundaryMode = BOUND_LOOP; sim.topology = TORUS; }
         // Lensing is what mass does to the backdrop: it follows Gravity
@@ -427,10 +338,13 @@ export function setupUI(sim) {
         showChoice(edgeChoice, edge);
         for (const v of ['open', 'wall', 'torus', 'klein', 'rp2']) enableChoice(edgeChoice, v, !S.expansionEnabled || v === 'torus');
         showChoice(universeChoice, S.expansionEnabled ? 'expanding' : 'static');
+        enableChoice(universeChoice, 'expanding', sim.world !== 'lab');
+        showWorld();
 
         $('yukawa-sliders').hidden = !S.yukawaEnabled;
         $('axion-sliders').hidden = !S.axionEnabled;
         $('higgs-sliders').hidden = !S.higgsEnabled;
+        $('higgs-quench-row').hidden = !S.higgsEnabled;
         $('field-damping-group').hidden = !(S.axionEnabled || S.higgsEnabled);
         $('backdrop-section').hidden = !S.gravityEnabled;
         $('friction-group').hidden = !(sim.collisionMode === COL_BOUNCE || sim.boundaryMode === BOUND_BOUNCE);
@@ -444,7 +358,7 @@ export function setupUI(sim) {
     }
 
     // ─── Controls from the store ───
-    // A preset or a save writes sim.settings, the modes, the speed and the view
+    // A world's opening or a save writes sim.settings, the modes, the speed and the view
     // (physics-settings.js applyConfig), then calls this: every control shows its value
     // without firing its handler, the prerequisites and the locks run once (which may turn
     // more off, in the store too), and the result goes to the GPU
@@ -544,9 +458,9 @@ export function setupUI(sim) {
     const toggleView = () => (sim.spacetime.tilted ? toPlane() : toSpacetime());
 
     // ─── Coordinates: the lab's, or the observer's ───
-    // Observer means the Figure tab's observer: a moving one is reached by easing the boost
+    // Observer means the View tab's observer: a moving one is reached by easing the boost
     // (spacetime.js toCoords), any other directly. The Boost scale reads the moving observer's
-    // velocity along x, which the Figure tab's speed and direction also set: one setting
+    // velocity along x, which the View tab's speed and direction also set: one setting
     const boostInput = $('boost-input');
     const boostOut = $('boost-out');
     const coordsLab = $('coords-lab');
@@ -608,7 +522,7 @@ export function setupUI(sim) {
     sim.spacetime.onCoords = syncCoords;
     /**
      * Put the view in observer `key` (frame-panel.js's words), Seen or not, or with 'lab' in
-     * the lab's coordinates at once: the view a figure opens in (presets.js).
+     * the lab's coordinates at once, as a scene opens (worlds.js loadScene).
      */
     sim.observe = (key, { seen = false } = {}) => {
         if (key === 'lab') {
@@ -659,18 +573,18 @@ export function setupUI(sim) {
     const G_SIM = () => _T('shortcut.group.simulation', 'Simulation');
     const G_VIEW = () => _T('shortcut.group.view', 'View');
     const G_SL = () => _T('shortcut.group.saveload', 'Save / load');
-    const G_PRES = () => _T('shortcut.group.presets', 'Figures');
+    const G_WORLDS = () => _T('shortcut.group.worlds', 'Worlds');
     const _buildShortcuts = () => [
         { key: 'Space', label: _T('shortcut.pausePlay', 'Pause / play'), group: G_SIM(), action: togglePause },
         { key: 'R', label: _T('shortcut.resetSim', 'Reset simulation'), group: G_SIM(), action: clearScene },
         { key: '.', label: _T('shortcut.speedUp', 'Speed up'), group: G_SIM(), action: () => stepSpeed(1) },
         { key: ',', label: _T('shortcut.slowDown', 'Slow down'), group: G_SIM(), action: () => stepSpeed(-1) },
         { key: '/', label: _T('shortcut.stepForward', 'Step forward'), group: G_SIM(), action: stepSim },
-        ...PRESET_ORDER.slice(0, 9).map((key, i) => ({
+        ...WORLD_KEYS.map((key, i) => ({
             key: String(i + 1),
-            label: _T('preset.' + key + '.name', PRESETS[key].name),
-            group: G_PRES(),
-            action: () => loadFigure(key, { keep: sim.figure === key }),
+            label: _T('world.' + key, key),
+            group: G_WORLDS(),
+            action: () => openWorld(key),
         })),
         { key: 'V', label: _T('shortcut.toggleVel', 'Velocity arrows'), group: G_VIEW(), action: () => toggleArrow('showVelocity') },
         { key: 'F', label: _T('shortcut.toggleAccel', 'Acceleration arrows'), group: G_VIEW(), action: () => toggleArrow('showForce') },
@@ -704,7 +618,7 @@ export function setupUI(sim) {
     // ─── About panel ───
     const _buildAboutConfig = () => ({
         title: _T('about.title', 'Worldline'),
-        lastUpdated: '2026-10-26',
+        lastUpdated: '2026-12-30',
         description: _T('about.description'),
         controls: [
             { label: _T('about.controls.addParticle'), value: _T('about.controls.addParticleVal') },
@@ -714,7 +628,6 @@ export function setupUI(sim) {
             { label: _T('about.controls.zoom'), value: _T('about.controls.zoomVal') },
             { label: _T('about.controls.select'), value: _T('about.controls.selectVal') },
             { label: _T('about.controls.orbit'), value: _T('about.controls.orbitVal') },
-            { label: _T('about.controls.knob'), value: _T('about.controls.knobVal') },
         ],
         shortcuts: shortcuts,
         repo: 'https://github.com/a9lim/worldline',
@@ -778,9 +691,7 @@ export function setupUI(sim) {
             syncSpeed();
             syncModeBtn();
             labelSchedule();
-            sim.knobs = makeKnobs(sim.figure);
-            buildKnobs();
-            sim.caption?.rebuildKnobs();
+            sim.caption?.refresh();
             for (const draw of showPads) draw();
             update();
             if (_aboutHandle && typeof _aboutHandle.destroy === 'function' && typeof initAboutPanel === 'function') {

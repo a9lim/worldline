@@ -864,8 +864,8 @@ fn lineKeep(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    // Events: a birth during the run (the first sample of a ring that never wrapped; preset and
-    // loaded bodies are created at −∞ and have none), a death (the last sample of a retired line),
+    // Events: a birth during the run (the first sample of a ring that never wrapped; a scene's
+    // and loaded bodies are created at −∞ and have none), a death (the last sample of a retired line),
     // a merge (two samples at one time), a kick (the largest jump in a run of large jumps)
     if (l.ok && params.tilt >= 0.05) {
         let e0 = eventFirst(l);

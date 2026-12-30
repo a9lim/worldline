@@ -191,7 +191,7 @@ export default class StatsDisplay {
         if (dom.tau) _set(dom.tau, fmtRaw(sel.tau));
         if (dom.lapse) _set(dom.lapse, sel.lapse.toFixed(4));
         _set(dom.force, fmt(forceMag));
-        // For the figure caption (src/caption.js)
+        // For the caption (src/caption.js)
         this.selected = { speed, gamma, tau: sel.tau, mass: sel.mass, charge: sel.charge };
 
         const forces = this._forceDescs;
