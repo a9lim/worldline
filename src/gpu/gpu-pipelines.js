@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 226;
+const SHADER_VERSION = 228;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -438,7 +438,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
 
     // ── recordWorldLines, recordBreaks (worldline.wgsl) ──
     // Group 0: uniform + particleState (rw: clears FLAG_WL_BREAK) + allForces + clocks + particleAux
-    // Group 1: wlData + wlMeta
+    // Group 1: wlData + wlMeta + wlPrev
     const worldLineModule = device.createShaderModule({
         label: 'worldline', code: await fetchShader('worldline.wgsl', prefix),
     });
@@ -447,7 +447,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
             label: 'worldline_g0',
             entries: [uniform0, storage(1), storage(2, true), storage(3, true), storage(4, true)],
         }),
-        device.createBindGroupLayout({ label: 'worldline_g1', entries: [storage(0), storage(1)] }),
+        device.createBindGroupLayout({ label: 'worldline_g1', entries: [storage(0), storage(1), storage(2)] }),
     ];
     const worldLineLayout = device.createPipelineLayout({ bindGroupLayouts: worldLineLayouts });
     const recordWorldLines = {
@@ -2062,7 +2062,8 @@ export async function createGridRenderPipeline(device, format, wgslConstants = '
  */
 export async function createSpacetimeRenderPipelines(device, format, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
-    const code = prefix + '\n' + await fetchShader('shared-prescribed.wgsl') + '\n' + await fetchShader('spacetime-render.wgsl');
+    const c = await _ensureSharedCache();
+    const code = prefix + '\n' + c.worldLine + '\n' + await fetchShader('shared-prescribed.wgsl') + '\n' + await fetchShader('spacetime-render.wgsl');
     const module = device.createShaderModule({ label: 'spacetimeRender', code });
     const blend = {
         color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },

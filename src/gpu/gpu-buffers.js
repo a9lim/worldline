@@ -261,6 +261,10 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     // ── Phase 4: 1PN velocity-Verlet correction ──
     const f1pnOld = storageBuffer('f1pnOld', FLOAT_SIZE, maxParticles * 2);
 
+    // Each slot's state at the end of the last substep, which the next centres its sample on
+    // (worldline.wgsl): two vec4 per slot
+    const wlPrev = storageBuffer('wlPrev', 32, maxParticles);
+
     // The step's rate since the last readback (one f32 as u32 bits, atomicMax in boris-fused.wgsl)
     const stepRateBuffer = storageBuffer('stepRate', UINT_SIZE, 1);
 
@@ -356,7 +360,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         // Free stack (Phase 3: dead particle GC)
         freeStack, freeTop,
         // 1PN VV correction (Phase 4)
-        f1pnOld,
+        f1pnOld, wlPrev,
         // Photon pool (Phase 4, packed struct)
         photonPool, phCount,
         GPU_MAX_PHOTONS,

@@ -426,6 +426,7 @@ export default class GPURenderer {
         _spacetimeU32[27] = window;
         _spacetimeF32[28] = st.prescribed > 0 ? st.future : 0;
         _spacetimeF32[29] = st.seen ? 1 : 0;
+        _spacetimeF32[30] = this.relativityOn ? 1 : 0;
         this.device.queue.writeBuffer(this._spacetimeUniformBuffer, 0, _spacetimeData);
         if (slots > 0 && _linesShown(st)) {
             encoder.clearBuffer(sp.counts, 0, slots * 4);

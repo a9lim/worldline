@@ -46,6 +46,20 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 - With Relativity on, every source acts from its delayed state, the point where its recorded world
   line crosses the observer's past light cone.
+- **The record** is a ring of samples, one every 1/8 of the world-line clock. A free body's sample
+  is centred on the substep that crosses its mark: where it was at the substep's start, the mean
+  of the proper velocities it began and ended with, and their difference over the substep as
+  dw/dt. So a sample's acceleration is everything the integrator did (the kick, the magnetic and
+  gravitomagnetic turn, spin–orbit, radiation reaction, 1PN's correction, contact), and an impulse
+  inside a substep is spread over it. A prescribed body's sample is its curve's exact state, and a
+  merge is a break: two samples at one time, which no segment spans.
+- **Between samples every reader takes one curve** (signal delay, the frames' slices, Seen, the
+  plate's crossings, radar): its velocity the cubic through both ends' velocities and
+  accelerations, its position that velocity's integral plus the constant drift that lands it on the
+  far sample. Where the cubic could reach c it falls back to a linear velocity, then the chord, so a
+  light cone crosses the curve once. It is built on velocities because f32 positions near 256
+  round at 3·10⁻⁵, more than a slow body's Δ²a across a segment; a quintic through the positions
+  put the acceleration 12% off on the radiation oracle.
 - **Charges act through their Liénard–Wiechert fields**, to all orders in v:
   E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, both scaled by σ³ with
   σ = R/√(R² + ε²) so a charge at rest gives softened Coulomb, and κ = 1 − n̂·β floored at

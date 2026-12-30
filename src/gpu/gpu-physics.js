@@ -1344,7 +1344,7 @@ export default class GPUPhysics {
         this._phase4BindGroups.rebaseG0 = bg('worldlineRebase_g0', p4.rebaseWorldLines.bindGroupLayouts[0],
             [this._rebaseUniformBuffer, b.wlData, b.wlMeta, b.particleAux]);
         this._phase4BindGroups.worldLineG1 = bg('worldline_g1', p4.recordWorldLines.bindGroupLayouts[1],
-            [b.wlData, b.wlMeta]);
+            [b.wlData, b.wlMeta, b.wlPrev]);
         this._phase4BindGroups.clocksG0 = bg('clocks_g0', p4.advanceClocks.bindGroupLayouts[0],
             [this.uniformBuffer, b.particleState, b.derived, b.allForces, b.clocks]);
         this._phase4BindGroups.prescribedG0 = bg('prescribed_g0', p4.applyPrescribed.bindGroupLayouts[0],

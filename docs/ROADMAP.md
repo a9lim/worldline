@@ -15,8 +15,11 @@ Steps 1, 2 and 2.5 come first (a9, 2026-12-30); 3 to 7 get talked through once t
    caption says so. Left over: the rate reaches the host a frame or two late, and the Friedmann
    densities keep the ledger's frame cadence. Bitwise reproducibility isn't a goal (a9, 2026-10-27:
    it served replay, which was set aside).
-2. **The history's reader as one timelike curve:** position, velocity and acceleration from one
-   interpolant, with impulses as segment breaks. Sight reads through it too, so it lands early.
+2. **The history's reader as one timelike curve** landed 2026-12-30 (MODEL.md, Signal delay):
+   samples centred on their substeps carry what the integrator did, and every reader, sight
+   included, takes one curve between them, held under c. Impulses inside a substep are spread over
+   it rather than breaking the line; only merges break it. An impulse with its own radiation
+   model (a hard bounce's bremsstrahlung) would want a resolved duration or a break of its own.
 
 2.5. **Two worlds, no figures.** The list of figures and every preset go. The margin's first tab,
    renamed, chooses between two worlds, each a minimal opening already running: the **lab**, flat

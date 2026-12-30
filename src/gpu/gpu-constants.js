@@ -184,6 +184,8 @@ const WL_LEN: u32 = ${WORLDLINE_LEN}u;
 const WL_MASK: u32 = ${WORLDLINE_LEN - 1}u;
 const WL_DT: f32 = ${wf(WORLDLINE_DT)};
 const WL_STRIDE: u32 = 12u;
+// A world line's curve keeps its speed below this, squared (shared-worldline.wgsl wlFit)
+const WL_VMAX_SQ: f32 = 0.999999;
 // Meta: writeIdx, count, creationTime (f32 bits), generation, deck flips (bit 0 x, bit 1 y),
 // deck offset x, y (f32 bits), _pad. The deck maps the wrapped position onto the covering plane.
 const WL_META_STRIDE: u32 = 8u;

@@ -1,19 +1,27 @@
 // ─── World Lines ───
 // Every particle's history: a ring of WL_LEN samples, one every WORLDLINE_DT of the
 // world-line clock (lab time, or conformal time under expansion), recorded whatever the
-// toggles. Samples are comoving (x/a) and carry dw/dη = a·(dw/dt − H·w): within a frame the
-// universe is static and expansion.wgsl applies the Hubble drag in one step, but the world
+// toggles. Samples are comoving (x/a) and carry dw/dη = a·(dw/dt − H·w): within a step the
+// universe is static and expansion.wgsl applies the Hubble drag between steps, but the world
 // line's acceleration is the continuous one. Signal delay solves its light cone against it, and
-// frame slicing reads it. shared-worldline.wgsl documents the layout and reads it back.
+// frame slicing and sight read it. shared-worldline.wgsl documents the layout and reads it back.
 //
 // Samples are on the covering plane: position, proper velocity, dw/dt and θ go through
 // the slot's deck (C = A·x + b), which boundary.wgsl keeps continuous across crossings.
 //
-// Entry points:
+// A free body's sample is centred on the substep that crosses its mark (writeCentred): at the
+// substep's start, where it was then, with the mean of the proper velocities it started and
+// ended with and their difference as dw/dt. That difference is everything the substep did to
+// it (the kick, the magnetic and gravitomagnetic turn, spin–orbit, radiation reaction, 1PN's
+// correction, contact), so the curve the readers fit through the samples is the integrator's.
+// wlPrev holds each slot's state at the end of the last substep for this. A prescribed body's
+// sample is its curve's state now, exact; so is a body's first after its birth.
+//
+// Entry points (one of them every substep, which also refreshes wlPrev):
 //   recordWorldLines — a sample for every particle (when one is due), plus breaks
-//   recordBreaks     — breaks only (every other substep)
-// A break records a merge's jump: the old body extrapolated to now, then the merged body,
-// both at the same time, so no segment interpolates across the jump.
+//   recordBreaks     — breaks only
+// A break records a merge's jump: the old body carried one substep on from wlPrev, then the
+// merged body, both at the same time, so no segment interpolates across the jump.
 
 @group(0) @binding(0) var<uniform> u: SimUniforms;
 @group(0) @binding(1) var<storage, read_write> particles: array<ParticleState>;  // rw: clears FLAG_WL_BREAK
@@ -23,6 +31,10 @@
 
 @group(1) @binding(0) var<storage, read_write> wlData: array<f32>;
 @group(1) @binding(1) var<storage, read_write> wlMeta: array<u32>;
+// Per slot, at the end of the last substep, on the cover: [2i] position and a·w (a·w is
+// unchanged by expansion's stretch, so its drag stays out of a substep's Δw), [2i + 1] τ, θ,
+// angw and the slot's generation (f32 bits), which tells a stale entry from its body's own
+@group(1) @binding(2) var<storage, read_write> wlPrev: array<vec4<f32>>;
 
 fn deckOf(i: u32) -> vec4<f32> {
     let mb = i * WL_META_STRIDE;
@@ -53,6 +65,54 @@ fn appendSample(i: u32, s0: vec4<f32>, s1: vec4<f32>, s2: vec4<f32>) {
     wlMeta[metaBase + 1u] = min(count + 1u, WL_LEN);
 }
 
+/** Slot i's state now on the cover: position, proper velocity, θ and angw. */
+struct Cover {
+    pos: vec2<f32>,
+    w: vec2<f32>,
+    theta: f32,
+    angw: f32,
+};
+
+fn coverOf(i: u32) -> Cover {
+    let p = particles[i];
+    let deck = deckOf(i);
+    let th = clocks[i].z;
+    var c: Cover;
+    c.pos = deck.xy * vec2(p.posX, p.posY) / u.scaleA + deck.zw;
+    c.w = deck.xy * vec2(p.velWX, p.velWY);
+    // a mirror reverses θ's sense and angw's sign
+    c.theta = atan2(deck.y * sin(th), deck.x * cos(th));
+    c.angw = deck.x * deck.y * p.angW;
+    return c;
+}
+
+fn generationOf(i: u32) -> u32 { return wlMeta[i * WL_META_STRIDE + 3u]; }
+
+/** Slot i's state as wlPrev keeps it for the next substep. */
+fn storePrev(i: u32) {
+    let c = coverOf(i);
+    wlPrev[2u * i] = vec4(c.pos, u.scaleA * c.w);
+    wlPrev[2u * i + 1u] = vec4(clocks[i].x, c.theta, c.angw, bitcast<f32>(generationOf(i)));
+}
+
+/** True when wlPrev holds this body's state from the last substep. */
+fn hasPrev(i: u32) -> bool {
+    return bitcast<u32>(wlPrev[2u * i + 1u].w) == generationOf(i);
+}
+
+/** Slot i's sample centred on the substep just run (see the header). */
+fn writeCentred(i: u32) {
+    let p = particles[i];
+    let a = wlPrev[2u * i];
+    let b = wlPrev[2u * i + 1u];
+    let wEnd = coverOf(i).w;
+    let wStart = a.zw / u.scaleA;
+    let w = 0.5 * (wStart + wEnd);
+    let ac = u.scaleA * ((wEnd - wStart) / u.dt - u.hubble * w);
+    appendSample(i, vec4(u.simTime - u.dt / u.scaleA, a.xy, w.x), vec4(w.y, ac, b.x),
+                 vec4(b.y, b.z, p.mass, p.charge));
+}
+
 /** The current state of slot i as a sample: t, x, y, wx, wy, ax, ay, τ, θ, angw, m, q. */
 fn writeCurrent(i: u32) {
     let p = particles[i];
@@ -69,36 +129,43 @@ fn writeCurrent(i: u32) {
     if (free && (u.toggles0 & GRAVITOMAG_BIT) != 0u) { dwdt += 4.0 * p.mass * af.bFields.y * rot; }
     dwdt /= max(p.mass, EPSILON);
     if (free) { dwdt -= u.hubble * w; }
-    let c = clocks[i];
-
-    // Onto the cover, comoving; a mirror reverses θ's sense and angw's sign
+    let c = coverOf(i);
     let deck = deckOf(i);
-    let pos = deck.xy * vec2(p.posX, p.posY) / u.scaleA + deck.zw;
-    let wc = deck.xy * w;
     let ac = deck.xy * dwdt * u.scaleA;
-    let theta = atan2(deck.y * sin(c.z), deck.x * cos(c.z));
-    let angw = deck.x * deck.y * p.angW;
     // A retired slot's mass is zeroed by merges and annihilation; its death mass is the last
     let retired = (p.flags & FLAG_ALIVE) == 0u;
     let m = select(p.mass, particleAux[i].deathMass, retired);
 
-    appendSample(i, vec4(u.simTime, pos, wc.x), vec4(wc.y, ac, c.x), vec4(theta, angw, m, p.charge));
+    appendSample(i, vec4(u.simTime, c.pos, c.w.x), vec4(c.w.y, ac, clocks[i].x), vec4(c.theta, c.angw, m, p.charge));
 }
 
-/** Slot i's newest sample carried by uniform motion to now: the old body at the merge. */
-fn writeExtrapolatedNewest(i: u32) {
+/**
+ * The old body at a merge: wlPrev carried one substep on by uniform motion, with the newest
+ * sample's acceleration, mass and charge. Without a wlPrev of its own (a body born this
+ * substep), the newest sample carried to now instead.
+ */
+fn writePreBreak(i: u32) {
     let metaBase = i * WL_META_STRIDE;
     let count = wlMeta[metaBase + 1u];
     if (count == 0u) { return; }
     let base = i * WL_LEN * WL_STRIDE + ((wlMeta[metaBase] + WL_LEN - 1u) & WL_MASK) * WL_STRIDE;
-    let dt = max(u.simTime - wlData[base], 0.0);
-    let w = vec2(wlData[base + 3u], wlData[base + 4u]);
+    var t0 = wlData[base];
+    var pos = vec2(wlData[base + 1u], wlData[base + 2u]);
+    var w = vec2(wlData[base + 3u], wlData[base + 4u]);
+    var s2 = vec4(wlData[base + 7u], wlData[base + 8u], wlData[base + 9u], 0.0);   // τ, θ, angw
+    if (hasPrev(i)) {
+        let a = wlPrev[2u * i];
+        t0 = u.simTime - u.dt / u.scaleA;
+        pos = a.xy;
+        w = a.zw / u.scaleA;
+        s2 = wlPrev[2u * i + 1u];
+    }
+    let dt = max(u.simTime - t0, 0.0);
     let g = sqrt(1.0 + dot(w, w));
-    let pos = vec2(wlData[base + 1u], wlData[base + 2u]) + (w / g) * dt;
     appendSample(i,
-        vec4(u.simTime, pos, w.x),
-        vec4(w.y, wlData[base + 5u], wlData[base + 6u], wlData[base + 7u] + u.scaleA * dt / g),
-        vec4(wlData[base + 8u], wlData[base + 9u], wlData[base + 10u], wlData[base + 11u]));
+        vec4(u.simTime, pos + (w / g) * dt, w.x),
+        vec4(w.y, wlData[base + 5u], wlData[base + 6u], s2.x + u.scaleA * dt / g),
+        vec4(s2.y, s2.z, wlData[base + 10u], wlData[base + 11u]));
 }
 
 /** Returns true when slot i still needs its regular sample. */
@@ -115,9 +182,10 @@ fn recordCommon(i: u32) -> bool {
     if ((flags & FLAG_ALIVE) == 0u) { return false; }
 
     if ((flags & FLAG_WL_BREAK) != 0u) {
-        writeExtrapolatedNewest(i);
+        writePreBreak(i);
         writeCurrent(i);
         particles[i].flags = flags & ~FLAG_WL_BREAK;
+        storePrev(i);
         return false;
     }
     return true;
@@ -127,7 +195,11 @@ fn recordCommon(i: u32) -> bool {
 fn recordWorldLines(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
     if (i >= u.aliveCount) { return; }
-    if (recordCommon(i)) { writeCurrent(i); }
+    if (recordCommon(i)) {
+        let free = (particles[i].flags & FLAG_PRESCRIBED) == 0u;
+        if (free && hasPrev(i)) { writeCentred(i); } else { writeCurrent(i); }
+        storePrev(i);
+    }
 }
 
 @compute @workgroup_size(64)
@@ -135,6 +207,6 @@ fn recordBreaks(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
     if (i >= u.aliveCount) { return; }
     let flags = particles[i].flags;
-    if ((flags & FLAG_WL_BREAK) == 0u && (flags & FLAG_ALIVE) != 0u) { return; }
+    if ((flags & FLAG_WL_BREAK) == 0u && (flags & FLAG_ALIVE) != 0u) { storePrev(i); return; }
     _ = recordCommon(i);
 }

@@ -20,8 +20,13 @@
 //   [0] writeIdx  [1] count  [2] creationTime (f32 bits)  [3] generation
 //   [4] deck flips (bit 0: x mirrored, bit 1: y mirrored)  [5] bx  [6] by (f32 bits)  [7] _pad
 //
-// Between samples a world line is the cubic Hermite through the two positions and
-// velocities; accelerations, angw and m interpolate linearly, q is the earlier sample's.
+// Between samples a world line is one curve (wlFit), whose velocity and acceleration are its
+// position's derivatives: the velocity is the cubic through both ends' velocities and
+// accelerations, the position its integral, and what that leaves between the ends' positions a
+// constant drift. Where the velocity could leave the light cone it falls back to the line
+// between the ends' velocities, then to the chord, so every reader's light cone crosses the
+// curve once. τ, angw and m interpolate linearly, θ the short way round, q is the earlier
+// sample's. Two samples at one time are a break (a merge): no segment spans it.
 
 fn wlSampleBase(src: u32, ringIdx: u32) -> u32 {
     return src * WL_LEN * WL_STRIDE + (ringIdx & WL_MASK) * WL_STRIDE;
@@ -113,26 +118,98 @@ fn wlPosAt(v: WLView, i: u32) -> vec2<f32> {
     return vec2(wlData[b + 1u], wlData[b + 2u]);
 }
 
-/** The point at offset s ∈ [0, Δ] into the segment from p0 to p1 (cubic Hermite). */
-fn wlHermite(p0: WLPoint, p1: WLPoint, s: f32) -> WLPoint {
+/**
+ * A segment as one curve, C(u) = Σ c_k u^k for u = s/dt ∈ [0, 1]. kind: 3 the cubic velocity,
+ * 1 the linear one, 0 the chord (wlFit).
+ */
+struct WLSeg {
+    c0: vec2<f32>, c1: vec2<f32>, c2: vec2<f32>, c3: vec2<f32>, c4: vec2<f32>, c5: vec2<f32>,
+    dt: f32,
+    kind: u32,
+};
+
+/**
+ * The curve from p0 to p1. Its velocity is the cubic Hermite through v₀, v₁ with slopes a₀, a₁,
+ * plus the constant drift R/Δ that brings the integral from C₀ onto C₁, with
+ * R = ΔC − Δ(v₀ + v₁)/2 − Δ²(a₀ − a₁)/12; so the ends' positions and accelerations hold exactly
+ * and their velocities to R/Δ, which is O(Δ⁴) on a smooth path and otherwise f32's rounding of
+ * the positions. Built from positions alone (a quintic through position, velocity and
+ * acceleration) the acceleration would come from position differences, which f32 rounds at
+ * about 3·10⁻⁵ at a coordinate of 256, more than a slow body's whole Δ²·a: velocities and
+ * accelerations don't lose that, so the curve is built on them. The cubic stays in the hull of its
+ * Bernstein points v₀, v₀ + Δa₀/3, v₁ − Δa₁/3, v₁ (each plus the drift), so when all four lie inside
+ * the light cone every velocity on the curve does. Arbitrary end data can overshoot (an impulse
+ * inside the segment, a fast turn sampled coarsely): then the velocity is the line from v₀ to v₁
+ * with its own drift, if both ends stay inside, else the chord, whose speed is the segment's own.
+ * With timelike false (Newtonian kinematics, where speed is uncapped) the cubic always stands.
+ */
+fn wlFit(p0: WLPoint, p1: WLPoint, timelike: bool) -> WLSeg {
+    var g: WLSeg;
+    let h = p1.t - p0.t;
+    g.dt = h;
+    g.c0 = p0.pos;
+    g.c3 = vec2(0.0);
+    g.c4 = vec2(0.0);
+    g.c5 = vec2(0.0);
+    let D = p1.pos - p0.pos;
+    let V0 = h * p0.vel;
+    let V1 = h * p1.vel;
+    let A0 = h * h * p0.acc;
+    let A1 = h * h * p1.acc;
+    let lim = h * h * WL_VMAX_SQ;
+    // The cubic's drift, and its velocity's Bernstein points (× Δ)
+    let R3 = D - 0.5 * (V0 + V1) - (A0 - A1) / 12.0;
+    let b0 = V0 + R3;
+    let b1 = V0 + A0 / 3.0 + R3;
+    let b2 = V1 - A1 / 3.0 + R3;
+    let b3 = V1 + R3;
+    // The linear velocity's drift and ends
+    let R1 = D - 0.5 * (V0 + V1);
+    let l0 = V0 + R1;
+    let l1 = V1 + R1;
+    if (!timelike || max(max(dot(b0, b0), dot(b1, b1)), max(dot(b2, b2), dot(b3, b3))) < lim) {
+        g.kind = 3u;
+        g.c1 = V0 + R3;
+        g.c2 = 0.5 * A0;
+        g.c3 = (3.0 * (V1 - V0) - 2.0 * A0 - A1) / 3.0;
+        g.c4 = (2.0 * (V0 - V1) + A0 + A1) / 4.0;
+    } else if (max(dot(l0, l0), dot(l1, l1)) < lim) {
+        g.kind = 1u;
+        g.c1 = l0;
+        g.c2 = 0.5 * (V1 - V0);
+    } else {
+        g.kind = 0u;
+        g.c1 = D;
+        g.c2 = vec2(0.0);
+    }
+    return g;
+}
+
+/** The curve's position at u. */
+fn wlSegPos(g: WLSeg, u: f32) -> vec2<f32> {
+    return ((((g.c5 * u + g.c4) * u + g.c3) * u + g.c2) * u + g.c1) * u + g.c0;
+}
+
+/** Its velocity dC/dt at u. */
+fn wlSegVel(g: WLSeg, u: f32) -> vec2<f32> {
+    return ((((5.0 * g.c5 * u + 4.0 * g.c4) * u + 3.0 * g.c3) * u + 2.0 * g.c2) * u + g.c1) / g.dt;
+}
+
+/** Its acceleration d²C/dt² at u. */
+fn wlSegAcc(g: WLSeg, u: f32) -> vec2<f32> {
+    return (((20.0 * g.c5 * u + 12.0 * g.c4) * u + 6.0 * g.c3) * u + 2.0 * g.c2) / (g.dt * g.dt);
+}
+
+/** The point at offset s ∈ [0, Δ] into the segment from p0 to p1, on its curve g. */
+fn wlAlong(p0: WLPoint, p1: WLPoint, g: WLSeg, s: f32) -> WLPoint {
     let dt = p1.t - p0.t;
     var out = p0;
-    if (dt <= EPSILON) { return p0; }
+    if (dt <= EPSILON) { return p1; }
     let u = clamp(s / dt, 0.0, 1.0);
-    let u2 = u * u;
-    let u3 = u2 * u;
-    let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
-    let h10 = u3 - 2.0 * u2 + u;
-    let h01 = -2.0 * u3 + 3.0 * u2;
-    let h11 = u3 - u2;
-    out.pos = h00 * p0.pos + h10 * dt * p0.vel + h01 * p1.pos + h11 * dt * p1.vel;
-    let d00 = 6.0 * u2 - 6.0 * u;
-    let d10 = 3.0 * u2 - 4.0 * u + 1.0;
-    let d01 = -6.0 * u2 + 6.0 * u;
-    let d11 = 3.0 * u2 - 2.0 * u;
-    out.vel = (d00 * p0.pos + d01 * p1.pos) / dt + d10 * p0.vel + d11 * p1.vel;
+    out.pos = wlSegPos(g, u);
+    out.vel = wlSegVel(g, u);
+    out.acc = wlSegAcc(g, u);
     out.t = p0.t + u * dt;
-    out.acc = mix(p0.acc, p1.acc, u);
     out.tau = mix(p0.tau, p1.tau, u);
     out.angw = mix(p0.angw, p1.angw, u);
     out.mass = mix(p0.mass, p1.mass, u);
@@ -141,6 +218,12 @@ fn wlHermite(p0: WLPoint, p1: WLPoint, s: f32) -> WLPoint {
     out.theta = p0.theta + u * (dth - TWO_PI * round(dth / TWO_PI));
     out.charge = p0.charge;
     return out;
+}
+
+/** The point at offset s into the segment from p0 to p1 (wlFit, then wlAlong). */
+fn wlOnSegment(p0: WLPoint, p1: WLPoint, s: f32, timelike: bool) -> WLPoint {
+    if (p1.t - p0.t <= EPSILON) { return p1; }
+    return wlAlong(p0, p1, wlFit(p0, p1, timelike), s);
 }
 
 /** Uniform motion from p back (s < 0) or forward along its velocity. */
@@ -158,7 +241,7 @@ fn wlExtrapolate(p: WLPoint, s: f32) -> WLPoint {
 // ─── The past light cone ───
 // g(t) = |C(t) − X_o| − (T − t) increases strictly along a subluminal world line, so the
 // root is bracketed among the points, then found on its segment by Newton's method on the
-// Hermite (g' = n̂·v + 1 ≥ 1 − |v| > 0).
+// curve (g' = n̂·v + 1 ≥ 1 − |v| > 0).
 //
 // The bracket comes from a gallop out from a hint (1, 2, 4 … points, then a bisection
 // inside): the pair force keeps each pair's bracket from the last call, and without one the
@@ -333,7 +416,8 @@ fn delayedStateHinted(
         if (dt <= EPSILON) {
             p = p1;
         } else {
-            // Start from the chord's exact root, then refine on the Hermite
+            // Start from the chord's exact root, then refine on the curve
+            let seg = wlFit(p0, p1, true);
             let vc = (p1.pos - p0.pos) / dt;
             let dx = p0.pos - xo;
             let Tr = T - p0.t;
@@ -345,14 +429,14 @@ fn delayedStateHinted(
             if (disc >= 0.0 && abs(a) > EPSILON) { s = (-h + sqrt(disc)) / a; }
             s = clamp(s, 0.0, dt);
             for (var k = 0; k < 3; k++) {
-                let q = wlHermite(p0, p1, s);
-                let rv = q.pos - xo;
+                let u = s / dt;
+                let rv = wlSegPos(seg, u) - xo;
                 let rl = max(length(rv), EPSILON);
-                let g = rl - (T - q.t);
-                let gp = dot(rv / rl, q.vel) + 1.0;
+                let g = rl - (T - p0.t - s);
+                let gp = dot(rv / rl, wlSegVel(seg, u)) + 1.0;
                 s = clamp(s - g / max(gp, 0.05), 0.0, dt);
             }
-            p = wlHermite(p0, p1, s);
+            p = wlAlong(p0, p1, seg, s);
         }
     }
 

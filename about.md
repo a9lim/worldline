@@ -2,7 +2,7 @@
 name: Worldline
 title: Worldline — Interactive Particle Physics Simulator
 description: Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in nine curated figures, and tilt the plane into spacetime to see the world lines they trace.
-updated: 2026-10-27
+updated: 2026-12-30
 ---
 
 # Worldline
@@ -40,7 +40,7 @@ Charges act through their Liénard–Wiechert fields. A fast charge's field flat
 
 - It is softened by σ³, σ = R/√(R² + ε²), so a charge at rest gives the softened Coulomb field.
 - The beaming factor κ = 1 − n̂·β is floored at 1/κ³ ≤ 100, which suppresses the forward field of a source approaching faster than about 0.785c.
-- Positions are cubic Hermite curves and accelerations are linear, so the two do not describe one trajectory, and spin-orbit kicks are missing from the acceleration.
+- Between samples the record is one curve: its velocity is the cubic through both ends' velocities and accelerations, its position that velocity's integral, held below c. Each sample's acceleration is the whole change the integrator made to the body's velocity over its substep, spin–orbit and radiation reaction included.
 - Magnetic dipoles keep static fields.
 - The field carries no energy or momentum in transit, so particle momentum is not conserved, and two charges' mutual radiation leaves without photons.
 

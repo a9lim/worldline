@@ -130,24 +130,25 @@ fn wlOnSlice(v: WLView, uc: vec2<f32>, c: f32) -> SlicePoint {
     let p1 = wlPointAt(v, hi);
     let dt = p1.t - p0.t;
     if (dt <= EPSILON) { out.p = p1; return out; }
-    // Linear start, then Newton on the Hermite (g' = 1 − uc·v > 0)
+    // Linear start, then Newton on the curve (g' = 1 − uc·v > 0)
+    let seg = wlFit(p0, p1, fp.lorentz != 0u);
     let g0 = sliceG(p0.t, p0.pos, uc, c);
     let g1 = sliceG(p1.t, p1.pos, uc, c);
     var s = clamp(dt * g0 / (g0 - g1), 0.0, dt);
     for (var k = 0; k < 3; k++) {
-        let q = wlHermite(p0, p1, s);
-        let g = sliceG(q.t, q.pos, uc, c);
-        let gp = 1.0 - dot(uc, q.vel);
+        let u = s / dt;
+        let g = sliceG(p0.t + s, wlSegPos(seg, u), uc, c);
+        let gp = 1.0 - dot(uc, wlSegVel(seg, u));
         s = clamp(s - g / max(gp, 0.05), 0.0, dt);
     }
-    out.p = wlHermite(p0, p1, s);
+    out.p = wlAlong(p0, p1, seg, s);
     return out;
 }
 
 /**
  * The point where world line v crosses the past light cone of the event (T, xo), on the covering
  * plane: g(t) = |C(t) − xo| − (T − t) rises along a subluminal line (g' = n̂·v + 1 > 0), so the
- * crossing is bracketed among the points and found by Newton on the Hermite. status: 0 found,
+ * crossing is bracketed among the points and found by Newton on the curve. status: 0 found,
  * 1 before the oldest sample (unavailable: not extrapolated), 2 after the line ends.
  */
 fn coneG(t: f32, pos: vec2<f32>, xo: vec2<f32>, T: f32) -> f32 {
@@ -172,18 +173,19 @@ fn wlOnCone(v: WLView, xo: vec2<f32>, T: f32) -> SlicePoint {
     let p1 = wlPointAt(v, hi);
     let dt = p1.t - p0.t;
     if (dt <= EPSILON) { out.p = p1; return out; }
+    let seg = wlFit(p0, p1, true);
     let g0 = coneG(p0.t, p0.pos, xo, T);
     let g1 = coneG(p1.t, p1.pos, xo, T);
     var s = clamp(dt * g0 / (g0 - g1), 0.0, dt);
     for (var k = 0; k < 4; k++) {
-        let q = wlHermite(p0, p1, s);
-        let rv = q.pos - xo;
+        let u = s / dt;
+        let rv = wlSegPos(seg, u) - xo;
         let rl = max(length(rv), EPSILON);
-        let g = rl - (T - q.t);
-        let gp = dot(rv / rl, q.vel) + 1.0;
+        let g = rl - (T - p0.t - s);
+        let gp = dot(rv / rl, wlSegVel(seg, u)) + 1.0;
         s = clamp(s - g / max(gp, 0.05), 0.0, dt);
     }
-    out.p = wlHermite(p0, p1, s);
+    out.p = wlAlong(p0, p1, seg, s);
     return out;
 }
 
@@ -550,7 +552,7 @@ struct StreakParams {
 @group(1) @binding(4) var<uniform> sp: StreakParams;
 @group(1) @binding(5) var<storage, read_write> streak: array<vec4<f32>>;   // (angle, D, valid, 0)
 
-/** The point of world line v whose proper time is tau (bracketed, then on its Hermite segment). */
+/** The point of world line v whose proper time is tau (bracketed, then on its segment's curve). */
 fn wlAtTau(v: WLView, tau: f32) -> SlicePoint {
     var out: SlicePoint;
     out.status = 0u;
@@ -568,9 +570,9 @@ fn wlAtTau(v: WLView, tau: f32) -> SlicePoint {
     let p0 = wlPointAt(v, lo);
     let p1 = wlPointAt(v, hi);
     let dtau = p1.tau - p0.tau;
-    // τ is linear across the Hermite segment (wlHermite mixes it)
+    // τ is linear across the segment (wlAlong mixes it)
     let f = select(0.0, clamp((tau - p0.tau) / dtau, 0.0, 1.0), dtau > 1e-9);
-    out.p = wlHermite(p0, p1, f * (p1.t - p0.t));
+    out.p = wlOnSegment(p0, p1, f * (p1.t - p0.t), fp.lorentz != 0u);
     return out;
 }
 

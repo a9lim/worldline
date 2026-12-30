@@ -99,7 +99,7 @@ struct SpacetimeParams {
                         // the lines fade to nothing, so in the lab's coordinates only these show
     future: f32,        // how far above the present the prescribed bodies' known future is drawn
     seen: f32,          // 1 under Seen: slice points on the observer's past light cone
-    _pad1: f32,
+    timelike: f32,      // 1 with Relativity: the curves between points stay under c (wlFit)
     _pad2: f32,
 };
 
@@ -401,6 +401,84 @@ fn pointOf(s: u32, l: Line, i: u32) -> LinePoint {
     return p;
 }
 
+// ─── Between the points: the reader's curve ───
+// Lines are drawn as chords through their points, but every event found between two points
+// (where a line crosses the present, its past cone, a tick's light or plane) lies on the curve
+// the physics reads (shared-worldline.wgsl wlFit), so sight and the forces agree.
+
+/** Point i of slot s's line as the reader's WLPoint on the cover (i == count: the body now). */
+fn curvePoint(s: u32, l: Line, i: u32) -> WLPoint {
+    let newest = wlReadPoint(wlSampleBase(s, l.start + min(i, l.count - 1u)));
+    if (i < l.count) { return newest; }
+    let b = particles[s];
+    var p = newest;
+    p.t = params.tNow;
+    p.pos = l.deck.xy * vec2(b.posX, b.posY) / params.scaleA + l.deck.zw;
+    p.vel = wlCoordVel(l.deck.xy * vec2(b.velWX, b.velWY));
+    p.tau = linePoint(s, i, l.start, l.count, l.deck).tau;
+    return p;
+}
+
+/** Segment lo → lo + 1 of slot s's line, fitted, in the image its first point is drawn in. */
+struct LineSeg {
+    p0: WLPoint,
+    p1: WLPoint,
+    g: WLSeg,
+    deck: vec4<f32>,
+    shift: vec2<f32>,   // drawn = A·(C − b)·a + shift
+};
+
+fn lineSegOf(s: u32, l: Line, lo: u32) -> LineSeg {
+    var q: LineSeg;
+    q.p0 = curvePoint(s, l, lo);
+    q.p1 = curvePoint(s, l, min(lo + 1u, l.n - 1u));
+    q.g = wlFit(q.p0, q.p1, params.timelike > 0.5);
+    q.deck = l.deck;
+    q.shift = pointOf(s, l, lo).pos - l.deck.xy * (q.p0.pos - l.deck.zw) * params.scaleA;
+    return q;
+}
+
+/** The point at fraction k along segment q (τ and t linear in k). */
+fn lineSegAt(q: LineSeg, k: f32) -> LinePoint {
+    var p: LinePoint;
+    p.pos = q.deck.xy * (wlSegPos(q.g, k) - q.deck.zw) * params.scaleA + q.shift;
+    p.t = mix(q.p0.t, q.p1.t, k);
+    p.tau = mix(q.p0.tau, q.p1.tau, k);
+    return p;
+}
+
+/** What a crossing asks of a point, rising or falling monotonically along a timelike line:
+ *  CROSS_SLICE the observer's present, CROSS_CONE its past cone (Seen), CROSS_PROBE a tick's. */
+const CROSS_SLICE: u32 = 0u;
+const CROSS_CONE: u32 = 1u;
+const CROSS_PROBE: u32 = 2u;
+
+fn crossG(mode: u32, o: Obs, pr: Probe, p: LinePoint) -> f32 {
+    switch mode {
+        case 0u: { return sliceG(o, p); }
+        case 1u: { return coneSeenG(o, p); }
+        default: { return probeG(pr, p); }
+    }
+}
+
+/** The crossing on segment lo of slot s's line, whose ends' values ga and gb differ in sign:
+ *  from the chord's guess, by regula falsi on the curve. */
+fn crossOnSeg(s: u32, l: Line, lo: u32, mode: u32, o: Obs, pr: Probe, ga: f32, gb: f32) -> LinePoint {
+    let q = lineSegOf(s, l, lo);
+    var k0 = 0.0;
+    var g0 = ga;
+    var k1 = 1.0;
+    var g1 = gb;
+    var k = select(0.0, clamp(ga / (ga - gb), 0.0, 1.0), abs(ga - gb) > 1e-9);
+    for (var it = 0; it < 3; it++) {
+        let g = crossG(mode, o, pr, lineSegAt(q, k));
+        if ((g <= 0.0) == (g0 <= 0.0)) { k0 = k; g0 = g; } else { k1 = k; g1 = g; }
+        if (abs(g1 - g0) <= 1e-9) { break; }
+        k = clamp(k0 + (k1 - k0) * g0 / (g0 - g1), 0.0, 1.0);
+    }
+    return lineSegAt(q, k);
+}
+
 /** The observer's present through A: g = (t − t_A) − u·(x − x_A), rising along a world line. */
 fn sliceG(o: Obs, p: LinePoint) -> f32 {
     return (p.t - o.tA) - dot(o.u, p.pos - o.xA);
@@ -425,14 +503,8 @@ fn pierceOf(s: u32, l: Line, o: Obs) -> Pierce {
         let mid = (lo + hi) >> 1u;
         if (sliceG(o, pointOf(s, l, mid)) <= 0.0) { lo = mid; } else { hi = mid; }
     }
-    let a = pointOf(s, l, lo);
-    let b = pointOf(s, l, hi);
-    let ga = sliceG(o, a);
-    let gb = sliceG(o, b);
-    let k = select(0.0, clamp(ga / (ga - gb), 0.0, 1.0), abs(ga - gb) > 1e-9);
-    out.p.pos = mix(a.pos, b.pos, k);
-    out.p.t = mix(a.t, b.t, k);
-    out.p.tau = mix(a.tau, b.tau, k);
+    var pr: Probe;
+    out.p = crossOnSeg(s, l, lo, CROSS_SLICE, o, pr, sliceG(o, pointOf(s, l, lo)), sliceG(o, pointOf(s, l, hi)));
     out.found = true;
     return out;
 }
@@ -452,14 +524,8 @@ fn conePierceOf(s: u32, l: Line, o: Obs) -> Pierce {
         let mid = (lo + hi) >> 1u;
         if (coneSeenG(o, pointOf(s, l, mid)) <= 0.0) { lo = mid; } else { hi = mid; }
     }
-    let a = pointOf(s, l, lo);
-    let b = pointOf(s, l, hi);
-    let ga = coneSeenG(o, a);
-    let gb = coneSeenG(o, b);
-    let k = select(0.0, clamp(ga / (ga - gb), 0.0, 1.0), abs(ga - gb) > 1e-9);
-    out.p.pos = mix(a.pos, b.pos, k);
-    out.p.t = mix(a.t, b.t, k);
-    out.p.tau = mix(a.tau, b.tau, k);
+    var pr: Probe;
+    out.p = crossOnSeg(s, l, lo, CROSS_CONE, o, pr, coneSeenG(o, pointOf(s, l, lo)), coneSeenG(o, pointOf(s, l, hi)));
     out.found = true;
     return out;
 }
@@ -1479,7 +1545,7 @@ fn fs_future(in: VOut) -> @location(0) vec4<f32> {
 const TICKS: u32 = 32u;
 const RECEIVERS: u32 = 24u;
 
-/** The point on line l where its proper time is tau (between samples, linearly). */
+/** The point on line l where its proper time is tau (τ is linear between points; on the curve). */
 fn pointAtTau(s: u32, l: Line, tau: f32) -> LinePoint {
     var lo = 0u;
     var hi = l.n - 1u;
@@ -1491,14 +1557,12 @@ fn pointAtTau(s: u32, l: Line, tau: f32) -> LinePoint {
     let a = pointOf(s, l, lo);
     let b = pointOf(s, l, hi);
     let k = select(0.0, clamp((tau - a.tau) / (b.tau - a.tau), 0.0, 1.0), abs(b.tau - a.tau) > 1e-9);
-    var p: LinePoint;
-    p.pos = mix(a.pos, b.pos, k);
-    p.t = mix(a.t, b.t, k);
+    var p = lineSegAt(lineSegOf(s, l, lo), k);
     p.tau = tau;
     return p;
 }
 
-/** The point on line l at lab time t (between samples, linearly). */
+/** The point on line l at lab time t (on the curve). */
 fn pointAtT(s: u32, l: Line, t: f32) -> LinePoint {
     var lo = 0u;
     var hi = l.n - 1u;
@@ -1510,10 +1574,8 @@ fn pointAtT(s: u32, l: Line, t: f32) -> LinePoint {
     let a = pointOf(s, l, lo);
     let b = pointOf(s, l, hi);
     let k = select(0.0, clamp((t - a.t) / (b.t - a.t), 0.0, 1.0), abs(b.t - a.t) > 1e-9);
-    var p: LinePoint;
-    p.pos = mix(a.pos, b.pos, k);
+    var p = lineSegAt(lineSegOf(s, l, lo), k);
     p.t = t;
-    p.tau = mix(a.tau, b.tau, k);
     return p;
 }
 
@@ -1576,14 +1638,7 @@ fn crossingOf(pr: Probe, j: u32, o: Obs) -> Tick {
             let mid = (lo + hi) >> 1u;
             if (probeG(pr, pointOf(j, l, mid)) < 0.0) { lo = mid; } else { hi = mid; }
         }
-        let a = pointOf(j, l, lo);
-        let b = pointOf(j, l, hi);
-        let ha = probeG(pr, a);
-        let hb = probeG(pr, b);
-        let k = select(0.0, clamp(ha / (ha - hb), 0.0, 1.0), abs(ha - hb) > 1e-9);
-        out.e.pos = mix(a.pos, b.pos, k);
-        out.e.t = mix(a.t, b.t, k);
-        out.e.tau = mix(a.tau, b.tau, k);
+        out.e = crossOnSeg(j, l, lo, CROSS_PROBE, o, pr, probeG(pr, pointOf(j, l, lo)), probeG(pr, pointOf(j, l, hi)));
         out.ok = true;
         return out;
     }
@@ -1812,11 +1867,7 @@ fn radarTime(p: LinePoint) -> f32 {
         let q = pointOf(s, l, mid);
         if ((p.t - q.t) - length(q.pos - p.pos) >= 0.0) { lo = mid; } else { hi = mid; }
     }
-    var a = pointOf(s, l, lo);
-    var b = pointOf(s, l, hi);
-    var fa = (p.t - a.t) - length(a.pos - p.pos);
-    var fb = (p.t - b.t) - length(b.pos - p.pos);
-    let tau1 = mix(a.tau, b.tau, select(0.0, clamp(fa / (fa - fb), 0.0, 1.0), abs(fa - fb) > 1e-9));
+    let tau1 = radarOnSeg(s, l, lo, p, false);
     // τ₂: (t − t_p) − |x(t) − x_p| rises along it
     lo = 0u;
     hi = l.n - 1u;
@@ -1826,12 +1877,31 @@ fn radarTime(p: LinePoint) -> f32 {
         let q = pointOf(s, l, mid);
         if ((q.t - p.t) - length(q.pos - p.pos) < 0.0) { lo = mid; } else { hi = mid; }
     }
-    a = pointOf(s, l, lo);
-    b = pointOf(s, l, hi);
-    fa = (a.t - p.t) - length(a.pos - p.pos);
-    fb = (b.t - p.t) - length(b.pos - p.pos);
-    let tau2 = mix(a.tau, b.tau, select(0.0, clamp(fa / (fa - fb), 0.0, 1.0), abs(fa - fb) > 1e-9));
+    let tau2 = radarOnSeg(s, l, lo, p, true);
     return 0.5 * (tau1 + tau2);
+}
+
+/** τ where light reaches event p from segment lo of the observer's line (τ₁), or returns to it
+ *  (back, τ₂), refined on its curve as crossOnSeg does (radarTime's own: WGSL can't recurse). */
+fn radarOnSeg(s: u32, l: Line, lo: u32, p: LinePoint, back: bool) -> f32 {
+    let q = lineSegOf(s, l, lo);
+    var k0 = 0.0;
+    var g0 = radarG(lineSegAt(q, 0.0), p, back);
+    var k1 = 1.0;
+    var g1 = radarG(lineSegAt(q, 1.0), p, back);
+    var k = select(0.0, clamp(g0 / (g0 - g1), 0.0, 1.0), abs(g0 - g1) > 1e-9);
+    for (var it = 0; it < 3; it++) {
+        let g = radarG(lineSegAt(q, k), p, back);
+        if ((g <= 0.0) == (g0 <= 0.0)) { k0 = k; g0 = g; } else { k1 = k; g1 = g; }
+        if (abs(g1 - g0) <= 1e-9) { break; }
+        k = clamp(k0 + (k1 - k0) * g0 / (g0 - g1), 0.0, 1.0);
+    }
+    return mix(q.p0.tau, q.p1.tau, k);
+}
+
+/** How far the light between q and event p is ahead: (t_p − t) − |x − x_p|, or back, (t − t_p) − |x − x_p|. */
+fn radarG(q: LinePoint, p: LinePoint, back: bool) -> f32 {
+    return select(p.t - q.t, q.t - p.t, back) - length(q.pos - p.pos);
 }
 
 /** The selected body's velocity at lab time t: its curve's, or between its samples there. */

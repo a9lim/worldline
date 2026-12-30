@@ -94,6 +94,11 @@ tools/                   benchmarks, screenshots, colour-vision checks
   jumps at a seam; a merge writes a break so no segment smooths the jump; the rings and light-cone
   hints grow in tiers with the bodies, and every bind group that reads them is rebuilt
   (`onStoreGrown`).
+- **A sample is what its substep did:** a free body's sample is centred on the substep from the
+  state `wlPrev` kept at its start (`worldline.wgsl`), which carries the slot's generation so a
+  reused slot's first sample is its own. Between samples every reader, the renderer's crossings and
+  radar included, takes one curve (`wlFit` in `shared-worldline.wgsl`), so sight and the forces
+  agree on where a body was.
 - **A source acts only once its light arrives:** before its first sample its past is uniform motion
   back to its creation, so a hand-spawned body acts late, while preset and loaded bodies are born at
   −∞. A removed body keeps sourcing from its death snapshot until its last light passes.
