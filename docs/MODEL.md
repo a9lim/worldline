@@ -44,16 +44,16 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 ## Signal delay
 
-- With Relativity on, every source acts from its retarded state, the point where its recorded world
+- With Relativity on, every source acts from its delayed state, the point where its recorded world
   line crosses the observer's past light cone.
 - **Charges act through their Liénard–Wiechert fields**, to all orders in v:
   E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, both scaled by σ³ with
   σ = R/√(R² + ε²) so a charge at rest gives softened Coulomb, and κ = 1 − n̂·β floored at
   `LW_KAPPA_MIN` (1/κ³ ≤ 100), which suppresses the forward field of sources above about 0.78c. At
   O(v²) the field about the present position is Darwin's, which is the energy the stats book.
-- **Gravity, Yukawa and the dipole forces** are their static forms at the retarded position times
+- **Gravity, Yukawa and the dipole forces** are their static forms at the delayed position times
   the toy aberration factor min((1 − n̂·v)⁻³, 100); the Bg fields, frame drag, tidal torque,
-  spin–orbit and 1PN take the retarded state without it. This is a toy: gravity's aberration
+  spin–orbit and 1PN take the delayed state without it. This is a toy: gravity's aberration
   cancels against its velocity-dependent terms (Carlip 2000), so delay without them is wrong at
   O(v), which is why an inspiral gains energy under it.
 - **1PN** (with Relativity): the harmonic-gauge two-body EIH acceleration, with Gravitomagnetic;
@@ -61,8 +61,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   Breit with Yukawa. The relativistic momentum update gets EIH's coordinate acceleration through
   the compensation +½v²a_N + v(v·a_N), the 1PN expansion of dw/dt = γ[a + γ²(v·a)v]. The forces are
   order-reduced Euler–Lagrange forces, so they break Newton's third law (a static pair's
-  F₁ + F₂ = m₁m₂(m₁ − m₂)/r³), and the three-body G² terms are missing. EIH on top of retarded
-  Newtonian gravity counts retardation twice, so 1PN's accuracy is void while gravity is delayed.
+  F₁ + F₂ = m₁m₂(m₁ − m₂)/r³), and the three-body G² terms are missing. EIH on top of delayed
+  Newtonian gravity counts the delay twice, so 1PN's accuracy is void while gravity is delayed.
 
 ## Clocks and spin
 
@@ -156,9 +156,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   with 𝒟 = D_L·D_LS/D_S, so R_E = √(4M𝒟). Each lens sits at its image nearest the view's centre, a
   finite-patch approximation. The probe's magnification is inverse ray shooting over the star's
   disk, for any lens configuration.
-- **Seen** is the observer's past light cone: each source at its retarded event, in its aberrated
+- **Seen** is the observer's past light cone: each source at its emission event, in its aberrated
   direction cos θ′ = (cos θ + β)/(1 + β cos θ) at the distance its light travelled; each point of a
-  body at its own retarded time (Terrell, Penrose). Sight uses straight null lines, so with gravity
+  body at its own emission time (Terrell, Penrose). Sight uses straight null lines, so with gravity
   on, light bends and sight doesn't.
 - **The streak plate** stacks the observer's one-dimensional sky over its proper time. Doppler is
   D = γ_o(1 − n̂·u_o)/γ_s(1 − n̂·v_s). Sources and their light are 3+1 under the planar convention,
@@ -190,7 +190,7 @@ drift there means nothing.
   delay makes an inspiral gain energy.
 - With 1PN inside the softening length a planet escapes at once; a dense Yukawa well drove bodies
   to about 3c.
-- Softening breaks time symmetry in electromagnetism: σ³ of the retarded distance gives an O(v)
+- Softening breaks time symmetry in electromagnetism: σ³ of the delayed distance gives an O(v)
   time-odd force within about 2ε.
 - Inside a horizon Paczyński–Wiita's gap pins and the force plateaus at about 16·m_i m_j; captures
   turn the plateau's work into mass, and that loop is the runaway in crowded black-hole scenes.

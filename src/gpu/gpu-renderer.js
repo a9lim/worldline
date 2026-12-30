@@ -194,7 +194,7 @@ export default class GPURenderer {
         this.lensBuffers = null;  // GPUPhysics' lens map (set before init()); this.lens per frame
         this.lens = null;
         this.frameImages = 1;
-        this.seen = false;          // under Seen: bodies drawn as seen, each point at its own retarded time
+        this.seen = false;          // under Seen: bodies drawn as seen, each point at its own emission time
         this.showGrid = true;
         this.periodic = false;
         this._gridReady = false;

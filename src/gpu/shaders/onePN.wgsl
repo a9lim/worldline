@@ -10,7 +10,7 @@
 //
 // Prepended with: wgslConstants + shared-structs.wgsl + shared-topology.wgsl + shared-rng.wgsl
 //   + shared-relativity.wgsl + shared-tree-nodes.wgsl + shared-worldline.wgsl + shared-1pn.wgsl.
-// With Relativity on, each source acts from its retarded state, without aberration (1PN is
+// With Relativity on, each source acts from its delayed state, without aberration (1PN is
 // already O(v²/c²)). Retired particles are excluded from 1PN.
 
 const NONE: i32 = -1;
@@ -68,7 +68,7 @@ fn pnFromSource(o: PNObserver, r: vec2<f32>, sVel: vec2<f32>, sMass: f32, sCharg
 }
 
 /**
- * 1PN force on observer o from source j: retarded with Relativity on, else instantaneous. A
+ * 1PN force on observer o from source j: delayed with Relativity on, else instantaneous. A
  * retired source (Relativity only) acts from its world line until the light from its end has
  * passed, as in the force pass: its current state is its death snapshot, and nothing is alive.
  */
@@ -76,7 +76,7 @@ fn pnFromParticle(o: PNObserver, j: u32, relOn: bool, periodic: bool) -> vec2<f3
     let sp = particles[j];
     if (relOn) {
         let alive = (sp.flags & FLAG_ALIVE) != 0u;
-        let ret = retardedState(j, o.pos.x, o.pos.y, u.simTime,
+        let ret = delayedState(j, o.pos.x, o.pos.y, u.simTime,
                                 vec2(sp.posX, sp.posY), select(vec2(0.0), vec2(sp.velWX, sp.velWY), alive),
                                 select(0.0, sp.angW, alive), select(0.0, sp.mass, alive), sp.charge,
                                 alive, periodic, u.domainW, u.domainH, u.topologyMode, u.scaleA);

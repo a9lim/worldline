@@ -23,7 +23,7 @@
 // Marks show only on bodies at least 5 px across their radius; the edge is antialiased.
 //
 // Under Seen a body is drawn as the observer sees it, each point at its own
-// retarded time: the observer sits at the origin of the view's coordinates and receives now,
+// emission time: the observer sits at the origin of the view's coordinates and receives now,
 // so the point X of the drawing is seen as it was |X| ago, |X| − |X_c| before the centre the
 // slicer found on the cone. The body moving uniformly over that while (v its velocity there),
 // the drawing at X is the body's lab offset X − X_c − v·Δt, Δt = |X_c| − |X|, and that point's
@@ -184,7 +184,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let drawR = in.body.w;
 
     // This point's lab offset from the centre at the centre's time, and its rest-frame time
-    // against the centre's: the same lab instant, or under Seen its own retarded time
+    // against the centre's: the same lab instant, or under Seen its own emission time
     var rel = in.offset;
     var toff = -gamma * speed * dot(in.offset, n);
     if (camera.seen > 0.5 && camera.frameOn > 0.5) {

@@ -14,7 +14,7 @@
 // (dη = dt/a), so v = w/γ, the peculiar velocity, is dC/dη and light runs at 1 in (η, C).
 // Without expansion a = 1, η is lab time and C the lab position. Maxwell's equations are
 // conformally invariant, so a Liénard–Wiechert field solved in (η, C) is exact in an
-// expanding universe; retardedState() converts back to physical (see there).
+// expanding universe; delayedState() converts back to physical (see there).
 //
 // Meta, WL_META_STRIDE = 8 u32:
 //   [0] writeIdx  [1] count  [2] creationTime (f32 bits)  [3] generation
@@ -168,10 +168,10 @@ fn wlExtrapolate(p: WLPoint, s: f32) -> WLPoint {
 // bracket is unique, so every hint finds the same one, and a poor one (a source whose path
 // curved, a merge break) costs probes.
 
-/** retardedStateHinted() with no hint: it guesses from the distance. */
+/** delayedStateHinted() with no hint: it guesses from the distance. */
 const WL_NO_HINT: u32 = 0xFFFFFFFFu;
 
-struct Retarded {
+struct DelayedState {
     rel: vec2<f32>,    // source − observer, in the observer's orientation
     vel: vec2<f32>,
     acc: vec2<f32>,
@@ -201,27 +201,27 @@ fn wlConeAt(v: WLView, i: u32, xo: vec2<f32>, T: f32) -> f32 {
  * Liénard–Wiechert formula, those give exactly E_phys = E_conformal/a²: the Coulomb part
  * falls with the proper distance now, and the radiation part is dimmed by 1/(1 + z).
  */
-fn retardedState(
+fn delayedState(
     src: u32, obsX: f32, obsY: f32, T: f32,
     nowPos: vec2<f32>, nowW: vec2<f32>, nowAngw: f32, nowMass: f32, nowCharge: f32,
     alive: bool, periodic: bool, domW: f32, domH: f32, topo: u32, scaleA: f32,
-) -> Retarded {
+) -> DelayedState {
     var hint = WL_NO_HINT;
-    return retardedStateHinted(src, obsX, obsY, T, nowPos, nowW, nowAngw, nowMass, nowCharge,
+    return delayedStateHinted(src, obsX, obsY, T, nowPos, nowW, nowAngw, nowMass, nowCharge,
                                alive, periodic, domW, domH, topo, scaleA, &hint);
 }
 
 /**
- * retardedState() with a search hint: *hint is the bracket's distance back from the last
+ * delayedState() with a search hint: *hint is the bracket's distance back from the last
  * point (any value, or WL_NO_HINT), and on return holds this call's, for the next.
  */
-fn retardedStateHinted(
+fn delayedStateHinted(
     src: u32, obsX: f32, obsY: f32, T: f32,
     nowPos: vec2<f32>, nowW: vec2<f32>, nowAngw: f32, nowMass: f32, nowCharge: f32,
     alive: bool, periodic: bool, domW: f32, domH: f32, topo: u32, scaleA: f32,
     hint: ptr<function, u32>,
-) -> Retarded {
-    var r: Retarded;
+) -> DelayedState {
+    var r: DelayedState;
     r.valid = false;
 
     // The nearest image of the source fixes which copy of its world line the observer

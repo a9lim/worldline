@@ -380,7 +380,7 @@ function uniformLW(xs, obsX, b, v, Q, q, te) {
 }
 
 // A charge in uniform motion pulls along the line from its present position,
-// E = q(1 − v²)R̂/(R²(1 − v² sin²ψ)^{3/2}) (Jackson §11.10), times σ³ of the retarded distance;
+// E = q(1 − v²)R̂/(R²(1 − v² sin²ψ)^{3/2}) (Jackson §11.10), times σ³ of the delayed distance;
 // the force pass ran at the start of the last substep. Here after the source has wrapped a
 // torus several times and the GPU epoch has rebased: the world line stays continuous on the
 // covering plane, and the observer sees the image nearest it now.
@@ -908,7 +908,7 @@ cases.push({
             worstR = Math.max(worstR, Math.abs(Math.hypot(view[k].x, view[k].y) / (g * R * (1 + beta * Math.cos(th))) - 1));
             worstD = Math.max(worstD, Math.abs(row0(k)[1] / (g * (1 + beta * Math.cos(th))) - 1));
         });
-        let tr = T;   // the moving source, from its analytic retarded event
+        let tr = T;   // the moving source, from its analytic emission event
         for (let i = 0; i < 60; i++) { const p = curveAt(mover, tr); tr = T - Math.hypot(128 - p.x, 128 - p.y); }
         const p = curveAt(mover, tr), gs = Math.sqrt(1 + p.wx ** 2 + p.wy ** 2);
         const r = Math.hypot(128 - p.x, 128 - p.y), n = [(128 - p.x) / r, (128 - p.y) / r];

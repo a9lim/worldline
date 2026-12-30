@@ -9,9 +9,9 @@
 //   computeHeatmap:     O(N*GRID²) pairwise, with signal delay support
 //   computeHeatmapTree: O(log(N)*GRID²) BH tree walk, no signal delay (non-periodic only)
 // Dead/retired particles always use pairwise scan with signal delay history.
-// With signal delay each source sits at its retarded state (shared-worldline.wgsl), and the
+// With signal delay each source sits at its delayed state (shared-worldline.wgsl), and the
 // electric potential is the Liénard–Wiechert q/(κR), κ = 1 − n̂·β; gravity and Yukawa keep
-// their static forms at the retarded position.
+// their static forms at the delayed position.
 
 struct HeatmapUniforms {
     // Camera/viewport for world-space grid
@@ -109,7 +109,7 @@ fn accumulatePotential(
 }
 
 /**
- * The Liénard–Wiechert E at the cell from a source at rel = source − cell (retarded), moving
+ * The Liénard–Wiechert E at the cell from a source at rel = source − cell (delayed), moving
  * at coordinate velocity vel with acceleration acc: the velocity field and the radiation
  * field n̂ × ((n̂ − β) × β̇), scaled by σ³ as pair-force.wgsl has it, so a charge at rest gives
  * the softened Coulomb field.
@@ -165,8 +165,8 @@ fn coordVelOf(w: vec2<f32>) -> vec2<f32> {
     return select(w, w * inverseSqrt(1.0 + dot(w, w)), hu.useDelay != 0u);
 }
 
-/** Liénard–Wiechert κ = 1 − n̂·β at a retarded state, n̂ from the source to the cell. */
-fn lwKappa(ret: Retarded) -> f32 {
+/** Liénard–Wiechert κ = 1 − n̂·β at a delayed state, n̂ from the source to the cell. */
+fn lwKappa(ret: DelayedState) -> f32 {
     let R = length(ret.rel);
     if (R < EPSILON) { return 1.0; }
     return max(1.0 + dot(ret.rel / R, ret.vel), LW_KAPPA_MIN);
@@ -181,7 +181,7 @@ const HM_TILE: u32 = 64u;
 struct HmSourceHint {
     hint: u32,          // the centre's bracket, points back from the line's last
     spacing: f32,       // the line's mean time between samples
-    rel: vec2<f32>,     // the retarded source − the centre cell, physical
+    rel: vec2<f32>,     // the delayed source − the centre cell, physical
 };
 var<workgroup> hmHints: array<HmSourceHint, HM_TILE>;
 
@@ -226,7 +226,7 @@ fn computeHeatmap(@builtin(global_invocation_id) gid: vec3<u32>,
                 let alive = (p.flags & FLAG_ALIVE) != 0u;
                 if (alive || (p.flags & FLAG_RETIRED) != 0u) {
                     var hint = WL_NO_HINT;
-                    let ret = retardedStateHinted(si, cx, cy, hu.simTime,
+                    let ret = delayedStateHinted(si, cx, cy, hu.simTime,
                         vec2(p.posX, p.posY), select(vec2(0.0), vec2(p.velWX, p.velWY), alive),
                         select(0.0, p.angW, alive), select(0.0, p.mass, alive), p.charge,
                         alive, isPeriodic, hu.domainW, hu.domainH, hu.topologyMode, hu.scaleA, &hint);
@@ -261,7 +261,7 @@ fn computeHeatmap(@builtin(global_invocation_id) gid: vec3<u32>,
                     hint = u32(max(f32(hint) + dR / h.spacing, 1.0) + 0.5);
                 }
                 // A retired source's world line ends at its death snapshot
-                let ret = retardedStateHinted(i, wx, wy, hu.simTime,
+                let ret = delayedStateHinted(i, wx, wy, hu.simTime,
                     vec2(p.posX, p.posY), select(vec2(0.0), vec2(p.velWX, p.velWY), alive),
                     select(0.0, p.angW, alive), select(0.0, p.mass, alive), p.charge,
                     alive, isPeriodic, hu.domainW, hu.domainH, hu.topologyMode, hu.scaleA, &hint);

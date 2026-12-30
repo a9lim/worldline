@@ -624,7 +624,7 @@ const REF_EN = {
 <li><b>Without Relativity</b>: the magnetic and gravitomagnetic Lorentz forces do no work, so kinetic plus potential energy is conserved up to the integrator's error.</li>
 <li><b>Liénard–Wiechert</b> (Relativity on): the field reduces to Darwin's at $O(v^2)$, so the Darwin energy keeps the total. At $O(v^3)$ a pair of charges loses $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ per unit time to its mutual radiation, which no line receives.</li>
 <li><b>1PN</b>: a pair's energy holds to the next order in $v^2$. Three or more bodies drift, since the pairwise forces leave out EIH's three-body terms.</li>
-<li><b>Signal delay outside EM</b>: gravity, Yukawa and the dipole forces act from the retarded position, which pumps energy into orbits of comparable masses at $O(v)$ (Laplace's aberration argument).</li>
+<li><b>Signal delay outside EM</b>: gravity, Yukawa and the dipole forces act from the delayed position, which pumps energy into orbits of comparable masses at $O(v)$ (Laplace's aberration argument).</li>
 <li><b>Radiation</b>: energy leaves the bodies for the Radiated line</li>
 <li><b>Barnes-Hut</b>: approximate force evaluation breaks exact symmetry — small drift</li>
 <li><b>Axion</b>: external oscillating field injects and extracts energy — no conservation expected</li>

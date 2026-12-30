@@ -143,8 +143,11 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - Saves are `version: 2` (bodies with τ, θ and any curve; no fields, bosons or world lines). The
   storage keys `geon-lang`, `geon-theme`, `nohair-quicksave` and `nohair-state.json` keep the sim's
   old names, because renaming them orphans visitors' state.
-- The mechanism is named "signal delay" or "finite-speed propagation", not "retarded potential"
-  (a9's choice, 2026-03-04; no reason recorded).
-  "Retarded" stays as the physics adjective (retarded time, state, position), visitor text included.
+- The mechanism is "signal delay" or "finite-speed propagation", and what a source acts from is
+  its delayed state, position or emission time. The textbook adjective appears nowhere, in visitor
+  text, docs, comments or identifiers: the site is public and on a9's résumé, and visitors and
+  prospective employers, nontechnical HR among them, would meet the word before its physics
+  (a9, 2026-12-30; the naming dates from 2026-03-04). The code's names follow (`delayedState`,
+  `DelayedState`).
 - Margin rows show and hide with the `hidden` attribute alone (`styles.css` makes it win).
   Worldline's own files load by relative URL, which needs `/worldline/` with its trailing slash.

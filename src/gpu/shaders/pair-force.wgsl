@@ -5,12 +5,12 @@
 // per observer left most of the GPU idle (ceil(N/64) workgroups), with each thread's
 // world-line reads in series.
 //
-// With Relativity on, every source acts from its retarded state on its world line
+// With Relativity on, every source acts from its delayed state on its world line
 // (shared-worldline.wgsl): charges through their Liénard–Wiechert fields, everything else
-// through the static laws at the retarded position, scaled by the toy aberration factor
+// through the static laws at the delayed position, scaled by the toy aberration factor
 // (1 − n̂·v)⁻³. Retired particles keep acting until the light from their world line's end
 // has passed. With Relativity on this pass carries every force, Barnes–Hut or not: a tree
-// node's aggregate has no world line to take its retarded state from.
+// node's aggregate has no world line to take its delayed state from.
 //
 // Uses packed ParticleState + ParticleDerived + ParticleAux structs. Jerk written to AllForces.
 // Requires shared-worldline.wgsl and shared-1pn.wgsl prepended.
@@ -71,10 +71,10 @@ var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
 struct SourceData {
     rx: f32, ry: f32,          // source − observer, image already resolved
     velX: f32, velY: f32,      // coordinate velocity
-    accX: f32, accY: f32,      // coordinate acceleration (retarded sources only)
+    accX: f32, accY: f32,      // coordinate acceleration (delayed sources only)
     mass: f32, charge: f32,
     angVel: f32, magMoment: f32, angMomentum: f32,
-    delayed: bool,             // a retarded state: Liénard–Wiechert EM, aberrated static laws
+    delayed: bool,             // a delayed state: Liénard–Wiechert EM, aberrated static laws
 };
 
 // ── Force accumulator struct (passed by pointer to helper) ──
@@ -187,12 +187,12 @@ fn accumulatePairForce(
         (*accum).tidal -= TIDAL_STRENGTH * coupling * coupling * pRi5 * invR6 * dw;
     }
 
-    // -- Charges: Liénard–Wiechert from a retarded state, else Coulomb and Biot–Savart --
+    // -- Charges: Liénard–Wiechert from a delayed state, else Coulomb and Biot–Savart --
     if (coulOn || magOn) {
         let kq = -(pCharge * src.charge);
         if (src.delayed) {
             // E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, with R and n̂
-            // from the retarded position to the observer. Both terms carry σ³, σ = R/√(R² + ε²),
+            // from the delayed position to the observer. Both terms carry σ³, σ = R/√(R² + ε²),
             // so at β = 0 the field is the softened Coulomb field.
             let R = sqrt(rawRSq);
             if (R > EPSILON) {
@@ -214,7 +214,7 @@ fn accumulatePairForce(
                     (*accum).coulY += f.y;
                     (*accum).totalX += f.x;
                     (*accum).totalY += f.y;
-                    // Jerk for radiation reaction: the static form at the retarded state
+                    // Jerk for radiation reaction: the static form at the delayed state
                     if (radOn) {
                         let fDir = kq * invR3;
                         let jRadial = -3.0 * rDotVr * kq * invRSq * invR3;
@@ -274,7 +274,7 @@ fn accumulatePairForce(
         let BzMoving = -src.charge * crossSV * invR3;
         if (!src.delayed) { (*accum).bz += BzMoving; }
 
-        // Its gradient, for spin-orbit (the static form at the retarded state when delayed)
+        // Its gradient, for spin-orbit (the static form at the delayed state when delayed)
         let cq = -src.charge;
         (*accum).dbzdx += 3.0 * BzMoving * rx * invRSq + cq * src.velY * invR3;
         (*accum).dbzdy += 3.0 * BzMoving * ry * invRSq - cq * src.velX * invR3;
@@ -339,8 +339,8 @@ fn accumulatePairForce(
     }
 }
 
-// ── A SourceData from a retarded state ──
-fn makeDelayedSource(ret: Retarded) -> SourceData {
+// ── A SourceData from a delayed state ──
+fn makeDelayedSource(ret: DelayedState) -> SourceData {
     var src: SourceData;
     src.rx = ret.rel.x;
     src.ry = ret.rel.y;
@@ -350,7 +350,7 @@ fn makeDelayedSource(ret: Retarded) -> SourceData {
     src.accY = ret.acc.y;
     src.mass = ret.mass;
     src.charge = ret.charge;
-    // Dipole moments from the retarded angular proper velocity: the magnetic moment from the
+    // Dipole moments from the delayed angular proper velocity: the magnetic moment from the
     // rotation rate, the spin J = I·angW (the one canonical spin)
     let bodyRadSq = pow(max(ret.mass, EPSILON), 2.0 / 3.0);
     let sAngVel = ret.angw / sqrt(1.0 + ret.angw * ret.angw * bodyRadSq);
@@ -520,7 +520,7 @@ fn main(
                         let hintIn = wlHints[hIdx];
                         var hint = select(hintIn, WL_NO_HINT, hintIn == 0u);
                         let alive = s.kind == SRC_ALIVE;
-                        let ret = retardedStateHinted(
+                        let ret = delayedStateHinted(
                             s.srcIdx, pPosX, pPosY, sdTime,
                             vec2(s.posX, s.posY), select(vec2(0.0), vec2(s.wX, s.wY), alive),
                             select(0.0, s.angW, alive), select(0.0, s.mass, alive), s.charge,

@@ -95,7 +95,7 @@ figure in a9's posts.
 ## Performance
 
 - The relativistic pair force is O(N²) and arithmetic-bound, about 2.4 ms at 4000 bodies here; past
-  it lies a retarded far field from cells' moment histories.
+  it lies a delayed far field from cells' moment histories.
 - The heatmap with Relativity (128² cells × N light cones) is the overlay's last hitch, about 9 ms
   at 4000 bodies.
 - The torus walk: find why it falls off a cliff near 4000 bodies, then let periodic domains use

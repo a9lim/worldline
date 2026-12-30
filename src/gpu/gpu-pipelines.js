@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 224;
+const SHADER_VERSION = 225;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -125,7 +125,7 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     // Group 2: allForces (rw) + maxAccel (rw) = 2 storage
     // Group 3: wlData (rw) + wlMeta (rw) + wlHints (rw) = 3 storage
     // Total: 8 storage buffers per stage
-    // Prepend the world-line readers (retardedState) and the 1PN pair forces
+    // Prepend the world-line readers (delayedState) and the 1PN pair forces
     const pairForceCode = commonWGSL + '\n' + forceIncludes + '\n'
         + await fetchShader('pair-force.wgsl');
     const pairForce = await (async () => {
