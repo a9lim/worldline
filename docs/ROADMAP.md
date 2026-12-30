@@ -1,12 +1,14 @@
 # Worldline roadmap
 
 What's next, in order. The physics each step aims at is in `docs/MODEL.md` (Aims for new work).
-Figures have been added by acceptance since 2026-10-27 (a9's call): one ships when its measured
-number meets its prediction on the model it runs under, and earns its place by putting a question
-no other figure puts, variants of one question sharing a figure. Behind it is the 2026-10-24 cut to
-a curated few: a figure is an experiment, not coverage. The sandbox question below reopens this.
+Until 2026-12-30 the spine was a list of figures, each shipped when its measured number met its
+prediction. a9 then chose a sandbox (step 2.5): no figures or presets, since each is tuning and
+upkeep for as long as the model changes, and the visitor's own input is the point. The figures'
+predictions live on in the oracles; what they measured on screen returns with 3.0's instruments.
 
 ## Next: the model (2.5)
+
+Steps 1, 2 and 2.5 come first (a9, 2026-12-30); 3 to 7 get talked through once they've landed.
 
 1. **A step schedule from the state.** The substep is chosen from the state alone (encounter times,
    |v|/|a|, the gyroperiod, field stiffness, the radiation reaction's time scale) and subdivided
@@ -16,6 +18,18 @@ a curated few: a figure is an experiment, not coverage. The sandbox question bel
    2026-10-27: it served replay, which was set aside).
 2. **The history's reader as one timelike curve:** position, velocity and acceleration from one
    interpolant, with impulses as segment breaks. Sight reads through it too, so it lands early.
+
+2.5. **Two worlds, no figures.** The list of figures and every preset go. The margin's first tab,
+   renamed, chooses between two worlds, each a minimal opening already running: the **lab**, flat
+   spacetime under every law but expansion, opening on charges gyrating in a field (today's
+   opening without the figure's caption and knobs), and the **cosmos**, gravity and the scalar
+   fields, opening on the Higgs cooling through its transition. Expansion stays out of the
+   cosmos's opening for now, having been finicky. What the figures read out (the twin's two ages,
+   Rindler's ruler against radar, aberration's k, the jet's apparent speed) stays vestigial until
+   3.0's instruments; their checks stay in the oracles. The bench and screenshot tools move from
+   presets to scripted scenes, and `?embed&fig=N` gives way to embedding a save. Step 4's retune
+   then costs two openings rather than nine figures.
+
 3. **Ratify the regimes** (MODEL.md, Aims 2) once the open questions below are settled.
 4. **Conservative gravity, the kernels and the Higgs action**, energies and momenta in the same
    change:
@@ -47,7 +61,7 @@ distracted from the live model.
 
 - **Picking:** any event or point on a world line, its past and future cones live, and for a pair
   the interval s², Δt and Δx in both coordinates, each line's proper time between them, labels
-  (A, B, … and the figure's names) with a pattern beside the accent.
+  (A, B, …) with a pattern beside the accent.
 - **The event log:** births, deaths, merges, emissions and absorptions with the four-momentum that
   changed hands, named by (slot, generation), so the plate draws logged events instead of scanning
   samples, and the streak plate shows real light (an observer body's absorptions).
@@ -57,7 +71,8 @@ distracted from the live model.
   (Maxwell–Jüttner in the Measure tab); running backwards (Loschmidt), which retraces until chaos and
   departs at radiation order.
 - **Fields in spacetime:** a ring of field snapshots so the Higgs's walls sweep out world-sheets.
-- New figures: Bell's ships and the rigid ruler, the slingshot twin, Maxwell–Jüttner.
+- Scenes the verbs should reach: Bell's ships and the rigid ruler, the slingshot twin,
+  Maxwell–Jüttner, and the four figures' readouts that went vestigial in 2.5.
 
 ## Later: other spacetimes (3.x)
 
@@ -73,34 +88,14 @@ distracted from the live model.
   and balanced against the agent's work.
 - Separate projects: varying-α electromagnetism, self-consistent slab gravity, 2PN if an oracle asks.
 
-## Under discussion: the figures as a sandbox (2026-12-30)
+## Questions for the sandbox to reach
 
-Held while a9 and Claude talk it through. The nine figures, in five chapters, turn on 6 of the 14
-laws (Relativity, Coulomb, magnetism, radiation, gravity, the Higgs); gravitomagnetism, black
-holes, spin–orbit, 1PN, Yukawa, the axion, expansion and boson interactions open in none. Most stage
-an instrument the sim already has: Rindler is the `accel` observer, Aberration and Superluminal a
-`particle` observer under Seen, Microlensing the lens probe, Kibble–Zurek the quench. The proposal,
-after World's one coherent world: stagings become verbs on the current scene, and each figure's measured
-number moves to its instrument. Open: an empty PhET-style sandbox, which a9 thinks can be rich on
-its own, or a rich opening scene (the root AGENTS.md has each sim open already running, on what it
-does best). The acceptance criterion above and the figures below follow from the answer.
-
-a9's view (2026-12-30): presets as few as possible, since each is tuning and upkeep for as long as
-the model changes (2.5's step 4 retunes every one), and the visitor's own input is the point. That
-shifts the work toward instruments: the readouts that carry each figure's prediction (an interval
-between picked events, two clocks' proper times, Peters' da/dt beside a binary's measured decay)
-and 3.0's verbs. Two of 2.5's steps bear on a sandbox directly: a step chosen from the state (1)
-keeps a scene the visitor built stable at any frame rate, and the ratified regimes (3) decide which
-combinations of laws the UI offers, since nothing staged hides a combination that isn't derived.
-Still open: one laboratory with its laws disclosed in stages, or two worlds (a flat-spacetime
-laboratory and a cosmos), and how little the opening holds.
-
-## Figures to add
-
-The kink's band fronts at c · synchrotron · the antenna (two charges' coherent pattern) · the
-binary (Peters' da/dt) · perihelion (6πM/p with 1PN) · near a hole · walls and matter · a fast disk,
-seen (Terrell) · the Hubble flow · a cosmic string · Gott's pair. And `?embed&fig=N` to put a live
-figure in a9's posts.
+What were figures to add are now questions the instruments and verbs should make reachable from a
+scene the visitor builds: the kink's band fronts at c (after step 2) · synchrotron · the antenna
+(two charges' coherent pattern) · Peters' da/dt beside a binary's measured decay (step 5) ·
+perihelion, 6πM/p with 1PN (step 4) · near a hole · walls and matter · a fast disk, seen (Terrell)
+· the Hubble flow · a cosmic string · Gott's pair. Still open: one laboratory with its laws
+disclosed in stages, and how little each world's opening holds once step 4 retunes it.
 
 ## Performance
 
