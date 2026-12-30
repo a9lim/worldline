@@ -85,6 +85,16 @@ number moves to its instrument. Open: an empty PhET-style sandbox, which a9 thin
 its own, or a rich opening scene (the root AGENTS.md has each sim open already running, on what it
 does best). The acceptance criterion above and the figures below follow from the answer.
 
+a9's view (2026-12-30): presets as few as possible, since each is tuning and upkeep for as long as
+the model changes (2.5's step 4 retunes every one), and the visitor's own input is the point. That
+shifts the work toward instruments: the readouts that carry each figure's prediction (an interval
+between picked events, two clocks' proper times, Peters' da/dt beside a binary's measured decay)
+and 3.0's verbs. Two of 2.5's steps bear on a sandbox directly: a step chosen from the state (1)
+keeps a scene the visitor built stable at any frame rate, and the ratified regimes (3) decide which
+combinations of laws the UI offers, since nothing staged hides a combination that isn't derived.
+Still open: one laboratory with its laws disclosed in stages, or two worlds (a flat-spacetime
+laboratory and a cosmos), and how little the opening holds.
+
 ## Figures to add
 
 The kink's band fronts at c · synchrotron · the antenna (two charges' coherent pattern) · the
