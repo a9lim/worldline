@@ -17,7 +17,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 | Confined slab | the Higgs and axion fields, grid gravity | the 3D action on a transverse profile φ = ψ(x, y, t)·χ(z) | one transverse mode; couplings rescaled; gravity's finite-thickness factor |
 | FRW background | cosmology | the slab is a slice of homogeneous flat 3D FRW | perturbations live only in the slab |
 
-- **Three lengths are never identified:** the slab thickness ℓ (`SHEET_THICKNESS`, 8; comoving
+- **Three lengths are kept apart:** the slab thickness ℓ (`SHEET_THICKNESS`, 8; comoving
   under expansion) for the fields and grid gravity; the comoving thickness of the cosmological
   slice; and the softening ε (8, `BH_SOFTENING` 4 in black-hole mode) for particle forces only.
   A dimensional label doesn't repair an equation: each reduction needs its own derivation.
@@ -89,8 +89,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   energy exceeds half its extent (the hoop conjecture) collapses into a body, a kugelblitz.
 - Bosons lens (photons 2× Newtonian, pions 1 + v²) but don't pull the bodies: a reciprocal pull
   needs each boson's projected impulse.
-- The quadrupole sink is off until a radiation reaction replaces it. What it got wrong is what the
-  replacement must do: the whole trace-free tensor, centre-of-mass-relative motion, recoil from its
+- The quadrupole sink is off until a radiation reaction replaces it. What it got wrong is what a
+  replacement needs: the whole trace-free tensor, centre-of-mass-relative motion, recoil from its
   quanta, and every step, not once a frame.
 
 ## Black holes
@@ -199,22 +199,28 @@ drift there means nothing.
   frame rates, and when the cap binds accuracy goes rather than time slowing.
 - A pool full of live bosons drops a multi-product event's products.
 
-## Constraints on new work
+## Aims for new work
 
-1. **One combined action per regime:** force, field source, mass modulation and booked energy are
-   derivatives of one function, and order reduction uses the combined theory's leading
-   acceleration. A combination that isn't derived is restricted in the UI or its missing cross terms
-   are named. Nothing conservative is written as a force alone.
+Drafted 2026-10-27 from an audit of the code and an adversarial review; the regimes in 2 await
+ratification (roadmap step 3).
+
+1. **One combined action per regime:** when force, field source, mass modulation and booked energy
+   are derivatives of one function, the ledger closes by construction, and order reduction stays
+   consistent by using the combined theory's leading acceleration. A combination that isn't derived
+   is restricted in the UI or has its missing cross terms named; a conservative interaction written
+   as a force alone leaves the ledger nothing to book.
 2. **Declared regimes:** gravity and Yukawa become near-zone post-Newtonian (instantaneous, gated
    causally), electromagnetism stays Liénard–Wiechert, the fields a slab's Klein–Gordon, holes
-   Paczyński–Wiita until a metric regime. A fixed metric is its own regime, never blended with the
-   many-body forces.
+   Paczyński–Wiita until a metric regime. A fixed metric would be its own regime, not blended with
+   the many-body forces.
 3. **A closed ledger, certified independently:** each non-conservative exchange is metered at the
-   operator that makes it and checked against an independently predicted number, or closure is a
-   tautology.
+   operator that makes it and checked against an independently predicted number; checked against
+   its own meters alone, closure is a tautology.
 4. **Time slows before accuracy goes:** when the step budget runs out, a frame runs less simulated
-   time and the caption says so.
+   time and the caption says so, so a figure behaves the same at any frame rate. Today accuracy
+   goes instead (Known faults).
 5. **Causality as a gate:** no source acts before light from its creation arrives, and a removed one
    acts until light from its removal has passed.
-6. **Disable before you wire:** where the coupling behind a bug is itself wrong, switch it off until
-   its model lands, rather than letting a fix turn a defective coupling on.
+6. **Off before wired:** where the coupling behind a bug is itself wrong, a fix that wires it up
+   turns a defective coupling on and makes things worse, so such couplings stay off until their
+   models land (the axion's pair scaling, the quadrupole sink, the bosons' pull).

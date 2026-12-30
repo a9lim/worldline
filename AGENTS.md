@@ -17,14 +17,17 @@ design system, build and deployment. `docs/MODEL.md` is the physics and its know
   binary and skip otherwise; `WEBGPU=swiftshader` uses the software adapter (about 110 s, 40 of it
   compiling pipelines; 3 s on a real GPU). By hand: open the page and press Run, or
   `await window.__run('Liénard')`.
-- A test earns its place only where a failure would be silent (a conservation law, an analytic
-  oracle, a round trip, CPU–GPU agreement, a structural invariant), one per mechanism, never a
-  snapshot of a tuned value. The oracle page shares one `GPUPhysics`, `reset()` between cases, so a
-  case sets everything it relies on and reads the boson pools only up to their counts.
+- The tests sit where a failure would be silent (a conservation law, an analytic oracle, a round
+  trip, CPU–GPU agreement, a structural invariant), one per mechanism. A snapshot of a tuned value
+  fails on every retune and catches nothing silent, so there are none. The oracle page shares one
+  `GPUPhysics`, `reset()` between cases, which leaves the toggles, the modes and `_maxAccel` and
+  zeroes the pools' counts but not their contents: a case inherits what it doesn't set, and pool
+  entries past a count are an earlier case's.
 - WGSL compiles only in the browser, and a compile error is a validation error, not a throw (the
   oracle page fails the case it lands in).
-- `?perf` times every pass (`src/gpu/gpu-profiler.js`). Metal overlaps passes, so read the spans,
-  not the sum; a light scene clocks the GPU down, so settle differences back to back.
+- `?perf` times every pass (`src/gpu/gpu-profiler.js`). Metal overlaps passes, so the spans are
+  the frame and the sum overstates it; a light scene clocks the GPU down, so only runs back to
+  back compare.
 - `tools/` (Playwright from `~/Work/Exploratory` and Chrome for Testing; usage in each header):
   `tour.mjs` scenarios and benchmarks over `bench-scenarios.json`, `bench-ab/b2b/compare.mjs` A/B
   between trees, `tree-vs-pairwise.mjs` the force walk, `shots.mjs`/`shots-diff.mjs` reproducible
@@ -75,9 +78,9 @@ tools/                   benchmarks, screenshots, colour-vision checks
   `q v × B + 4m v × Bg`. The field conventions are in `docs/MODEL.md`; they were once reversed, and
   the oracle page checks the magnetic and gravitomagnetic ones.
 - **Each substep is its own command buffer**, so its uniforms (`simTime` above all) are the ones
-  its passes read: `queue.writeBuffer()` lands before any of an encoder's passes. Anything that
-  must differ between passes of one substep goes through a copy, `clearBuffer()` or a dynamic
-  offset into a static table (the FFT's stages: a write per stage once left Φ ≡ 0).
+  its passes read: `queue.writeBuffer()` lands before any of an encoder's passes. So a value that
+  differs between passes of one substep travels by a copy, `clearBuffer()` or a dynamic offset
+  into a static table (the FFT's stages: a write per stage once left Φ ≡ 0).
 - **GPU times are f32 on a rolling epoch** of the world-line clock (lab time, or conformal time
   while the universe expands), rebased past 512 so stored times keep their precision.
   Only world-line samples, creation times and `deathTime` hold absolute GPU times.
@@ -89,9 +92,9 @@ tools/                   benchmarks, screenshots, colour-vision checks
   back to its creation, so a hand-spawned body acts late, while preset and loaded bodies are born at
   −∞. A removed body keeps sourcing from its death snapshot until its last light passes.
 - **Trees are built from sorted Morton keys**, so the same positions give the same tree; the
-  CAS-built trees they replaced lost items and summed empty roots, so test a tree by its root. Each
-  node sums its own leaf range, since WGSL's relaxed atomics don't order a climb's reads after its
-  children's writes. Ghosts weigh nothing (every walk takes minimum images, so a weighted ghost
+  CAS-built trees they replaced lost items and summed empty roots, faults the root's totals show.
+  Each node sums its own leaf range, since WGSL's relaxed atomics don't order a climb's reads after
+  its children's writes. Ghosts weigh nothing (every walk takes minimum images, so a weighted ghost
   counts its pair twice) and exist only for seam contacts.
 - **Force summation is automatic** (`config.js`): pairwise below 1536 bodies, Barnes–Hut above with θ
   from 0.1 to 0.5 at the 4096 cap, held to 1152. 1536 is the open-domain crossover at θ = 0.1, where
@@ -122,14 +125,16 @@ tools/                   benchmarks, screenshots, colour-vision checks
 
 ## Conventions
 
-- Bump `SHADER_VERSION` after any WGSL edit: the query string is the only cache key.
+- `SHADER_VERSION` is the shaders' only cache key (a query string on each fetch), so a WGSL edit
+  without a bump serves stale shaders.
 - The toggle bits are written twice in `gpu-constants.js` (WGSL and JS), tree node layouts are
   repeated in `boson-tree` and `kugelblitz.wgsl`, and `serialize()` maps the toggle bits back by
   hand. A new toggle or parameter touches `physics-contract.js`, `physics-settings.js`, `ui.js` (and
   its markup), `i18n/strings.js` (en, ja), `setToggles()` and `serialize()`.
-- JS uniform writers follow WGSL member order; event records are mirrored between shaders and the
-  readback parsers (`MergeResult` also in `MERGE_RESULT_SIZE`, `collision`, `merge-photons` and the
-  field-excitation upload); the stats layout is at the top of `compute-stats.wgsl`.
+- JS uniform writers follow WGSL member order (a slip reads wrong values, with no error); event
+  records are mirrored between shaders and the readback parsers (`MergeResult` also in
+  `MERGE_RESULT_SIZE`, `collision`, `merge-photons` and the field-excitation upload); the stats
+  layout is at the top of `compute-stats.wgsl`.
 - A force-law change touches `pair-force`, `forces-tree`, `compute-stats` (its energy) and
   `heatmap.wgsl`, and `effective-potential.js`; a 1PN change only `shared-1pn.wgsl`.
 - WGSL: merges guard with `mass <= EPSILON` because pairs race; NaN guards precede global writes;
@@ -138,6 +143,8 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - Saves are `version: 2` (bodies with τ, θ and any curve; no fields, bosons or world lines). The
   storage keys `geon-lang`, `geon-theme`, `nohair-quicksave` and `nohair-state.json` keep the sim's
   old names, because renaming them orphans visitors' state.
-- Say "signal delay" or "finite-speed propagation", never "retarded potential" (a9's rule).
+- The mechanism is named "signal delay" or "finite-speed propagation", not "retarded potential"
+  (a9's choice, 2026-03-04; no reason recorded).
+  "Retarded" stays as the physics adjective (retarded time, state, position), visitor text included.
 - Margin rows show and hide with the `hidden` attribute alone (`styles.css` makes it win).
   Worldline's own files load by relative URL, which needs `/worldline/` with its trailing slash.

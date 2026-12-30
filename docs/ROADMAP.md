@@ -1,8 +1,10 @@
 # Worldline roadmap
 
-What's next, in order. Each step's physics constraints are in `docs/MODEL.md` (Constraints on new
-work). A figure ships when its measured number meets its prediction on the model it runs under, and
-earns its place by putting a question no other figure puts; variants of one question share a figure.
+What's next, in order. The physics each step aims at is in `docs/MODEL.md` (Aims for new work).
+Figures have been added by acceptance since 2026-10-27 (a9's call): one ships when its measured
+number meets its prediction on the model it runs under, and earns its place by putting a question
+no other figure puts, variants of one question sharing a figure. Behind it is the 2026-10-24 cut to
+a curated few: a figure is an experiment, not coverage. The sandbox question below reopens this.
 
 ## Next: the model (2.5)
 
@@ -10,10 +12,11 @@ earns its place by putting a question no other figure puts; variants of one ques
    |v|/|a|, the gyroperiod, field stiffness, the radiation reaction's time scale) and subdivided
    below the tick where needed; when the budget runs out a frame runs less simulated time and the
    caption says so. The readbacks that make the dynamics frame-rate dependent (a_max, the Friedmann
-   density) move to the GPU or to step boundaries. Bitwise reproducibility isn't a goal.
+   density) move to the GPU or to step boundaries. Bitwise reproducibility isn't a goal (a9,
+   2026-10-27: it served replay, which was set aside).
 2. **The history's reader as one timelike curve:** position, velocity and acceleration from one
    interpolant, with impulses as segment breaks. Sight reads through it too, so it lands early.
-3. **Ratify the regimes** (MODEL.md, Constraints 2) once the open questions below are settled.
+3. **Ratify the regimes** (MODEL.md, Aims 2) once the open questions below are settled.
 4. **Conservative gravity, the kernels and the Higgs action**, energies and momenta in the same
    change:
    - gravity, Yukawa and the dipoles from present positions, gated causally, so Barnes–Hut can
@@ -39,7 +42,8 @@ earns its place by putting a question no other figure puts; variants of one ques
 
 ## Then: the causal sandbox (3.0)
 
-The live run is the experiment; nothing is kept for later.
+The live run is the experiment (a9, 2026-10-27): no record, checkpoints or replay, since provenance
+distracted from the live model.
 
 - **Picking:** any event or point on a world line, its past and future cones live, and for a pair
   the interval s², Δt and Δx in both coordinates, each line's proper time between them, labels
@@ -69,6 +73,18 @@ The live run is the experiment; nothing is kept for later.
   and balanced against the agent's work.
 - Separate projects: varying-α electromagnetism, self-consistent slab gravity, 2PN if an oracle asks.
 
+## Under discussion: the figures as a sandbox (2026-12-30)
+
+Held while a9 and Claude talk it through. The nine figures, in five chapters, turn on 6 of the 14
+laws (Relativity, Coulomb, magnetism, radiation, gravity, the Higgs); gravitomagnetism, black
+holes, spin–orbit, 1PN, Yukawa, the axion, expansion and boson interactions open in none. Most stage
+an instrument the sim already has: Rindler is the `accel` observer, Aberration and Superluminal a
+`particle` observer under Seen, Microlensing the lens probe, Kibble–Zurek the quench. The proposal,
+after World's one coherent world: stagings become verbs on the current scene, and each figure's measured
+number moves to its instrument. Open: an empty PhET-style sandbox, which a9 thinks can be rich on
+its own, or a rich opening scene (the root AGENTS.md has each sim open already running, on what it
+does best). The acceptance criterion above and the figures below follow from the answer.
+
 ## Figures to add
 
 The kink's band fronts at c · synchrotron · the antenna (two charges' coherent pattern) · the
@@ -97,5 +113,7 @@ figure in a9's posts.
 - The first other spacetime: a static cosmic string, or the black-hole metric.
 - Whether kugelblitz collapse in dense Hawking gas, at its one-a-frame limit, is the experiment or a
   tuning question.
-- Not planned: volumetric 3D, gas, a quantum layer, runs kept for replay, apparatus objects, sound,
-  scores, shared universes.
+- Set aside: volumetric 3D, gas and a quantum layer (2026-10-24: a planar spacetime laboratory);
+  runs kept for replay; apparatus objects (a9, 2026-10-27: ticks' light, radar and the readouts
+  cover their uses); sound (a9's lean, 2026-10-27: the plate carries what each sound would read);
+  scores (a figure's prediction is already its problem); shared universes.
