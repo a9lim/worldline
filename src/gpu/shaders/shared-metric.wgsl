@@ -271,11 +271,21 @@ fn wellChi(ma: f32, qa: f32, mb: f32, qb: f32, pa: vec2<f32>, pb: vec2<f32>, K: 
  */
 fn wellChiBar(ma: f32, qa: f32, mb: f32, qb: f32, pa: vec2<f32>, pb: vec2<f32>, K: f32,
               mbBar: f32, qbBar: f32, dressed: bool) -> vec3<f32> {
+    return wellChiMass(ma, qa, mb, qb, pa, pb, K, mbBar, qbBar, dressed).xyz;
+}
+
+/**
+ * wellChiBar and, in w, χ's own mass factor ∂χ/∂m_a = m_b A + q_b C at the background, for the
+ * Higgs's ∂E/∂m (pair-force.wgsl). The background holds still as m_a moves: Φ_b − m_a K doesn't
+ * depend on it. Linear in (mb, qb), so a node's totals give its sources' sum.
+ */
+fn wellChiMass(ma: f32, qa: f32, mb: f32, qb: f32, pa: vec2<f32>, pb: vec2<f32>, K: f32,
+               mbBar: f32, qbBar: f32, dressed: bool) -> vec4<f32> {
     let phiBar = 0.5 * (pa.x + pb.x - (ma + mbBar) * K);
     let psiBar = select(0.0, 0.5 * (pa.y + pb.y - (qa + qbBar) * K), dressed);
     let c = wellCoefficients(phiBar, psiBar, dressed);
     let k = vec3(ma * mb, qa * qb, ma * qb + qa * mb);
-    return vec3(dot(k, c.value), dot(k, c.dPhi), dot(k, c.dPsi));
+    return vec4(dot(k, c.value), dot(k, c.dPhi), dot(k, c.dPsi), mb * c.value.x + qb * c.value.z);
 }
 
 /**

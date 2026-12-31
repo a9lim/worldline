@@ -94,6 +94,13 @@ fn kernelDh(r: f32, h: f32, k: vec3<f32>) -> f32 {
     return -(k.x - r * r * k.y) / h;
 }
 
+// ∂g3/∂h at r, −(3g3 − r²g5)/h, zero from contact outward: the dipoles' and the velocity terms'
+// share of a pair's energy moving with the radii (src/kernel.js kernelDh's second)
+fn kernelG3Dh(r: f32, h: f32, k: vec3<f32>) -> f32 {
+    if (r >= h || h <= 0.0) { return 0.0; }
+    return -(3.0 * k.y - r * r * k.z) / h;
+}
+
 // A body's half of a pair's h: its radius ∛m, or a hole's Kerr–Newman horizon (cache-derived.wgsl;
 // super-extremal inputs clamp to M). A tree node takes the radius of its total mass.
 fn kernelRadius(m: f32, charge: f32, angMomentum: f32, bhOn: bool) -> f32 {
