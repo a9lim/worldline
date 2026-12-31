@@ -424,10 +424,6 @@ export function setupUI(sim) {
         onPlay: togglePause,
         onStep: stepSim,
         onHelp: () => _aboutHandle && _aboutHandle.show(),
-        labels: () => ({
-            play: t('topbar.play'), pause: t('topbar.pause'), step: t('topbar.step'),
-            theme: t('topbar.theme'), help: t('topbar.about'),
-        }),
     });
     syncRendererTheme();
     sim.colophon = colophon;

@@ -8,12 +8,7 @@ const UI_STRINGS = {
     // ── The colophon and scene tools ──
     'topbar.modeNormalTitle': 'Normal mode (X)',
     'topbar.modeAntimatterTitle': 'Antimatter mode (X)',
-    'topbar.play': 'Play',
-    'topbar.pause': 'Pause',
     'topbar.speedTitle': 'Speed',
-    'topbar.step': 'Step forward',
-    'topbar.theme': 'Toggle theme',
-    'topbar.about': 'About',
 
     // ── The observer and the backdrop ──
     'frame.nowLagged': 'lab − {lag}',

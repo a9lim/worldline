@@ -77,7 +77,7 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
    change, in this order (a9, 2026-12-30), each part a commit with its oracle:
    1. **Renames and folds.** The axion becomes the dilaton, without the Peccei–Quinn channel. The
       pools' collective name, "bosons", took in the leptons, which are fermions, so they become
-      **quanta** (a field's quanta, as against the bodies; ja 量子) in visitor text, docs and code.
+      **quanta** (a field's quanta, as against the bodies) in visitor text, docs and code.
       Magnetic, Gravitomagnetic and Spin–orbit fold into Relativity. 1PN's own fold waits for
       part 4: over delayed gravity it would switch EIH's double count on by default (Aims 6).
       *Landed 2026-12-30.* The three sectors are derived from the laws (`relativitySectors()` in
