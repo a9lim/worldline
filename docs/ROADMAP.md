@@ -88,8 +88,9 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
    - the Higgs coupling from one action, its force the derivative of the discrete energy, and
      Yukawa's μ set from the local φ;
    - the dilaton in the axion's place, without the Peccei–Quinn channel, and in the same rename
-     the pools' collective name: "bosons" takes in the leptons, which are fermions (a9,
-     2026-12-30); "quanta" is the candidate, a field's quanta as against the bodies;
+     the pools' collective name: "bosons" took in the leptons, which are fermions, so they become
+     **quanta**, a field's quanta as against the bodies (a9, 2026-12-30), in visitor text, docs
+     and code (ja 量子);
    - each law's info tip naming its regime, and the underived combinations' tips the terms they
      lack.
    Both openings are retuned, and their physics hashes move.
