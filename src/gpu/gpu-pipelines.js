@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 289;
+const SHADER_VERSION = 292;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -1040,15 +1040,14 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
     const code = fieldCommonWGSL + '\n' + evolveWGSL;
     const module = device.createShaderModule({ label: 'fieldEvolve', code });
 
-    // Kicks and drift: metricPhi/metricPhiDot are read-only in practice; fieldGradX/Y
-    // are read_write only for computeGridGradients, which gets its own layout.
+    // Kicks and drift: metricPhi is read-only in practice; fieldGradX/Y are read_write only
+    // for computeGridGradients, which gets its own layout.
     const entries = (gradAccess) => [
         { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // field
         { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // fieldDot
         { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // otherField (portal coupling)
         { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // source (rw for encoder compat)
         { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhi (rw for encoder compat)
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhiDot (rw for encoder compat)
         { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradX
         { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradY
         { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
@@ -1126,45 +1125,35 @@ export async function createFieldForcesPipelines(device, wgslConstants = '') {
 }
 
 /**
- * Create particle-field gravity pipeline (Phase 5).
- * F = -m·∇Φ_F via PQS interpolation of the gravity grid's field-potential gradient: O(N × 16).
+ * Create the fields' pull on the bodies (field-particle-grav.wgsl): −m∇Φ_F by the deposit
+ * stencil's derivative, and Φ_F into the Higgs's ∂E/∂m: O(N × 16).
  */
 export async function createFieldParticleGravPipeline(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
-    const code = prefix + '\n' + await fetchShader('field-particle-grav.wgsl');
+    const code = prefix + '\n' + await fetchShader('field-common.wgsl') + '\n' + await fetchShader('field-particle-grav.wgsl');
     const module = device.createShaderModule({ label: 'fieldParticleGrav', code });
 
-    const group0Layout = device.createBindGroupLayout({
+    const layout = device.createBindGroupLayout({
         label: 'fieldParticleGrav_group0',
         entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },           // FGUniforms
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // particleState (rw)
-            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // allForces (rw)
+            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },           // FieldUniforms
+            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // particleState
+            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // allForces
+            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // phiF
         ],
     });
-
-    const group1Layout = device.createBindGroupLayout({
-        label: 'fieldParticleGrav_group1',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // phiFGradX
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // phiFGradY
-        ],
-    });
-
-    const bindGroupLayouts = [group0Layout, group1Layout];
-    const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts });
-
     const pipeline = device.createComputePipeline({
-        label: 'fieldParticleGrav', layout: pipelineLayout,
+        label: 'fieldParticleGrav',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
         compute: { module, entryPoint: 'main' },
     });
-
-    return { pipeline, bindGroupLayouts };
+    return { pipeline, layout };
 }
 
 /**
- * Create grid-gravity pipelines (field-gravity.wgsl): field energy and particle
- * mass packed for the FFT, the two potentials unpacked, and the metric combined.
+ * Create grid-gravity pipelines (field-gravity.wgsl): the bodies' mass packed for the FFT and
+ * unpacked as the metric, the fields' φ̇ carried at fixed π, and their active mass packed and
+ * unpacked as the potential the bodies feel.
  */
 export async function createFieldGravityPipelines(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
@@ -1174,35 +1163,36 @@ export async function createFieldGravityPipelines(device, wgslConstants = '') {
 
     const storage = (binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } });
     const uniform = { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } };
-    // Group 0, full: uniform + fftA + phiF + grads + phiP + metric (3) + massGrid
+    // Group 0, full: uniform + fftA + phiF + metricPhi + metricPhiPrev + massGrid
     const gridLayout = device.createBindGroupLayout({
         label: 'fieldGravity_grid',
-        entries: [uniform, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(storage)],
+        entries: [uniform, ...[1, 2, 3, 4, 5].map(storage)],
     });
-    // packFieldEnergy only needs uniform + fftA from group 0, plus one field in group 1,
-    // which keeps it inside the per-stage storage-buffer limit.
+    // The per-field passes: uniform + fftA + the metric from group 0, and a field in group 1
     const packLayout = device.createBindGroupLayout({
         label: 'fieldGravity_pack',
-        entries: [uniform, storage(1)],
+        entries: [uniform, ...[1, 3, 4].map(storage)],
     });
     const fieldLayout = device.createBindGroupLayout({
         label: 'fieldGravity_field',
-        entries: [0, 1, 2, 3].map(storage),
+        entries: [0, 1, 2].map(storage),
     });
 
     const gridPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [gridLayout] });
+    const fieldPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [packLayout, fieldLayout] });
     const pipelines = {};
-    for (const entry of ['packMass', 'unpackPhiF', 'unpackPhiP', 'combineMetric', 'combineMetricDot']) {
+    for (const entry of ['packMass', 'unpackMetric', 'unpackPhiF']) {
         pipelines[entry] = device.createComputePipeline({
             label: entry, layout: gridPipelineLayout,
             compute: { module, entryPoint: entry },
         });
     }
-    pipelines.packFieldEnergy = device.createComputePipeline({
-        label: 'packFieldEnergy',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [packLayout, fieldLayout] }),
-        compute: { module, entryPoint: 'packFieldEnergy' },
-    });
+    for (const entry of ['packFieldSource', 'rescaleFieldDot']) {
+        pipelines[entry] = device.createComputePipeline({
+            label: entry, layout: fieldPipelineLayout,
+            compute: { module, entryPoint: entry },
+        });
+    }
 
     return { ...pipelines, gridLayout, packLayout, fieldLayout };
 }
@@ -1808,7 +1798,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
 
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout] });
 
-    const entries = ['statsBodies', 'statsPE', 'statsField', 'statsReduce'];
+    const entries = ['statsBodies', 'statsPE', 'statsReduce'];
     const pipelines = {};
     for (const entry of entries) {
         pipelines[entry] = device.createComputePipeline({
@@ -1817,6 +1807,24 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
             compute: { module, entryPoint: entry },
         });
     }
+    // statsField has a layout of its own: the uniforms and the stats from group 0, and the fields
+    // with the bodies' metric Φ in group 1, which the shared layout has no room for
+    const fieldGroup0Layout = device.createBindGroupLayout({
+        label: 'computeStats_field_g0',
+        entries: [
+            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+            { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        ],
+    });
+    const fieldGroup1Layout = device.createBindGroupLayout({
+        label: 'computeStats_field_g1',
+        entries: [0, 1, 2, 3, 4].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } })),
+    });
+    pipelines.statsField = device.createComputePipeline({
+        label: 'computeStats_statsField',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [fieldGroup0Layout, fieldGroup1Layout] }),
+        compute: { module, entryPoint: 'statsField' },
+    });
 
     // The pools of quanta in the ledger (quanta-ledger.wgsl): photonPool, pionPool, cosmoAccum, stats
     const ledgerCode = await fetchShader('quanta-ledger.wgsl', prefix);
@@ -1870,7 +1878,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         }),
     };
 
-    return { pipelines, group0Layout, group1Layout, ledger, compact };
+    return { pipelines, group0Layout, group1Layout, fieldGroup0Layout, fieldGroup1Layout, ledger, compact };
 }
 
 /**

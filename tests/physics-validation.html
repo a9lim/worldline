@@ -1060,12 +1060,13 @@ cases.push({
 
 // ── Scalar fields ──
 
-// Grid gravity: the particles' Φ_P from the FFT convolution against a direct circular
-// convolution of the same deposited mass with the sheet kernel −1/√(r² + ℓ²). The bound allows
-// Vulkan's sin/cos (absolute error 2⁻¹¹, which software adapters use) in the twiddles; a wrong
-// stage parameter is off by order one.
+// Grid gravity: the bodies' potential, the metric the fields evolve in, from the FFT convolution
+// against a direct circular convolution of the same deposited mass with the sheet kernel
+// −1/√(r² + ℓ²), less its mean (the torus's, which Ĝ drops at k = 0). The bound allows Vulkan's
+// sin/cos (absolute error 2⁻¹¹, which software adapters use) in the twiddles; a wrong stage
+// parameter is off by order one.
 cases.push({
-    name: 'Grid gravity: the FFT’s Φ_P equals the direct sheet convolution',
+    name: 'Grid gravity: the FFT’s Φ equals the direct sheet convolution, less its mean',
     async run() {
         const gp = await makeSim({ on: ['gravityEnabled', 'higgsEnabled'] });
         gp.addParticle({ x: 20, y: 20, mass: 5 });
@@ -1074,9 +1075,15 @@ cases.push({
         await run(gp, 2 * STEP_GRID, STEP_GRID);
         const N = GPU_SCALAR_GRID, g = gp._gravGrid;
         const mass = new Float32Array(await readBuffer(gp, g.massGrid, N * N * 4));
-        const phiP = new Float32Array(await readBuffer(gp, g.phiP, N * N * 4));
+        const phiP = new Float32Array(await readBuffer(gp, g.metricPhi, N * N * 4));
         const cw = gp.domainW / N, ch = gp.domainH / N, src = [];
-        for (let i = 0; i < N * N; i++) if (mass[i] !== 0) src.push([i % N, Math.floor(i / N), mass[i]]);
+        let M = 0, sumG = 0;
+        for (let i = 0; i < N * N; i++) if (mass[i] !== 0) { src.push([i % N, Math.floor(i / N), mass[i]]); M += mass[i]; }
+        for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+            const dx = (ix <= N / 2 ? ix : ix - N) * cw, dy = (iy <= N / 2 ? iy : iy - N) * ch;
+            sumG -= 1 / Math.sqrt(dx * dx + dy * dy + SHEET_THICKNESS_SQ);
+        }
+        const mean = M * sumG / (N * N);
         let maxErr = 0, maxPhi = 0;
         for (let iy = 0; iy < N; iy += 3) for (let ix = 0; ix < N; ix += 3) {
             let s = 0;
@@ -1086,6 +1093,7 @@ cases.push({
                 if (dy > N / 2) dy -= N;
                 s -= m / Math.sqrt((dx * cw) ** 2 + (dy * ch) ** 2 + SHEET_THICKNESS_SQ);
             }
+            s -= mean;
             maxErr = Math.max(maxErr, Math.abs(s - phiP[iy * N + ix]));
             maxPhi = Math.max(maxPhi, Math.abs(s));
         }
@@ -1098,12 +1106,12 @@ cases.push({
 // The Higgs from one action (docs/DERIVATIONS.md §5): each body's mass is m(φ) at its position, so
 // the field's pull, its source and the pairs' share (Yukawa's strength, range and contact, all
 // moving with the mass) are one energy's derivatives, and the bodies, their pairs and the field
-// keep its sum. Without damping, bath or quench nothing else enters. Three motions, each from the
+// keep its sum. Without damping, bath or quench nothing else enters. Four motions, each from the
 // vacuum, so the swing is the field's whole response: a Yukawa orbit that radiates into the field
 // (the pairs' mass and range terms), an opposite-charge pass through contact (the kernel's h moving
-// with the mass), and six spinning bodies under Relativity, the Higgs alone (the lapse and the spin's
-// energy at fixed J; scalar Breit's mass slope is one of the terms not derived). Gravity is off:
-// field gravity's Φ_F acts one way. The steps are fixed, since the closure is the derivation's and
+// with the mass), a binary under gravity (the pairs' −m/r, and field gravity's Φ_F at each body, in
+// ∂E/∂m), and six spinning bodies under Relativity, the Higgs alone (the lapse and the spin's
+// energy at fixed J; scalar Breit's mass slope is one of the terms not derived). The steps are fixed, since the closure is the derivation's and
 // not the step rule's; the error converges at second order away from contact, and at 8 substeps a
 // grid unit it is 0.1% of the swing or less. A first step comes before the ledger's start: until a
 // substep has cached each body's derived state, the stats read the previous case's.
@@ -1118,6 +1126,11 @@ cases.push({
             })() },
             { label: 'contact', on: ['higgsEnabled', 'coulombEnabled'], frames: 60, bodies: [
                 { x: 21, y: 24, mass: 0.8, charge: 0.4, angw: 0.3 }, { x: 27, y: 24, mass: 0.6, charge: -0.4, angw: -0.2 }] },
+            { label: 'gravity', on: ['higgsEnabled', 'gravityEnabled'], frames: 160, bodies: (() => {
+                const m1 = 2, m2 = 1.5, r = 8, v = Math.sqrt((m1 + m2) / r);
+                return [{ x: 24 - r * m2 / (m1 + m2), y: 24, vy: v * m2 / (m1 + m2), mass: m1 },
+                        { x: 24 + r * m1 / (m1 + m2), y: 24, vy: -v * m1 / (m1 + m2), mass: m2 }];
+            })() },
             { label: 'rel', on: ['higgsEnabled', 'relativityEnabled'], frames: 160, bodies: (() => {
                 const rnd = lcg(11);
                 return Array.from({ length: 6 }, () => {
@@ -1151,6 +1164,66 @@ cases.push({
         }
         return { expected: '|ΔE| < 0.5% of what the Higgs moved', measured: rows.join('; '),
                  metric: `${fmt(worst * 100, 2)}%`, pass };
+    },
+});
+
+// Field gravity from one energy (docs/DERIVATIONS.md §7): a cell's energy in the bodies' metric Φ
+// is ½e^{−4Φ}φ̇² + ½|∇φ|² + e^{−2Φ}V, so the field moves in Φ and the bodies move in the fields'
+// Φ_F = G * (2e^{−4Φ}φ̇² − 2e^{−2Φ}V). A binary under gravity orbits through a bump in φ, with the
+// Higgs's mass coupling at 0 so field gravity is the only channel between them (the Higgs
+// closure's gravity run has both). The swing is the coupling's own energy,
+// Σ[½(e^{−4Φ}−1)φ̇² + (e^{−2Φ}−1)V]·dA, read from the grid, so a pull of the wrong size or sign,
+// a φ̇ not carried at fixed π as the bodies move, or a ledger without the metric shows as a drift
+// of that order; at 8 substeps a grid unit it closes to 0.05% of it.
+cases.push({
+    name: 'Field gravity: a binary orbiting through a bump in φ keeps one energy with it',
+    async run() {
+        const gp = await makeSim({ on: ['higgsEnabled', 'gravityEnabled'], params: { fieldDamping: 0 },
+                                   domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+        gp._higgsCoupling = 0;
+        const m1 = 2, m2 = 1.5, r = 8, vRel = Math.sqrt((m1 + m2) / r);
+        gp.addParticle({ x: 24 - r * m2 / (m1 + m2), y: 24, vy: vRel * m2 / (m1 + m2), mass: m1, bornAt: -Infinity });
+        gp.addParticle({ x: 24 + r * m1 / (m1 + m2), y: 24, vy: -vRel * m1 / (m1 + m2), mass: m2, bornAt: -Infinity });
+        gp.update(1e-4, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        const N = GPU_SCALAR_GRID, cw = gp.domainW / N, ch = gp.domainH / N, A = cw * ch;
+        const bump = new Float32Array(N * N);
+        for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+            const dx = (ix + 0.5) * cw - 24, dy = (iy + 0.5) * ch - 27;
+            bump[iy * N + ix] = 1 + 0.5 * Math.exp(-(dx * dx + dy * dy) / (2 * 2.5 * 2.5));
+        }
+        gp.device.queue.writeBuffer(gp._higgsBuffers.field, 0, bump);
+        gp.device.queue.writeBuffer(gp._higgsBuffers.fieldDot, 0, new Float32Array(N * N));
+        gp.update(1e-4, 1);
+        const muSq = 0.5 * gp._higgsMass ** 2;
+        const coupling = async () => {
+            const g = gp._gravGrid, hb = gp._higgsBuffers;
+            const [f, fd, phi] = await Promise.all([hb.field, hb.fieldDot, g.metricPhi]
+                .map(async b => new Float32Array(await readBuffer(gp, b, N * N * 4))));
+            let e = 0;
+            for (let i = 0; i < N * N; i++) {
+                const e2 = Math.exp(-2 * phi[i]), V = muSq * (-0.5 * f[i] ** 2 + 0.25 * f[i] ** 4) + 0.25 * muSq;
+                e += (0.5 * (e2 * e2 - 1) * fd[i] ** 2 + (e2 - 1) * V) * A;
+            }
+            return e;
+        };
+        const total = (st) => st.linearKE + st.spinKE + st.pe + st.higgsFieldEnergy + st.pfiEnergy;
+        const E0 = total(await statsNow(gp)), c0 = await coupling();
+        let peak = 0, swing = 0, cMax = Math.abs(c0);
+        for (let i = 0; i < 120; i++) {
+            gp.update(0.25, 8);
+            const E = total(await statsNow(gp));
+            peak = Math.max(peak, Math.abs(E - E0));
+            if (i % 4 === 3) {
+                const c = await coupling();
+                swing = Math.max(swing, Math.abs(c - c0));
+                cMax = Math.max(cMax, Math.abs(c));
+            }
+        }
+        gp._higgsCoupling = HIGGS_COUPLING;
+        const rel = peak / swing;
+        return { expected: '|ΔE| < 0.5% of the coupling’s swing', measured: `coupling ${fmt(c0)} (peak ${fmt(cMax)}), swing ${fmt(swing)}, |ΔE| ${fmt(peak)}`,
+                 metric: `${fmt(rel * 100, 2)}%`, pass: swing > 0.01 && rel < 5e-3 };
     },
 });
 

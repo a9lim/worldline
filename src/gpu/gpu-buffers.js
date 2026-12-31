@@ -415,8 +415,8 @@ export function createFieldBuffers(device, label, maxParticles) {
 
 /**
  * Allocate the shared gravity grid both scalar fields evolve in (field-gravity.wgsl):
- * FFT scratch and sheet Green's function, Φ_F (field energy) with its gradient,
- * Φ_P (particle mass), and the metric potential with its previous value and Φ̇.
+ * FFT scratch and the sheet Green's function, the bodies' potential (the fields' metric) with its
+ * value at the last field step, the fields' potential Φ_F the bodies feel, and the mass grid.
  * @param {GPUDevice} device
  */
 export function createGravityGridBuffers(device) {
@@ -429,13 +429,9 @@ export function createGravityGridBuffers(device) {
         fftB:          device.createBuffer({ label: 'grav-fftB', size: complexBytes, usage }),
         greenHat:      device.createBuffer({ label: 'grav-greenHat', size: complexBytes,
                                              usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
-        phiF:          grid('phiF'),
-        phiFGradX:     grid('phiFGradX'),
-        phiFGradY:     grid('phiFGradY'),
-        phiP:          grid('phiP'),
-        metricPhi:     grid('metricPhi'),
+        phiF:          grid('phiF'),          // the fields' potential, which the bodies feel
+        metricPhi:     grid('metricPhi'),     // the bodies' potential, which the fields evolve in
         metricPhiPrev: grid('metricPhiPrev'),
-        metricPhiDot:  grid('metricPhiDot'),
         massGrid:      grid('massGrid'),
     };
 }

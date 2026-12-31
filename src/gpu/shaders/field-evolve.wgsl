@@ -7,7 +7,6 @@
 @group(0) @binding(2) var<storage, read> otherField: array<f32>;       // cross-field for portal coupling (was laplacian)
 @group(0) @binding(3) var<storage, read_write> source: array<f32>;     // rw for encoder compat
 @group(0) @binding(4) var<storage, read_write> metricPhi: array<f32>;     // rw for encoder compat
-@group(0) @binding(5) var<storage, read_write> metricPhiDot: array<f32>;  // rw for encoder compat
 @group(0) @binding(6) var<storage, read_write> fieldGradX: array<f32>;  // field gradients (rw for computeGridGradients)
 @group(0) @binding(7) var<storage, read_write> fieldGradY: array<f32>;
 @group(0) @binding(8) var<uniform> uniforms: FieldUniforms;
@@ -16,24 +15,25 @@
 @group(0) @binding(9) var<storage, read> fieldDotPrev: array<f32>;
 
 // ─── Metric coefficients ───
-// Fields evolve in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱² (Φ from field-gravity.wgsl),
-// where the Klein–Gordon equation is exactly
-//   φ̈ = e^{4Φ}∇²φ − e^{2Φ}V′ + 4Φ̇φ̇,
-// with no gradient-coupling term. It linearizes to the 3+1 weak-field form
-// (1+4Φ)∇²φ − (1+2Φ)V′ + 4Φ̇φ̇ and never degenerates. A point particle couples
-// through its proper time (e^{Φ}/γ dt, the 1/γ applied at deposit), so its
-// source carries e^{4Φ}·e^{Φ} = e^{5Φ}. Damping is a rate in proper time, so it
-// picks up one lapse factor e^{Φ}. Returns (e^{4Φ}, e^{2Φ}, e^{Φ}, Φ̇).
+// Fields evolve in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱², Φ the bodies' potential (field-gravity.wgsl).
+// A cell's energy is h = ½e^{4Φ}π² + ½|∇φ|² + e^{−2Φ}V with momentum π = e^{−4Φ}φ̇, so at fixed
+// Φ the field moves as φ̈ = e^{4Φ}(∇²φ + sources) − e^{2Φ}V′, with no gradient-coupling term;
+// when the bodies move, Φ changes at fixed π and rescaleFieldDot carries φ̇ with it (the 4Φ̇φ̇ of
+// the equation of motion, exactly). The Higgs's source is −m′(φ)·∂E/∂m, whose ∂E/∂m already holds
+// every energy the mass enters, so it carries e^{4Φ} alone. The dilaton's still couples through
+// its proper time (e^{Φ}/γ dt, the 1/γ applied at deposit), e^{4Φ}·e^{Φ} = e^{5Φ}, until it has an
+// action. Damping is a rate in proper time, so it picks up one lapse factor e^{Φ}. Returns
+// (e^{4Φ}, e^{2Φ}, e^{Φ}).
 //
 // Under expansion the field is the 3D field of a slab of FRW: φ̈ + 3Hφ̇ − ∇²φ + V′ = source/a,
 // with ∇² in physical coordinates (the grid is comoving, so its cells grow with a) and the
 // source spread over a slab a·ℓ thick. The Hubble friction is its own operator,
 // hubbleFriction (φ̇ ← φ̇·e^{−3H dt}), so field-ledger.wgsl can meter exactly what it removes.
-fn metricCoeffs(idx: u32) -> vec4<f32> {
-    if (uniforms.gravityEnabled == 0u) { return vec4<f32>(1.0, 1.0, 1.0, 0.0); }
+fn metricCoeffs(idx: u32) -> vec3<f32> {
+    if (uniforms.gravityEnabled == 0u) { return vec3<f32>(1.0, 1.0, 1.0); }
     let lapse = exp(clamp(metricPhi[idx], -METRIC_PHI_CLAMP, METRIC_PHI_CLAMP));
     let lapseSq = lapse * lapse;
-    return vec4<f32>(lapseSq * lapseSq, lapseSq, lapse, metricPhiDot[idx]);
+    return vec3<f32>(lapseSq * lapseSq, lapseSq, lapse);
 }
 
 // ─── Inline Laplacian helper ───
@@ -64,7 +64,7 @@ fn inlineLaplacian(ix: u32, iy: u32, idx: u32, invCWsq: f32, invCHsq: f32) -> f3
 
 // ─── Higgs KDK Half-Kick (Fused: inline Laplacian + NaN guard) ───
 // V(φ) = -½μ²φ² + ¼λφ⁴, VEV=1, λ=μ²=m_H²/2, the mass term ramped by a quench (ε·μ²)
-// ddphi = e^{4Φ}∇²φ + e^{2Φ}(εμ²·φ - μ²·φ³) + e^{5Φ}·source/cellArea - e^{Φ}·2m_H·φ̇ + 4Φ̇φ̇
+// ddphi = e^{4Φ}(∇²φ + source/cellArea) + e^{2Φ}(εμ²·φ - μ²·φ³) - e^{Φ}·2m_H·φ̇
 @compute @workgroup_size(8, 8)
 fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ix = gid.x;
@@ -125,8 +125,7 @@ fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let mc = metricCoeffs(idx);
-    let ddphi = mc.x * lapI + mc.y * force + mc.x * mc.z * srcTerm
-              - mc.z * damp * fdC + viscosity + 4.0 * mc.w * fdC;
+    let ddphi = mc.x * (lapI + srcTerm) + mc.y * force - mc.z * damp * fdC + viscosity;
 
     var newFdot = fdC + ddphi * halfDt;
     // NaN/Inf guard: reset fieldDot and field to VEV (matching CPU higgs-field.js:112)
@@ -139,7 +138,7 @@ fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 // ─── Dilaton KDK Half-Kick (Fused: inline Laplacian + NaN guard) ───
 // V(χ) = ½m_χ²χ², vacuum at χ=0
-// χ̈ = e^{4Φ}∇²χ - e^{2Φ}·m_χ²·χ + e^{5Φ}·source/cellArea - e^{Φ}·g·m_χ·χ̇ + 4Φ̇χ̇
+// χ̈ = e^{4Φ}∇²χ - e^{2Φ}·m_χ²·χ + e^{5Φ}·source/cellArea - e^{Φ}·g·m_χ·χ̇
 @compute @workgroup_size(8, 8)
 fn dilatonHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ix = gid.x;
@@ -198,8 +197,7 @@ fn dilatonHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let mc = metricCoeffs(idx);
-    let ddA = mc.x * lapI + mc.y * force + mc.x * mc.z * srcTerm
-            - mc.z * damp * fdC + viscosity + 4.0 * mc.w * fdC;
+    let ddA = mc.x * lapI + mc.y * force + mc.x * mc.z * srcTerm - mc.z * damp * fdC + viscosity;
 
     var newFdot = fdC + ddA * (uniforms.dt * 0.5);
     // NaN/Inf guard on fieldDot only (Dilaton vacuum is 0.0, handled by drift fixup)

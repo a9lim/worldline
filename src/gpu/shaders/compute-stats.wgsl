@@ -13,7 +13,8 @@
 //                pair-force.wgsl), sources tiled through shared memory: PE, the velocity-
 //                dependent energies, the Darwin field momentum, peScale
 //   statsField  (STATS_FIELD_GROUPS × 256, with Higgs or dilaton): the fields' energy and
-//                momentum, a cell a thread
+//                momentum, a cell a thread, in the bodies' metric under gravity (its own
+//                layout: group 0's uniforms and stats, group 1 with metricPhi)
 //   statsQuanta (quanta-ledger.wgsl, STATS_LEDGER_GROUPS × 64): the pools, pending radiation
 //   statsReduce (1 × 256): adds the partials, moves the angular momenta to the total centre of
 //                mass, copies the selected particle and the reference body
@@ -63,6 +64,8 @@ struct StatsUniforms {
 @group(1) @binding(1) var<storage, read> higgsFieldDot: array<f32>;
 @group(1) @binding(2) var<storage, read> dilatonField: array<f32>;
 @group(1) @binding(3) var<storage, read> dilatonFieldDot: array<f32>;
+// The bodies' potential Φ the fields evolve in (field-gravity.wgsl), statsField's alone
+@group(1) @binding(4) var<storage, read> metricPhi: array<f32>;
 
 // Output layout (the first 128 f32, 512 bytes, which are read back):
 // [0]  linearKE      [1]  spinKE       [2]  px           [3]  py
@@ -555,8 +558,13 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
         let scaleX = cellH * 0.5;
         let scaleY = cellW * 0.5;
 
+        // Under gravity a cell's energy is ½e^{−4Φ}φ̇² + ½|∇φ|² + e^{−2Φ}V (field-gravity.wgsl),
+        // which holds the fields' share of the gravitational energy with the bodies
+        let gravOn = toggle(GRAVITY_BIT);
         // A cell a thread (strided, should the grid outgrow the dispatch)
         for (var idx = gid.x; idx < FGRID_SQ; idx += STATS_FIELD_GROUPS * FLD_WG) {
+            var e2 = 1.0;
+            if (gravOn) { e2 = exp(-2.0 * clamp(metricPhi[idx], -METRIC_PHI_CLAMP, METRIC_PHI_CLAMP)); }
             let ix = idx % FGRID;
             let iy = idx / FGRID;
             let ixp = min(ix + 1u, FGRID - 1u);
@@ -570,9 +578,9 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
                 let phiDot = higgsFieldDot[idx];
                 let dfx = higgsField[iyp * FGRID + ix] - higgsField[iym * FGRID + ix];
                 let dfy = higgsField[iy * FGRID + ixp] - higgsField[iy * FGRID + ixm];
-                let ke = 0.5 * phiDot * phiDot;
+                let ke = 0.5 * e2 * e2 * phiDot * phiDot;
                 let grad = edgeGradEnergy(true, i32(ix), i32(iy), i32(FGRID), invCellWSq, invCellHSq);
-                let pot = muSqH * (-0.5 * phi * phi + 0.25 * phi * phi * phi * phi) + vacOffsetH;
+                let pot = e2 * (muSqH * (-0.5 * phi * phi + 0.25 * phi * phi * phi * phi) + vacOffsetH);
                 localHiggsE += (ke + grad + pot) * cellArea;
                 localFmx -= phiDot * dfy * scaleX;
                 localFmy -= phiDot * dfx * scaleY;
@@ -584,9 +592,9 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
                 let aDot = dilatonFieldDot[idx];
                 let dfx = dilatonField[iyp * FGRID + ix] - dilatonField[iym * FGRID + ix];
                 let dfy = dilatonField[iy * FGRID + ixp] - dilatonField[iy * FGRID + ixm];
-                let ke = 0.5 * aDot * aDot;
+                let ke = 0.5 * e2 * e2 * aDot * aDot;
                 let grad = edgeGradEnergy(false, i32(ix), i32(iy), i32(FGRID), invCellWSq, invCellHSq);
-                let pot = 0.5 * mASq * a * a;
+                let pot = e2 * 0.5 * mASq * a * a;
                 localDilatonE += (ke + grad + pot) * cellArea;
                 localFmx -= aDot * dfy * scaleX;
                 localFmy -= aDot * dfx * scaleY;
@@ -596,7 +604,7 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
             if (higgsOn && dilatonOn) {
                 let phi = higgsField[idx];
                 let a = dilatonField[idx];
-                localHiggsE += 0.5 * HIGGS_DILATON_COUPLING * phi * phi * a * a * cellArea;
+                localHiggsE += e2 * 0.5 * HIGGS_DILATON_COUPLING * phi * phi * a * a * cellArea;
             }
         }
     }

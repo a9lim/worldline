@@ -404,8 +404,8 @@ export default class GPUPhysics {
         this._fieldEvolveBGs = {};
         this._fieldGradBGs = {};
         this._fieldForcesBGs = null;
-        this._fieldParticleGravBGs = null;
-        this._fieldParticleGravUniform = null;
+        this._fieldParticleGravBG = null;
+        this._fieldParticleGravGrid = null; // the gravity grid _fieldParticleGravBG was built on
         this._fieldExcitationBGs = {};
         this._heatmapBGs = null;
         this._heatmapBlurBGs = {};
@@ -446,6 +446,10 @@ export default class GPUPhysics {
         this._statsBindGroup1 = null;
         this._statsGroup0Layout = null;
         this._statsGroup1Layout = null;
+        this._statsFieldGroup1Layout = null;
+        this._statsFieldBG0 = null;
+        this._statsFieldBG1 = null;
+        this._statsFieldGrav = null;  // the gravity grid _statsFieldBG1 was built on
         this._statsUniformBuffer = null;
         this._statsDummyBuffer = null;
         this._statsPending = false;
@@ -644,6 +648,15 @@ export default class GPUPhysics {
                     { binding: 4, resource: { buffer: this.buffers.statsBuffer } },
                     { binding: 5, resource: { buffer: this.buffers.clocks } },
                     { binding: 6, resource: { buffer: this.buffers.potentials } },
+                ],
+            });
+            this._statsFieldGroup1Layout = computeStats.fieldGroup1Layout;
+            this._statsFieldBG0 = this.device.createBindGroup({
+                label: 'computeStats_field_g0',
+                layout: computeStats.fieldGroup0Layout,
+                entries: [
+                    { binding: 0, resource: { buffer: this._statsUniformBuffer } },
+                    { binding: 4, resource: { buffer: this.buffers.statsBuffer } },
                 ],
             });
             this._statsBindGroup1 = null;
@@ -3071,6 +3084,9 @@ export default class GPUPhysics {
         if (this._fieldDeposit) {
             if (this._higgsEnabled) this._writeFieldUniforms(dtSub, 0);
             if (this._dilatonEnabled) this._writeFieldUniforms(dtSub, 1);
+            // The gravity grid's passes read the shared uniforms, which the bodies' step writes
+            // only when there are bodies: a field alone otherwise ran its gravity at Φ ≡ 0
+            if (!bodies && (this._higgsEnabled || this._dilatonEnabled)) this._writeFieldUniforms(dtSub);
             // Hubble friction, its own operator, half a step either side of the KDK (Strang),
             // each half metered by the ledger; the Higgs's Langevin bath, once per substep
             const friction = this.expanding && this._frameH > 0 && this._phase5Ready;
@@ -3091,6 +3107,9 @@ export default class GPUPhysics {
             p.dispatchWorkgroups(workgroups);
             p.end();
         }
+        // Grid gravity at the state the substep leaves, the masses included: the fields' metric,
+        // their φ̇ carried with it, and the Φ_F the bodies feel next (gpu-fields.js)
+        this._dispatchFieldGravity(encoder);
 
         // Capture past the metric’s floor (Relativity with Gravity), from the potentials
         // the drift read, before the collisions so a captured body is gone when they look
@@ -3247,11 +3266,10 @@ export default class GPUPhysics {
         if (this._fieldDeposit && (this._higgsEnabled || this._dilatonEnabled)) {
             this._writeFieldUniforms(dtSub);
         }
-        this._dispatchFieldForces(encoder);
-
-        // Pass 5c2: particle-field gravity, F = -m∇Φ_F (if gravity enabled)
-        // Uses Φ_F from the previous substep's field step.
+        // The fields' pull, −m∇Φ_F from the last field step, whose Φ_F joins the pairs' ∂E/∂m in
+        // torques.y before the Higgs's force reads it (field-particle-grav.wgsl)
         this._dispatchFieldParticleGrav(encoder);
+        this._dispatchFieldForces(encoder);
 
         // Pass 6-8 fused: halfKick1 + borisRotate + halfKick2 in one dispatch.
         // Eliminates 2 barrier syncs + 4 redundant global memory loads/stores per particle.
@@ -3786,6 +3804,19 @@ export default class GPUPhysics {
                 { binding: 3, resource: { buffer: ab ? ab.fieldDot : dummy } },
             ],
         });
+        // The field energy's own group: the fields and the bodies' metric Φ they evolve in
+        this._statsFieldBG1 = this.device.createBindGroup({
+            label: 'computeStats_field_g1',
+            layout: this._statsFieldGroup1Layout,
+            entries: [
+                { binding: 0, resource: { buffer: hb ? hb.field : dummy } },
+                { binding: 1, resource: { buffer: hb ? hb.fieldDot : dummy } },
+                { binding: 2, resource: { buffer: ab ? ab.field : dummy } },
+                { binding: 3, resource: { buffer: ab ? ab.fieldDot : dummy } },
+                { binding: 4, resource: { buffer: this._gravGrid ? this._gravGrid.metricPhi : dummy } },
+            ],
+        });
+        this._statsFieldGrav = this._gravGrid;
     }
 
     /**
@@ -3815,7 +3846,8 @@ export default class GPUPhysics {
         // Rebuild field bind group if needed (field buffers may have been lazily allocated)
         if (!this._statsBindGroup1 ||
             (this._higgsBuffers && !this._statsFieldHasHiggs) ||
-            (this._dilatonBuffers && !this._statsFieldHasDilaton)) {
+            (this._dilatonBuffers && !this._statsFieldHasDilaton) ||
+            this._statsFieldGrav !== this._gravGrid) {
             this._rebuildStatsFieldBindGroup();
             this._statsFieldHasHiggs = !!this._higgsBuffers;
             this._statsFieldHasDilaton = !!this._dilatonBuffers;
@@ -3826,11 +3858,11 @@ export default class GPUPhysics {
         const encoder = this.device.createCommandEncoder({ label: 'computeStats' });
         const sp = this._statsPipelines;
         const n = this.aliveCount;
-        const statsPass = (label, pipeline, workgroups) => {
+        const statsPass = (label, pipeline, workgroups, bg0 = this._statsBindGroup0, bg1 = this._statsBindGroup1) => {
             const p = encoder.beginComputePass({ label });
             p.setPipeline(pipeline);
-            p.setBindGroup(0, this._statsBindGroup0);
-            p.setBindGroup(1, this._statsBindGroup1);
+            p.setBindGroup(0, bg0);
+            p.setBindGroup(1, bg1);
             p.dispatchWorkgroups(workgroups);
             p.end();
         };
@@ -3852,7 +3884,7 @@ export default class GPUPhysics {
         }
         // The scalar fields' energy and momentum, a cell a thread
         if (this._toggles0 & (HIGGS_BIT | DILATON_BIT)) {
-            statsPass('statsField', sp.statsField, STATS_LAYOUT.fieldGroups);
+            statsPass('statsField', sp.statsField, STATS_LAYOUT.fieldGroups, this._statsFieldBG0, this._statsFieldBG1);
         }
         // The pools of quanta and pending radiation (bodies below the aliveCount)
         _ledgerAU32[1] = n;
@@ -4003,7 +4035,6 @@ export default class GPUPhysics {
         _d(this._higgsUniformBuffer);
         _d(this._dilatonUniformBuffer);
         _d(this._dummyFieldBuffer);
-        _d(this._fieldParticleGravUniform);
 
         // Heatmap
         _dObj(this._heatmapBuffers);
@@ -4051,7 +4082,8 @@ export default class GPUPhysics {
         this._higgsUniformBuffer = null;
         this._dilatonUniformBuffer = null;
         this._dummyFieldBuffer = null;
-        this._fieldParticleGravUniform = null;
+        this._fieldParticleGravBG = null;
+        this._fieldParticleGravGrid = null;
         this._heatmapUniformBuffer = null;
         this._expansionUniformBuffer = null;
         this._fftParamsBuffer = null;

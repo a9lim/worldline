@@ -14,9 +14,6 @@ import { fft2d } from '../fft.js';
 const _fieldUniformData = new ArrayBuffer(256);
 const _fieldUniformF32 = new Float32Array(_fieldUniformData);
 const _fieldUniformU32 = new Uint32Array(_fieldUniformData);
-const _fgUniformData = new ArrayBuffer(32);  // FGUniforms: domainW, domainH, aliveCount, boundaryMode, topologyMode, _pad×3
-const _fgUniformF32 = new Float32Array(_fgUniformData);
-const _fgUniformU32 = new Uint32Array(_fgUniformData);
 const _fieldLedgerData = new ArrayBuffer(48);       // field-ledger.wgsl LedgerUniforms
 const _fieldLedgerF32 = new Float32Array(_fieldLedgerData);
 const _fieldLedgerU32 = new Uint32Array(_fieldLedgerData);
@@ -65,7 +62,7 @@ const FieldMethods = {
         const g = this._gravGrid;
         if (!g) return;
         const enc = this.device.createCommandEncoder({ label: 'grav-grid-reset' });
-        for (const key of ['phiF', 'phiFGradX', 'phiFGradY', 'phiP', 'metricPhi', 'metricPhiPrev', 'metricPhiDot', 'massGrid']) {
+        for (const key of ['phiF', 'metricPhi', 'metricPhiPrev', 'massGrid']) {
             enc.clearBuffer(g[key]);
         }
         this.device.queue.submit([enc.finish()]);
@@ -209,8 +206,8 @@ const FieldMethods = {
         const g = this._gravGrid;
         const entries = [
             fb.field, fb.fieldDot, otherFieldBuf, fb.source,
-            g.metricPhi, g.metricPhiDot, fb.gradX, fb.gradY, uBuf, fb.fieldDotPrev,
-        ].map((buffer, binding) => ({ binding, resource: { buffer } }));
+            g.metricPhi, null, fb.gradX, fb.gradY, uBuf, fb.fieldDotPrev,
+        ].map((buffer, binding) => ({ binding, resource: { buffer } })).filter(e => e.resource.buffer);
         this._fieldEvolveBGs[which] = this.device.createBindGroup({
             label: `fieldEvolve_${which}`,
             layout: this._fieldEvolve.evolveBindGroupLayouts[0],
@@ -235,16 +232,22 @@ const FieldMethods = {
             entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
         });
 
-        const fieldBG = (fb) => fb ? bg('grav_field', grav.fieldLayout, [fb.field, fb.fieldDot, fb.gradX, fb.gradY]) : null;
+        // Each field's group carries the other for the portal (the Higgs's pass counts it)
+        const fieldBG = (fb, other) => fb ? bg('grav_field', grav.fieldLayout,
+            [fb.field, fb.fieldDot, other ? other.field : this._dummyFieldBuffer]) : null;
+        const packBG = (label, uBuf) => this.device.createBindGroup({
+            label, layout: grav.packLayout,
+            entries: [[0, uBuf], [1, g.fftA], [3, g.metricPhi], [4, g.metricPhiPrev]]
+                .map(([binding, buffer]) => ({ binding, resource: { buffer } })),
+        });
         this._gravBGs = {
             grid: bg('grav_grid', grav.gridLayout, [
-                this._fieldUniformBuffer, g.fftA, g.phiF, g.phiFGradX, g.phiFGradY,
-                g.phiP, g.metricPhi, g.metricPhiPrev, g.metricPhiDot, g.massGrid,
+                this._fieldUniformBuffer, g.fftA, g.phiF, g.metricPhi, g.metricPhiPrev, g.massGrid,
             ]),
-            packHiggs: bg('grav_pack_higgs', grav.packLayout, [this._higgsUniformBuffer, g.fftA]),
-            packDilaton: bg('grav_pack_dilaton', grav.packLayout, [this._dilatonUniformBuffer, g.fftA]),
-            higgs: fieldBG(this._higgsBuffers),
-            dilaton: fieldBG(this._dilatonBuffers),
+            packHiggs: packBG('grav_pack_higgs', this._higgsUniformBuffer),
+            packDilaton: packBG('grav_pack_dilaton', this._dilatonUniformBuffer),
+            higgs: fieldBG(this._higgsBuffers, this._dilatonBuffers),
+            dilaton: fieldBG(this._dilatonBuffers, this._higgsBuffers),
             massDeposit: bg('grav_mass_deposit', this._fieldDeposit.bindGroupLayouts[1],
                 [this._atomicGrid, g.massGrid, this._fieldUniformBuffer]),
         };
@@ -304,12 +307,12 @@ const FieldMethods = {
 
     /**
      * Upload the sheet Green's function Ĝ for G(r) = -1/√(r² + ℓ²), once per domain. It is
-     * built on the comoving grid (field-gravity.wgsl scales by 1/a), and while the universe
-     * expands it drops k = 0: the mean density is the background's.
+     * built on the comoving grid (field-gravity.wgsl scales by 1/a), and it drops k = 0: the
+     * circular convolution solves on the torus, where the mean density has no potential (on
+     * the cosmos's 128-wide torus its false vacuum's put Φ near −30, past the metric's clamp).
      */
     _uploadGreenHat() {
-        const expanding = this.expanding;
-        const key = `${this.comovingW},${this.comovingH},${expanding}`;
+        const key = `${this.comovingW},${this.comovingH}`;
         if (this._greenHatKey === key) return;
         this._greenHatKey = key;
         this._metricPrimed = false; // the potential's scale just changed
@@ -330,7 +333,7 @@ const FieldMethods = {
             }
         }
         fft2d(re, im, N, false);
-        if (expanding) { re[0] = 0; im[0] = 0; }
+        re[0] = 0; im[0] = 0;
         for (let i = 0; i < N2; i++) {
             _greenHatUploadData[i * 2] = re[i];
             _greenHatUploadData[i * 2 + 1] = im[i];
@@ -377,55 +380,59 @@ const FieldMethods = {
     },
 
     /**
-     * Solve the metric potential the fields evolve in.
-     * 'pre' (before the first half-kick): Φ_F from the current fields, Φ_P from the
-     * particles, metricPhi = Φ_F + Φ_P. 'mid' (after the field drift): Φ_F again,
-     * then metricPhi and Φ̇ (backward difference against the previous 'mid').
+     * Grid gravity (field-gravity.wgsl), at the end of the substep, after the Higgs has set each
+     * mass, so the state between substeps is one energy's: the bodies' mass deposited and
+     * convolved into the metric Φ the fields evolve in, each field's φ̇ carried at fixed π
+     * through Φ's change since the last substep, and, with bodies, the fields' active mass
+     * convolved into the Φ_F they feel in the next.
      */
-    _dispatchGridPotential(encoder, stage) {
+    _dispatchFieldGravity(encoder) {
+        if (!this._gravityEnabled || !this._phase5Ready || !this._fieldDeposit) return;
+        const fields = [];
+        if (this._higgsEnabled && this._higgsBuffers) fields.push('higgs');
+        if (this._dilatonEnabled && this._dilatonBuffers) fields.push('dilaton');
+        if (fields.length === 0) return;
+        this._ensureGravityBindGroups();
+        this._ensureDepositBindGroups(fields[0]);
         const grav = this._fieldGravity;
         const bgs = this._gravBGs;
+        const g = this._gravGrid;
+        if (!bgs) return;
         this._uploadGreenHat();
+        const groups = { higgs: [bgs.packHiggs, bgs.higgs], dilaton: [bgs.packDilaton, bgs.dilaton] };
+        const depositG0 = this._fieldDepositBGs[fields[0]].g0;
+        const gridWG = Math.ceil(FIELD_GRID_RES / 8);
 
-        // Φ_F: field energy of every active field
-        if (this._higgsEnabled) this._gravPass(encoder, `packHiggs_${stage}`, grav.packFieldEnergy, [bgs.packHiggs, bgs.higgs]);
-        if (this._dilatonEnabled) this._gravPass(encoder, `packDilaton_${stage}`, grav.packFieldEnergy, [bgs.packDilaton, bgs.dilaton]);
-        this._dispatchFFTConvolve(encoder);
-        this._gravPass(encoder, `unpackPhiF_${stage}`, grav.unpackPhiF, [bgs.grid]);
-
-        if (stage === 'pre') {
-            // Φ_P: particles don't move during the field step, so once per substep
-            if (this.aliveCount > 0) {
-                const p = encoder.beginComputePass({ label: 'depositMass' });
-                p.setPipeline(this._fieldDeposit.depositMass);
-                p.setBindGroup(0, this._fieldDepositBGs[this._higgsEnabled ? 'higgs' : 'dilaton'].g0);
-                p.setBindGroup(1, bgs.massDeposit);
-                p.dispatchWorkgroups(Math.ceil(this.aliveCount / 256));
-                p.end();
-            }
-            {
-                const gridWG = Math.ceil(FIELD_GRID_RES / 8);
-                const p = encoder.beginComputePass({ label: 'finalizeMass' });
-                p.setPipeline(this._fieldDeposit.finalizeDeposit);
-                p.setBindGroup(0, this._fieldDepositBGs[this._higgsEnabled ? 'higgs' : 'dilaton'].g0);
-                p.setBindGroup(1, bgs.massDeposit);
-                p.dispatchWorkgroups(gridWG, gridWG);
-                p.end();
-            }
-            this._gravPass(encoder, 'packMass', grav.packMass, [bgs.grid]);
-            this._dispatchFFTConvolve(encoder);
-            this._gravPass(encoder, 'unpackPhiP', grav.unpackPhiP, [bgs.grid]);
-            this._gravPass(encoder, 'combineMetric', grav.combineMetric, [bgs.grid]);
-            if (!this._metricPrimed) {
-                // No previous potential yet: start from this one with Φ̇ = 0.
-                const g = this._gravGrid;
-                encoder.copyBufferToBuffer(g.metricPhi, 0, g.metricPhiPrev, 0, g.metricPhi.size);
-                encoder.clearBuffer(g.metricPhiDot);
-                this._metricPrimed = true;
-            }
-        } else {
-            this._gravPass(encoder, 'combineMetricDot', grav.combineMetricDot, [bgs.grid]);
+        if (this.aliveCount > 0) {
+            const p = encoder.beginComputePass({ label: 'depositMass' });
+            p.setPipeline(this._fieldDeposit.depositMass);
+            p.setBindGroup(0, depositG0);
+            p.setBindGroup(1, bgs.massDeposit);
+            p.dispatchWorkgroups(Math.ceil(this.aliveCount / 256));
+            p.end();
         }
+        {
+            const p = encoder.beginComputePass({ label: 'finalizeMass' });
+            p.setPipeline(this._fieldDeposit.finalizeDeposit);
+            p.setBindGroup(0, depositG0);
+            p.setBindGroup(1, bgs.massDeposit);
+            p.dispatchWorkgroups(gridWG, gridWG);
+            p.end();
+        }
+        this._gravPass(encoder, 'packMass', grav.packMass, [bgs.grid]);
+        this._dispatchFFTConvolve(encoder);
+        this._gravPass(encoder, 'unpackMetric', grav.unpackMetric, [bgs.grid]);
+        // A first potential (or one on a new domain) has nothing to carry φ̇ from
+        if (this._metricPrimed) {
+            for (const which of fields) this._gravPass(encoder, `rescaleFieldDot_${which}`, grav.rescaleFieldDot, groups[which]);
+        }
+        encoder.copyBufferToBuffer(g.metricPhi, 0, g.metricPhiPrev, 0, g.metricPhi.size);
+        this._metricPrimed = true;
+
+        if (this.aliveCount === 0) return;
+        for (const which of fields) this._gravPass(encoder, `packSource_${which}`, grav.packFieldSource, groups[which]);
+        this._dispatchFFTConvolve(encoder);
+        this._gravPass(encoder, 'unpackPhiF', grav.unpackPhiF, [bgs.grid]);
     },
 
     /**
@@ -530,11 +537,6 @@ const FieldMethods = {
             }
         }
 
-        const gravity = this._gravityEnabled;
-        if (gravity) {
-            this._ensureGravityBindGroups();
-            this._dispatchGridPotential(encoder, 'pre');
-        }
         const kick = (which, tag) => {
             // The kick's viscosity reads its neighbours' φ̇ from before it (fieldDotPrev)
             const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
@@ -547,11 +549,6 @@ const FieldMethods = {
 
         for (const which of active) kick(which, 1);
         for (const which of active) pass(`fieldDrift_${which}`, evo.fieldDrift, [this._fieldEvolveBGs[which]], gridWG, gridWG);
-        if (gravity) {
-            // The drifted fields' energy needs their gradients first
-            for (const which of active) gradients(which, 'Mid');
-            this._dispatchGridPotential(encoder, 'mid');
-        }
         // The Higgs's source again, at the drifted φ: its charge is m′(φ)·∂E/∂m, so the second
         // half-kick takes it where the field now is (stiff near φ = 0, where m′ turns over)
         if (active.includes('higgs') && this.aliveCount > 0) {
@@ -628,63 +625,27 @@ const FieldMethods = {
     },
 
     /**
-     * Dispatch particle-field gravity: F = -m∇Φ_F from the fields' energy (O(N × 16)).
-     * Uses Φ_F from the previous substep's field step.
+     * The fields' pull on the bodies, −m∇Φ_F, and Φ_F into the Higgs's ∂E/∂m
+     * (field-particle-grav.wgsl), from the last field step's Φ_F. Before the Higgs's force pass,
+     * which reads torques.y.
      */
     _dispatchFieldParticleGrav(encoder) {
         if (!this._fieldParticleGrav || !this._gravityEnabled || this.aliveCount === 0) return;
         if (!this._higgsEnabled && !this._dilatonEnabled) return;
-
-        // Create uniform buffer once
-        if (!this._fieldParticleGravUniform) {
-            this._fieldParticleGravUniform = this.device.createBuffer({
-                label: 'fieldParticleGrav_uniform',
-                size: 32, // FGUniforms: domainW, domainH, aliveCount, boundaryMode, topologyMode, _pad×3
-                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-            });
-        }
-
-        // Write uniforms (FGUniforms struct)
-        _fgUniformF32[0] = this.domainW;
-        _fgUniformF32[1] = this.domainH;
-        _fgUniformU32[2] = this.aliveCount;
-        _fgUniformU32[3] = this.boundaryMode;
-        _fgUniformU32[4] = this.topologyMode;
-        _fgUniformU32[5] = 0;
-        _fgUniformU32[6] = 0;
-        _fgUniformU32[7] = 0;
-        this.device.queue.writeBuffer(this._fieldParticleGravUniform, 0, _fgUniformData, 0, 32);
-
-        const pg = this._fieldParticleGrav;
         const g = this._gravGrid;
         if (!g) return;
-        const b = this.buffers;
-        if (!this._fieldParticleGravBGs) {
-            this._fieldParticleGravBGs = {
-                g0: this.device.createBindGroup({
-                    label: 'fieldParticleGrav_g0',
-                    layout: pg.bindGroupLayouts[0],
-                    entries: [
-                        { binding: 0, resource: { buffer: this._fieldParticleGravUniform } },
-                        { binding: 1, resource: { buffer: b.particleState } },
-                        { binding: 2, resource: { buffer: b.allForces } },
-                    ],
-                }),
-                g1: this.device.createBindGroup({
-                    label: 'fieldParticleGrav_g1',
-                    layout: pg.bindGroupLayouts[1],
-                    entries: [
-                        { binding: 0, resource: { buffer: g.phiFGradX } },
-                        { binding: 1, resource: { buffer: g.phiFGradY } },
-                    ],
-                }),
-            };
+        if (!this._fieldParticleGravBG || this._fieldParticleGravGrid !== g) {
+            this._fieldParticleGravBG = this.device.createBindGroup({
+                label: 'fieldParticleGrav',
+                layout: this._fieldParticleGrav.layout,
+                entries: [this._fieldUniformBuffer, this.buffers.particleState, this.buffers.allForces, g.phiF]
+                    .map((buffer, binding) => ({ binding, resource: { buffer } })),
+            });
+            this._fieldParticleGravGrid = g;
         }
-
         const p = encoder.beginComputePass({ label: 'fieldParticleGrav' });
-        p.setPipeline(pg.pipeline);
-        p.setBindGroup(0, this._fieldParticleGravBGs.g0);
-        p.setBindGroup(1, this._fieldParticleGravBGs.g1);
+        p.setPipeline(this._fieldParticleGrav.pipeline);
+        p.setBindGroup(0, this._fieldParticleGravBG);
         p.dispatchWorkgroups(Math.ceil(this.aliveCount / 256));
         p.end();
     },
