@@ -74,7 +74,6 @@ export const MAX_FRAME_DT = 1 / 16;             // frame delta cap
 // mass on the field grid). Physical, so black-hole mode does not change it.
 export const SHEET_THICKNESS = 8;
 export const SHEET_THICKNESS_SQ = SHEET_THICKNESS * SHEET_THICKNESS;
-export const BH_PW_MIN_GAP = 0.25;           // floor for Paczynski-Wiita horizon gap
 export const QUANTUM_SOFTENING_SQ = 4;         // photon/pion gravitational lensing
 export const QUANTUM_MIN_AGE = 1 / 32;         // lab time before a quantum can be absorbed
 
@@ -209,29 +208,4 @@ export function kerrNewmanRadius(M, radiusSq, angW, charge) {
     const a = INERTIA_K * radiusSq * Math.abs(angW);
     const disc = M * M - a * a - charge * charge;
     return disc >= 0 ? M + Math.sqrt(Math.max(0, disc)) : M;
-}
-
-/** Source horizon for force/potential helpers, from the spin J (a = J/M). */
-export function blackHoleSourceRadius(M, charge = 0, angMomentum = 0) {
-    if (!(M > EPSILON)) return 0;
-    const a = Math.abs(angMomentum) / M;
-    const disc = M * M - a * a - charge * charge;
-    return disc >= 0 ? M + Math.sqrt(Math.max(0, disc)) : M;
-}
-
-/** Paczynski-Wiita gravity terms for a source horizon. */
-export function blackHoleRadialTerms(rawRSq, sourceMass, sourceCharge = 0, sourceAngMomentum = 0) {
-    if (!(rawRSq > EPSILON) || !(sourceMass > EPSILON)) {
-        return { invPotential: 1 / BH_PW_MIN_GAP, forceScale: 0, jerkFactor: 0 };
-    }
-    const r = Math.sqrt(rawRSq);
-    const gap = Math.max(r - blackHoleSourceRadius(sourceMass, sourceCharge, sourceAngMomentum), BH_PW_MIN_GAP);
-    const invR = 1 / r;
-    const invGap = 1 / gap;
-    const forceScale = invR * invGap * invGap;
-    return {
-        invPotential: invGap,
-        forceScale,
-        jerkFactor: forceScale * (invR * invR + 2 * invR * invGap),
-    };
 }

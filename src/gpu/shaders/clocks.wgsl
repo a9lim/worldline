@@ -1,22 +1,20 @@
 // ─── Proper-Time Clocks ───
-// After the drift; OBSERVERS_PER_GROUP bodies per workgroup, each with 256 / OBSERVERS_PER_GROUP
-// threads that split the potential's O(N) sum over the sources (one thread per body left most
-// of the GPU idle). Advances, per particle (clocks[i]):
+// After the drift, a body a thread. Advances, per particle (clocks[i]):
 //   x  τ, proper time
 //   y  the clock ring's phase, τ mod CLOCK_PERIOD (kept separately so f32 stays exact)
 //   z  θ, the spoke's orientation in the body's rest frame, in [−π, π)
 //   w  dτ/dt, the lapse
 //
-// dτ/dt = √max(0, 1 + 2Φ_N − v²) with Φ_N the Newtonian potential of the other bodies
-// (softened by ε; never Paczyński–Wiita, which vanishes at 4M). It is exact for a free
-// particle, for a static clock near one Schwarzschild mass, and on a circular
-// Schwarzschild orbit (whose coordinate Ω² = M/r³ is exactly Keplerian).
+// With Relativity dτ/dt = √(A − Bv²) = N/(S·G) in the others' field (shared-metric.wgsl), at
+// the drift's midpoint as the drift reads it: exact for a free body, for a static clock near
+// one Reissner–Nordström mass and on its circular orbits (√(1 − 3M/R) for Schwarzschild), and
+// the 1PN lapse of many bodies. Without it, 1.
 //
 // θ turns with the body (ω_rest per unit τ; Ω_H for a black hole) and precesses per unit
 // lab time, with Relativity on, by
 //   Thomas      (γ²/(γ+1))·(a × v), a from non-gravitational forces only
 //   geodetic    (3/2)·∇Φ × v       (gravity; already holds the Thomas-like half)
-//   Lense–Thirring  Σ −J_j/r³      (gravitomagnetic, equatorial)
+//   Lense–Thirring  Σ −J_j/r³      (gravitomagnetic, equatorial; potentials.wgsl sums it)
 // Feeding gravity into the Thomas term would give free fall a precession it does not
 // have, and a geodetic orbit would come out at 1 instead of 3/2.
 
@@ -25,64 +23,22 @@
 @group(0) @binding(2) var<storage, read> derived: array<ParticleDerived>;
 @group(0) @binding(3) var<storage, read> allForces: array<AllForces>;
 @group(0) @binding(4) var<storage, read_write> clocks: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read> potentials: array<Potentials>;
 
 fn cross2(a: vec2<f32>, b: vec2<f32>) -> f32 {
     return a.x * b.y - a.y * b.x;
 }
 
-const CLOCK_LANES: u32 = 256u / OBSERVERS_PER_GROUP;
-var<workgroup> shPhi: array<f32, 256>;
-var<workgroup> shLT: array<f32, 256>;
-
-@compute @workgroup_size(256)
-fn advanceClocks(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) lid: vec3u) {
-    let lane = lid.x % CLOCK_LANES;
-    let i = wg.x * OBSERVERS_PER_GROUP + lid.x / CLOCK_LANES;
-    var p: ParticleState;
-    var ok = i < u.aliveCount;
-    if (ok) {
-        p = particles[i];
-        // A prescribed body's clock is its curve's (prescribed.wgsl)
-        ok = (p.flags & (FLAG_ALIVE | FLAG_PRESCRIBED)) == FLAG_ALIVE;
-    }
+@compute @workgroup_size(64)
+fn advanceClocks(@builtin(global_invocation_id) gid: vec3u) {
+    let i = gid.x;
+    if (i >= u.aliveCount) { return; }
+    let p = particles[i];
+    // A prescribed body's clock is its curve's (prescribed.wgsl)
+    if ((p.flags & (FLAG_ALIVE | FLAG_PRESCRIBED)) != FLAG_ALIVE) { return; }
     let relOn = (u.toggles0 & RELATIVITY_BIT) != 0u;
     let gravOn = (u.toggles0 & GRAVITY_BIT) != 0u;
     let bhOn = (u.toggles0 & BLACK_HOLE_BIT) != 0u;
-
-    // Φ_N and the Lense–Thirring sum, each lane taking every CLOCK_LANES-th source
-    var phi = 0.0;
-    var lenseThirring = 0.0;
-    if (ok && relOn && gravOn) {
-        let gmOn = (u.toggles0 & GRAVITOMAG_BIT) != 0u;
-        let rI = sqrt(derived[i].radiusSq);
-        let periodic = u.boundaryMode == BOUND_LOOP;
-        for (var j = lane; j < u.aliveCount; j += CLOCK_LANES) {
-            if (j == i) { continue; }
-            let pj = particles[j];
-            if ((pj.flags & FLAG_ALIVE) == 0u) { continue; }
-            var dr = vec2<f32>(pj.posX - p.posX, pj.posY - p.posY);
-            if (periodic) {
-                dr = fullMinImageP(p.posX, p.posY, pj.posX, pj.posY, u.domainW, u.domainH, u.topologyMode);
-            }
-            // The force's kernel at the pair's contact distance
-            let kr = kernel(length(dr), rI + sqrt(derived[j].radiusSq));
-            phi -= pj.mass * kr.x;
-            if (gmOn) { lenseThirring -= derived[j].angMomentum * kr.y; }
-        }
-    }
-    shPhi[lid.x] = phi;
-    shLT[lid.x] = lenseThirring;
-    workgroupBarrier();
-    for (var s = CLOCK_LANES / 2u; s > 0u; s >>= 1u) {
-        if (lane < s) {
-            shPhi[lid.x] += shPhi[lid.x + s];
-            shLT[lid.x] += shLT[lid.x + s];
-        }
-        workgroupBarrier();
-    }
-    if (!ok || lane != 0u) { return; }
-    phi = shPhi[lid.x];
-    lenseThirring = shLT[lid.x];
 
     let dt = u.dt;
     let d = derived[i];
@@ -91,16 +47,19 @@ fn advanceClocks(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id)
     var lapse = 1.0;
     var precession = 0.0;
     if (relOn) {
-        lapse = sqrt(max(0.0, 1.0 + 2.0 * phi - dot(v, v)));
+        let pot = potentials[i];
+        let w = vec2<f32>(p.velWX, p.velWY);
+        // √(A − Bv²) at the drift's midpoint, at the velocity the drift took (derived.vel)
+        lapse = lapseAt(v, metricSN(pot.phiMid, pot.psiMid));
 
         let m = max(p.mass, EPSILON);
-        let w = vec2<f32>(p.velWX, p.velWY);
         let gamma = gammaFromW(w);
         let af = allForces[i];
         let extG = vec2<f32>(u.extGx, u.extGy);
 
-        // Thomas: lab acceleration from everything but gravity (Newtonian, gravitomagnetic
-        // dipole, 1PN, external gravity), plus the magnetic Lorentz force the Boris rotation applies.
+        // Thomas: lab acceleration from everything but gravity (Newton, its post-Newtonian part,
+        // the spins' gravitomagnetism, external gravity), plus the magnetic Lorentz force the
+        // Boris rotation applies.
         // After the drift f1.zw also holds Boris's display gravitomagnetic Lorentz force, which
         // totalForce lacks, so subtracting f1.zw takes it out once too often; add it back.
         var fNG = af.totalForce - af.f0.xy - af.f1.zw - af.f2.xy - m * extG;
@@ -116,7 +75,7 @@ fn advanceClocks(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id)
         if (gravOn) {
             let g = af.f0.xy / m + extG;     // ∇Φ = −g
             precession -= 1.5 * cross2(g, v);
-            precession += lenseThirring;
+            precession += pot.lenseThirring;
         }
     }
 

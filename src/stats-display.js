@@ -32,7 +32,7 @@ export default class StatsDisplay {
             { row: selDom.fbCoulomb, val: selDom.fbCoulombVal, vec: null },
             { row: selDom.fbMagnetic, val: selDom.fbMagneticVal, vec: null },
             { row: selDom.fbGravitomag, val: selDom.fbGravitomagVal, vec: null },
-            { row: selDom.fb1pn, val: selDom.fb1pnVal, vec: null },
+            { row: selDom.fbPn, val: selDom.fbPnVal, vec: null },
             { row: selDom.fbSpincurv, val: selDom.fbSpincurvVal, vec: null },
             { row: selDom.fbRadiation, val: selDom.fbRadiationVal, vec: null },
             { row: selDom.fbYukawa, val: selDom.fbYukawaVal, vec: null },
@@ -173,8 +173,8 @@ export default class StatsDisplay {
         const speed = Math.sqrt(sel.velX * sel.velX + sel.velY * sel.velY);
         const wSq = sel.velWX * sel.velWX + sel.velWY * sel.velWY;
         const gamma = settings.relativityEnabled ? Math.sqrt(1 + wSq) : 1;
-        const totalFx = sel.forceGravity.x + sel.forceCoulomb.x + sel.forceMagnetic.x + sel.forceGravitomag.x + sel.force1PN.x + sel.forceSpinCurv.x + sel.forceRadiation.x + sel.forceYukawa.x + sel.forceExternal.x + sel.forceHiggs.x + sel.forceDilaton.x;
-        const totalFy = sel.forceGravity.y + sel.forceCoulomb.y + sel.forceMagnetic.y + sel.forceGravitomag.y + sel.force1PN.y + sel.forceSpinCurv.y + sel.forceRadiation.y + sel.forceYukawa.y + sel.forceExternal.y + sel.forceHiggs.y + sel.forceDilaton.y;
+        const totalFx = sel.forceGravity.x + sel.forceCoulomb.x + sel.forceMagnetic.x + sel.forceGravitomag.x + sel.forcePN.x + sel.forceSpinCurv.x + sel.forceRadiation.x + sel.forceYukawa.x + sel.forceExternal.x + sel.forceHiggs.x + sel.forceDilaton.x;
+        const totalFy = sel.forceGravity.y + sel.forceCoulomb.y + sel.forceMagnetic.y + sel.forceGravitomag.y + sel.forcePN.y + sel.forceSpinCurv.y + sel.forceRadiation.y + sel.forceYukawa.y + sel.forceExternal.y + sel.forceHiggs.y + sel.forceDilaton.y;
         const forceMag = Math.sqrt(totalFx * totalFx + totalFy * totalFy);
 
         _set(dom.mass, fmtRaw(sel.mass) + (sel.antimatter ? ' (anti)' : ''));
@@ -199,7 +199,7 @@ export default class StatsDisplay {
         forces[1].vec = sel.forceCoulomb;
         forces[2].vec = sel.forceMagnetic;
         forces[3].vec = sel.forceGravitomag;
-        forces[4].vec = sel.force1PN;
+        forces[4].vec = sel.forcePN;
         forces[5].vec = sel.forceSpinCurv;
         forces[6].vec = sel.forceRadiation;
         forces[7].vec = sel.forceYukawa;

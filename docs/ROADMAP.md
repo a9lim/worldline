@@ -151,13 +151,34 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
       The eccentric-binary oracle for the booked EIH energy returns here: it had run EIH under
       Newtonian kinetics, a path the laws never reached, and after part 1 EIH runs only over
       delayed gravity, where its energy can't hold (it measured 0.94 of T + V's swing).
+      - Landed 2026-12-30, as a Hamiltonian rather than the Lagrangian with order reduction,
+        which left the ledger 14% off at a periapsis with M/r = 0.1 (MODEL.md, Forces;
+        DERIVATIONS §4, As built). w is the canonical momentum per mass; the pairs read each body's
+        velocity in the metric; Φ, Ψ and the pairs' D are summed before the force and again at the
+        drift's midpoint (`potentials.wgsl`); the ledger books H, with Σ m w the whole momentum.
+        S and N have a C¹ floor past the isotropic horizon. Paczyński–Wiita, the 1PN switch, its
+        velocity-Verlet correction and the toy aberration factor are gone, and the reference page's
+        1PN entry became near-zone gravity under Relativity's.
+      - Oracles: GPU = `src/metric.js` in the weak field and past the floor (2·10⁻⁶ in the force);
+        Majumdar–Papapetrou static to 10⁻⁷; the rotating triangle rigid to 0.28% at the 1PN ω and
+        breathing 10.3% at Newton's; the eccentric binary at r_a = 24 holding E to 0.023% and
+        Σ m w to 10⁻⁵; a plunge to r = 0.49 holding 3.7% of the binding, where the flat reading
+        lost 15%. `tests/metric.test.mjs` checks the CPU copy against finite differences of H.
+      - Cost at 1400 bodies, gravity and Relativity on the M5 Max: the potentials 0.69 ms (0.32
+        without the weights pass), the midpoint 0.31, the pair force 1.17, the frame's GPU span
+        2.16 ms.
+      - Open: past the floor bodies freeze, and a crowd with M/R above about 1 runs away (MODEL.md,
+        Known faults, with the three ways out); the gate's one-way work isn't metered yet; a spawn
+        stores the flat γv as w.
    5. **Barnes–Hut for gravity under Relativity,** so only charges pay the pairwise light-cone
       cost.
    6. **The Higgs action,** its force the derivative of the discrete energy, with Yukawa's μ set
       from the local φ.
    7. **The dilaton's action.**
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
-      which retires Paczyński–Wiita and its shifted radii, with energy closed at capture once.
+      with energy closed at capture once (Paczyński–Wiita already went with part 4). Whether
+      ordinary bodies that reach the metric's floor are captured the same way is the open fork in
+      MODEL.md's Known faults.
    9. **Tips and the retune:** each law's info tip names its regime, and the underived
       combinations' tips the terms they lack; both openings are retuned, and their physics hashes
       move.
@@ -218,7 +239,7 @@ distracted from the live model.
 What were figures to add are now questions the instruments and verbs should make reachable from a
 scene the visitor builds: the kink's band fronts at c (after step 2) · synchrotron · the antenna
 (two charges' coherent pattern) · Peters' da/dt beside a binary's measured decay (step 5) ·
-perihelion, 6πM/p with 1PN (step 4) · near a hole · walls and matter · a fast disk, seen (Terrell)
+perihelion, 6πM/p under Relativity (step 4) · near a hole · walls and matter · a fast disk, seen (Terrell)
 · the Hubble flow · a cosmic string · Gott's pair. Still open: one laboratory with its laws
 disclosed in stages, and how little each world's opening holds once step 4 retunes it.
 

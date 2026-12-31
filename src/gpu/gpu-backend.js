@@ -215,7 +215,7 @@ export default class GPUBackend {
         const sectors = relativitySectors(ph);
         ef.magnetic   = sectors.magnetic;
         ef.gravitomag = sectors.gravitomag;
-        ef.onePN      = ph.onePNEnabled;
+        ef.nearZone   = ph.relativityEnabled && ph.gravityEnabled;
         ef.spinOrbit  = sectors.spinOrbit;
         ef.radiation  = ph.radiationEnabled;
         ef.yukawa     = ph.yukawaEnabled;

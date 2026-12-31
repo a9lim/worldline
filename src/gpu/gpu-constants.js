@@ -8,7 +8,6 @@
  */
 
 import {
-    BH_PW_MIN_GAP,
     INERTIA_K, MAG_MOMENT_K, TIDAL_STRENGTH,
     YUKAWA_COUPLING, DILATON_COUPLING, HIGGS_DILATON_COUPLING, HIGGS_MASS_FLOOR, GPU_EPSILON,
     PI, TWO_PI,
@@ -111,7 +110,6 @@ export function buildWGSLConstants() {
     _cached = `// ── Auto-generated from config.js + _PALETTE ──
 
 // Physics constants
-const BH_PW_MIN_GAP: f32 = ${wf(BH_PW_MIN_GAP)};
 const INERTIA_K: f32 = ${wf(INERTIA_K)};
 const MAG_MOMENT_K: f32 = ${wf(MAG_MOMENT_K)};
 const TIDAL_STRENGTH: f32 = ${wf(TIDAL_STRENGTH)};
@@ -217,6 +215,9 @@ const FLAG_GHOST: u32 = 16u;
 const FLAG_WL_BREAK: u32 = 32u;   // a merge jumped this body: its world line records a break
 const FLAG_DEATH_HIST: u32 = 64u;
 const FLAG_PRESCRIBED: u32 = 128u;  // its world line is given (prescribed.wgsl): it responds to nothing
+// Retired by a merge, its mass now in the survivor's: its near-zone gravity stops at once (the
+// survivor carries it), while its world line's charge acts on until its last light passes
+const FLAG_ABSORBED: u32 = 256u;
 const PRESCRIBED_CAP: u32 = ${PRESCRIBED_CAP}u;
 
 // Toggle bit constants (toggles0)
@@ -224,7 +225,6 @@ const GRAVITY_BIT: u32 = 1u;
 const COULOMB_BIT: u32 = 2u;
 const MAGNETIC_BIT: u32 = 4u;
 const GRAVITOMAG_BIT: u32 = 8u;
-const ONE_PN_BIT: u32 = 16u;
 const RELATIVITY_BIT: u32 = 32u;
 const SPIN_ORBIT_BIT: u32 = 64u;
 const RADIATION_BIT: u32 = 128u;
@@ -273,7 +273,6 @@ export const GRAVITY_BIT     = 1;
 export const COULOMB_BIT     = 2;
 export const MAGNETIC_BIT    = 4;
 export const GRAVITOMAG_BIT  = 8;
-export const ONE_PN_BIT      = 16;
 export const RELATIVITY_BIT  = 32;
 export const SPIN_ORBIT_BIT  = 64;
 export const RADIATION_BIT   = 128;

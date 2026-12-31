@@ -258,8 +258,8 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
 
-    // ── Phase 4: 1PN velocity-Verlet correction ──
-    const f1pnOld = storageBuffer('f1pnOld', FLOAT_SIZE, maxParticles * 2);
+    // Each body's potentials under Relativity (potentials.wgsl; the Potentials struct, 48 B)
+    const potentials = storageBuffer('potentials', 48, maxParticles);
 
     // Each slot's state at the end of the last substep, which the next centres its sample on
     // (worldline.wgsl): two vec4 per slot
@@ -359,8 +359,8 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         collisionClaims,
         // Free stack (Phase 3: dead particle GC)
         freeStack, freeTop,
-        // 1PN VV correction (Phase 4)
-        f1pnOld, wlPrev,
+        // The potentials (Relativity), the world lines' last state
+        potentials, wlPrev,
         // Photon pool (Phase 4, packed struct)
         photonPool, phCount,
         GPU_MAX_PHOTONS,

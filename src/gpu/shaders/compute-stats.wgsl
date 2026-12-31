@@ -10,8 +10,8 @@
 //                interaction (PQS), and the heaviest body other than the selection
 //   statsPE     (ceil(N/OBSERVERS_PER_GROUP) × 256): the pairs j > i, OBSERVERS_PER_GROUP rows
 //                a workgroup with the rest of its threads as lanes over the sources (as in
-//                pair-force.wgsl), sources tiled through shared memory: PE, the 1PN energies,
-//                the Darwin field energy and momentum, peScale
+//                pair-force.wgsl), sources tiled through shared memory: PE, the velocity-
+//                dependent energies, the Darwin field momentum, peScale
 //   statsField  (STATS_FIELD_GROUPS × 256, with Higgs or dilaton): the fields' energy and
 //                momentum, a cell a thread
 //   statsQuanta (quanta-ledger.wgsl, STATS_LEDGER_GROUPS × 64): the pools, pending radiation
@@ -27,7 +27,7 @@
 //   STATS_FIELD_PART + 4g:  higgsE, dilatonE, fieldMomX, fieldMomY
 //
 // Constants from wgslConstants: INERTIA_K, YUKAWA_COUPLING,
-//   FLAG_ALIVE, FLAG_ANTIMATTER, ONE_PN_BIT, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT,
+//   FLAG_ALIVE, FLAG_ANTIMATTER, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT,
 //   GRAVITOMAG_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, BLACK_HOLE_BIT, DILATON_COUPLING,
 //   OBSERVERS_PER_GROUP, STATS_*
 
@@ -55,6 +55,8 @@ struct StatsUniforms {
 @group(0) @binding(3) var<storage, read> forces: array<AllForces>;
 @group(0) @binding(4) var<storage, read_write> stats: array<f32>;
 @group(0) @binding(5) var<storage, read> clocks: array<vec4<f32>>;   // τ, ring phase, θ, dτ/dt
+// Φ and Ψ at the bodies' present positions (potentials.wgsl's ledger entry, under Relativity)
+@group(0) @binding(6) var<storage, read> potentials: array<Potentials>;
 
 // Group 1: scalar field grids (optional — bound to dummy 4-byte buffers when field inactive)
 @group(1) @binding(0) var<storage, read> higgsField: array<f32>;
@@ -67,7 +69,8 @@ struct StatsUniforms {
 // [4]  orbAngMom     [5]  spinAngMom   [6]  comX         [7]  comY
 // [8]  totalMass     [9]  aliveCount   [10] pe           [11] darwinFieldE
 // [12] darwinFieldPx [13] darwinFieldPy [14] higgsFieldE [15] dilatonFieldE
-//      (pe holds the 1PN energies too: EIH, Bažański, scalar Breit)
+//      (pe holds the pairs' velocity energies too: gravity's, scalar Breit; gravity's
+//       momentum is in [2-3], w being canonical under Relativity)
 // [16] higgsPfiE     [17] dilatonPfiE    [18] fieldMomX    [19] fieldMomY
 // [20-25] pools of quanta (quanta-ledger.wgsl): photon E, px, py; pion and lepton E, px, py
 // [26] peScale = dE/d(ln a) of [10] and [11] for a uniform stretch (expansion's ledger)
@@ -79,19 +82,6 @@ struct StatsUniforms {
 // Reference body [80-91]: heaviest other alive particle (mass [84] = -1 when none)
 
 fn toggle(bit: u32) -> bool { return (params.toggles0 & bit) != 0u; }
-
-fn bhSourceRadius(m: f32, charge: f32, angMomentum: f32) -> f32 {
-    if (m <= EPSILON) { return 0.0; }
-    let a = abs(angMomentum) / m;   // the Kerr parameter a = J/M, J = I·angW
-    let disc = m * m - a * a - charge * charge;
-    return select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
-}
-
-fn bhInvPotential(rawRSq: f32, m: f32, charge: f32, angMomentum: f32) -> f32 {
-    let rawR = sqrt(max(rawRSq, EPSILON));
-    let gap = max(rawR - bhSourceRadius(m, charge, angMomentum), BH_PW_MIN_GAP);
-    return 1.0 / gap;
-}
 
 // ─── Workgroup reductions ───
 // Tree sums in a fixed order. Every invocation of the workgroup must call them, with the
@@ -199,8 +189,6 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
     let n = params.aliveCount;
     let i = wid.x * BODY_WG + lid;
     let relOn = toggle(RELATIVITY_BIT);
-    // Without Relativity, EIH's kinetic energy carries its ⅜mv⁴ (statsPE)
-    let eihKinetic = !relOn && toggle(ONE_PN_BIT) && toggle(GRAVITOMAG_BIT);
     let holes = toggle(BLACK_HOLE_BIT);
     let higgsOn = toggle(HIGGS_BIT);
     let dilatonOn = toggle(DILATON_BIT);
@@ -221,23 +209,22 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
             let m = p.mass;
             // The kick precedes the drift, so a stored velocity is half a kick behind its position;
             // half of the last kick brings it level, without which T + V swings by F·v·dt/2 at
-            // every close pass. The 1PN part is already level (its velocity-Verlet correction), and
-            // a prescribed body's velocity is its curve's.
+            // every close pass. A prescribed body's velocity is its curve's.
             var fSync = forces[i].totalForce;
-            if (toggle(ONE_PN_BIT)) { fSync -= forces[i].f2.xy; }
             if ((p.flags & FLAG_PRESCRIBED) != 0u) { fSync = vec2(0.0); }
             let w = vec2(p.velWX, p.velWY) + fSync * (0.5 * params.syncDt / m);
             if (relOn) {
-                let wSq = dot(w, w);
-                let gamma = sqrt(1.0 + wSq);
-                kin.x = wSq / (gamma + 1.0) * m;
+                // The body's energy in the others' field, h − m (shared-metric.wgsl), less the
+                // −½mΦ of Newton's pair energy, which statsPE books: what remains is the kinetic
+                // energy and the metric's terms beyond Newton (½mΦ² at rest, the dressing)
+                let pot = potentials[i];
+                kin.x = metricEnergy(m, p.charge, w, pot.phi, pot.psi, toggle(COULOMB_BIT)) + 0.5 * m * pot.phi;
                 let srSq = p.angW * p.angW * d.bodyRSq;
                 let gammaRot = sqrt(1.0 + srSq);
                 kin.y = INERTIA_K * m * srSq / (gammaRot + 1.0);
             } else {
                 let vSq = dot(w, w);
                 kin.x = 0.5 * m * vSq;
-                if (eihKinetic) { kin.x += 0.375 * m * vSq * vSq; }
                 kin.y = 0.5 * INERTIA_K * m * d.bodyRSq * d.angVel * d.angVel;
             }
             // A hole's mass is its whole energy, its rotation included (Kerr), so its spin
@@ -291,6 +278,7 @@ struct PEBody {
     posX: f32, posY: f32, mass: f32, charge: f32,
     velX: f32, velY: f32, angVel: f32, angMomentum: f32,
     magMoment: f32, radius: f32,
+    uX: f32, uY: f32,         // the synced w's velocity in the metric, the gravity pairs' (shared-metric.wgsl)
     alive: u32,
 };
 
@@ -308,6 +296,12 @@ fn loadPEBody(i: u32, n: u32) -> PEBody {
     b.angVel = d.angVel;      b.angMomentum = d.angMomentum;
     b.magMoment = d.magMoment;
     b.radius = sqrt(d.radiusSq);
+    var fSync = forces[i].totalForce;
+    if ((p.flags & FLAG_PRESCRIBED) != 0u) { fSync = vec2(0.0); }
+    let w = vec2(p.velWX, p.velWY) + fSync * (0.5 * params.syncDt / max(p.mass, EPSILON));
+    let pot = potentials[i];
+    let u = select(metricVel(w, metricSN(pot.phi, pot.psi)), flatVel(w), (p.flags & FLAG_PRESCRIBED) != 0u);
+    b.uX = u.x;               b.uY = u.y;
     b.alive = 1u;
     return b;
 }
@@ -319,16 +313,12 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
     let coulOn = toggle(COULOMB_BIT);
     let magOn = toggle(MAGNETIC_BIT);
     let gmOn = toggle(GRAVITOMAG_BIT);
-    let onePNOn = toggle(ONE_PN_BIT);
     let yukOn = toggle(YUKAWA_BIT);
-    let bhOn = toggle(BLACK_HOLE_BIT);
     let yukMu = params.yukawaMu;
 
     let relOn = toggle(RELATIVITY_BIT);
     let darwinOn = relOn && coulOn;
-    let eihOn = onePNOn && gmOn;
-    // EIH's ⅜mv⁴ is in statsBodies' kinetic energy without Relativity; it redshifts as v⁴
-    let eihKinetic = eihOn && !relOn;
+    let pairsOn = relOn && gravOn;
 
     let lane = lid / PE_OBSERVERS;
     let i = wid.x * PE_OBSERVERS + lid % PE_OBSERVERS;
@@ -342,11 +332,6 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
     var darwinE: f32 = 0.0;
     var darwinPx: f32 = 0.0;
     var darwinPy: f32 = 0.0;
-
-    if (rowAlive && lane == 0u && eihKinetic) {
-        let viSq = pi.velX * pi.velX + pi.velY * pi.velY;
-        peScale -= 1.5 * pi.mass * viSq * viSq;
-    }
 
     // The first source any row here pairs with is the workgroup's first row + 1
     for (var t0 = (wid.x * PE_OBSERVERS + 1u) / PE_TILE * PE_TILE; t0 < n; t0 += PE_TILE) {
@@ -378,17 +363,10 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
             // Under a uniform stretch the potentials change by d·∂V/∂d: d·K′ = −d²g3, and
             // d·∂(d²g3)/∂d = 2d²g3 − d⁴g5 for the (n·v)(n·v) kernel −dK′
 
-            // Gravity PE
+            // Gravity PE (under Relativity the bodies' energies hold what the metric adds)
             if (gravOn) {
-                if (bhOn) {
-                    let invPi = bhInvPotential(rawRSq, pi.mass, pi.charge, pi.angMomentum);
-                    let invPj = bhInvPotential(rawRSq, pj.mass, pj.charge, pj.angMomentum);
-                    pe -= 0.5 * pi.mass * pj.mass * (invPi + invPj);
-                    peScale += 0.5 * pi.mass * pj.mass * d * (invPi * invPi + invPj * invPj);
-                } else {
-                    pe -= pi.mass * pj.mass * K;
-                    peScale += pi.mass * pj.mass * d2g3;
-                }
+                pe -= pi.mass * pj.mass * K;
+                peScale += pi.mass * pj.mass * d2g3;
             }
 
             // Coulomb PE
@@ -416,7 +394,7 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
             // Each is the conserved energy of the force as applied, E = Σ v·∂L/∂v − L of its
             // Lagrangian: a term of degree 2 in the velocities enters as +L, a static one as −L.
             // The magnetic and gravitomagnetic Lorentz forces do no work, so without Relativity
-            // or 1PN the energy is T + V alone. Each takes K and −dK′ (DERIVATIONS §2: boost
+            // the energy is T + V alone. Each takes K and −dK′ (DERIVATIONS §2: boost
             // consistency puts −rK′ where 1/r multiplies (n·v)(n·v)), and each v² factor stretches
             // as a⁻², hence the −2·e2.
             let viSq = pi.velX * pi.velX + pi.velY * pi.velY;
@@ -444,28 +422,16 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                 darwinPy += hq * (K * sumVy + d2g3 * ry * svDotN);
             }
 
-            // EIH (Gravitomagnetic + 1PN): Newton, the 4m v × Bg rotation and shared-1pn.wgsl's
-            // remainder are harmonic-gauge EIH together, whose energy is
-            // m₁m₂[(3/2)(v₁² + v₂²)K − (7/2)v₁·v₂K + ½dK′(n̂·v₁)(n̂·v₂)] + ½m₁m₂(m₁ + m₂)K² beyond
-            // Newton, with Σ⅜mv⁴ in the kinetic energy ((γ − 1)m carries it with Relativity on)
-            if (eihOn) {
+            // Gravity's pair velocity terms (Relativity + Gravity, shared-metric.wgsl): the
+            // Hamiltonian subtracts m₁m₂[−(7/2)K v₁·v₂ − ½(−dK′)(n̂·v₁)(n̂·v₂)], EIH's on the kernel at
+            // the bodies' velocities in the metric; Σ m w, w canonical, books the momentum whole
+            if (pairsOn) {
                 let mm = pi.mass * pj.mass;
-                let e2 = mm * (1.5 * (viSq + vjSq) * K - 3.5 * viDotVj * K - 0.5 * d2g3 * nn);
-                let e0 = 0.5 * mm * (pi.mass + pj.mass) * K * K;
-                pe += e2 + e0;
-                peScale += mm * (-(1.5 * (viSq + vjSq) - 3.5 * viDotVj) * d2g3 - 0.5 * dsNN * nn) - 2.0 * e2
-                         - mm * (pi.mass + pj.mass) * K * d2g3;
-            }
-
-            // Bažański's static Gq² term (Gravitomagnetic + Coulomb + 1PN): the test charge in
-            // Reissner–Nordström (harmonic r = R − M), symmetrized,
-            // L = [q₁q₂(m₁ + m₂) − ½(m₁q₂² + m₂q₁²)]K². With EIH's static term this vanishes
-            // for extremal like charges q = m at rest, the Majumdar–Papapetrou balance.
-            if (eihOn && coulOn) {
-                let c = 0.5 * (pi.mass * pj.charge * pj.charge + pj.mass * pi.charge * pi.charge)
-                    - pi.charge * pj.charge * (pi.mass + pj.mass);
-                pe += c * K * K;
-                peScale -= 2.0 * c * K * d2g3;
+                let uu = pi.uX * pj.uX + pi.uY * pj.uY;
+                let nnU = (pi.uX * rx + pi.uY * ry) * (pj.uX * rx + pj.uY * ry);
+                let e2 = mm * (PAIR_ALPHA * K * uu - PAIR_BETA * d2g3 * nnU);
+                pe -= e2;
+                peScale -= mm * (-PAIR_ALPHA * d2g3 * uu - PAIR_BETA * dsNN * nnU) - 2.0 * e2;
             }
 
             // Yukawa PE, −g m₁m₂K_Y within the range cutoff μd < 6
@@ -474,9 +440,9 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                 let gmm = YUKAWA_COUPLING * pi.mass * pj.mass;
                 pe -= gmm * ky.x;
                 peScale += gmm * rawRSq * ky.y;
-                // Scalar Breit (Yukawa + 1PN), from shared-1pn.wgsl's Lagrangian on the kernel,
-                // L = g m₁m₂[K_Y(1 − ½v₁² − ½v₂² + ½v₁·v₂) + ½dK_Y′(n̂·v₁)(n̂·v₂)]
-                if (onePNOn) {
+                // Scalar Breit (Yukawa + Relativity), from shared-breit.wgsl's Lagrangian on the
+                // kernel, L = g m₁m₂[K_Y(1 − ½v₁² − ½v₂² + ½v₁·v₂) + ½dK_Y′(n̂·v₁)(n̂·v₂)]
+                if (relOn) {
                     let d2g3y = rawRSq * ky.y;
                     let vvTerm = -viSq - vjSq + viDotVj;
                     let e2 = 0.5 * gmm * (ky.x * vvTerm - d2g3y * nn);

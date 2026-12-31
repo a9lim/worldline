@@ -68,15 +68,6 @@ fn yukawaCutoffSq(mu: f32) -> f32 {
     return cutoff * cutoff;
 }
 
-fn gravityPotential(rawRSq: f32, mass: f32, radius: f32, K: f32, blackHole: bool) -> f32 {
-    if (blackHole) {
-        let rawR = sqrt(max(rawRSq, EPSILON));
-        let gap = max(rawR - radius, BH_PW_MIN_GAP);
-        return -mass / gap;
-    }
-    return -mass * K;
-}
-
 // ─── Helper: accumulate potential from one source at displacement (dx, dy) ───
 // The cell is a point, so a source's kernel has h = its radius (shared-kernel.wgsl)
 fn accumulatePotential(
@@ -94,7 +85,7 @@ fn accumulatePotential(
     let rawRSq = dx * dx + dy * dy;
     let kr = kernel(sqrt(rawRSq), radius);
 
-    if (doG) { *gPhi += gravityPotential(rawRSq, mass, radius, kr.x, hu.blackHole != 0u); }
+    if (doG) { *gPhi -= mass * kr.x; }
     if (doC) { *ePhi += charge * kr.x / kappa; }
     if (doY && rawRSq < yCutSq) {
         *yPhi -= yukCoupling * mass * kernelYukawa(kr, yukMu).x;

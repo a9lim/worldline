@@ -272,7 +272,7 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
 
                 vic.mass = 0.0;
                 vic.baseMass = 0.0;
-                vic.flags = (vic.flags & ~FLAG_ALIVE) | FLAG_RETIRED;
+                vic.flags = (vic.flags & ~FLAG_ALIVE) | FLAG_RETIRED | FLAG_ABSORBED;
 
                 particleState[capIdx] = cap;
                 particleAux[capIdx] = capAux;
@@ -412,7 +412,7 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
         // Retire the lighter parent
         dropPs.mass = 0.0;
         dropPs.baseMass = 0.0;
-        dropPs.flags = (dropPs.flags & ~FLAG_ALIVE) | FLAG_RETIRED;
+        dropPs.flags = (dropPs.flags & ~FLAG_ALIVE) | FLAG_RETIRED | FLAG_ABSORBED;
 
         particleState[keepIdx] = newPs;
         particleState[dropIdx] = dropPs;

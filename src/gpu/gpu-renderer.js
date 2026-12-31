@@ -977,7 +977,7 @@ export default class GPURenderer {
                         [1, enabledForces.coulomb],
                         [2, enabledForces.magnetic],
                         [3, enabledForces.gravitomag],
-                        [4, enabledForces.onePN],
+                        [4, enabledForces.nearZone],
                         [5, enabledForces.spinOrbit],
                         [6, enabledForces.radiation],
                         [7, enabledForces.yukawa],
@@ -1097,7 +1097,7 @@ export default class GPURenderer {
             k.prussian,    // 1: coulomb
             k.verdigris,   // 2: magnetic
             k.madder,      // 3: gravitomag
-            k.mulberry,    // 4: 1pn (sienna is positive charge)
+            k.mulberry,    // 4: near-zone gravity beyond Newton (sienna is positive charge)
             k.violet,      // 5: spinCurv
             k.ochre,       // 6: radiation
             k.viridian,    // 7: yukawa

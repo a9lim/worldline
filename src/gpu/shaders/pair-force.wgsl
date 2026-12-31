@@ -5,15 +5,22 @@
 // per observer left most of the GPU idle (ceil(N/64) workgroups), with each thread's
 // world-line reads in series.
 //
-// With Relativity on, every source acts from its delayed state on its world line
-// (shared-worldline.wgsl): charges through their Liénard–Wiechert fields, everything else
-// through the static laws at the delayed position, scaled by the toy aberration factor
-// (1 − n̂·v)⁻³. Retired particles keep acting until the light from their world line's end
-// has passed. With Relativity on this pass carries every force, Barnes–Hut or not: a tree
-// node's aggregate has no world line to take its delayed state from.
+// Without Relativity the laws are Newton, Coulomb and Yukawa at rest-frame order, from present
+// positions. With it they split by regime (MODEL.md, Aims 2):
+//   - near zone, at equal times: gravity as the resummed Hamiltonian (shared-metric.wgsl), its
+//     static force weighted by the bodies' λ and κ (potentials.wgsl, the pairs' share in) and
+//     its pairs' velocity terms beside it, at the velocities in the metric; Yukawa with scalar
+//     Breit; the spin dipoles. A source acts once the light
+//     of its creation has reached the observer, and a removed one from its death state until
+//     the light of its removal has passed (nearSource);
+//   - charges through their Liénard–Wiechert fields, from their delayed states on their world
+//     lines (shared-worldline.wgsl), removed ones until the light of their world line's end
+//     has passed. This is the only law that searches a world line.
+// The gravity slot holds Newton's part, the PN slot everything gravity adds beyond it, so the
+// force readout and the arrows separate the two.
 //
 // Uses packed ParticleState + ParticleDerived + ParticleAux structs. Jerk written to AllForces.
-// Requires shared-worldline.wgsl and shared-1pn.wgsl prepended.
+// Requires shared-worldline.wgsl and shared-breit.wgsl prepended.
 
 const OBSERVERS: u32 = OBSERVERS_PER_GROUP;   // observers per workgroup (gpu-constants.js)
 const LANES: u32 = 256u / OBSERVERS;           // threads per observer
@@ -22,25 +29,26 @@ const TILE_SIZE: u32 = 64u;            // sources per tile, at most WG_SIZE
 
 // Source particle data loaded into shared memory per tile
 struct TileParticle {
-    posX: f32,
-    posY: f32,
-    velX: f32,
-    velY: f32,
-    wX: f32,         // proper velocity, for the source's current world-line point
-    wY: f32,
-    angW: f32,
+    posX: f32, posY: f32,     // now (a removed body's death position)
+    velX: f32, velY: f32,     // coordinate velocity at the force's time (a removed body's last)
+    uX: f32, uY: f32,         // the velocity in the metric at the force's time (a removed body's last v)
     mass: f32,
     charge: f32,
+    lambda: f32,              // the static force's weights (potentials.wgsl)
+    kappa: f32,
+    angW: f32,
     angVel: f32,
     magMoment: f32,
     angMomentum: f32,
-    radius: f32,     // the kernel's half-width: the body's radius, a hole's horizon
-    srcIdx: u32,     // global index for signal delay lookup
-    kind: u32,       // SRC_NONE, SRC_ALIVE, or SRC_RETIRED (its world line ended at its death)
+    radius: f32,              // the kernel's half-width: the body's radius, a hole's horizon
+    tMark: f32,               // creation time, or a removed body's death time
+    srcIdx: u32,              // global index for the world-line search
+    kind: u32,
 };
 const SRC_NONE: u32 = 0u;
 const SRC_ALIVE: u32 = 1u;
-const SRC_RETIRED: u32 = 2u;
+const SRC_REMOVED: u32 = 2u;    // acts from its death state, and as a charge from its world line
+const SRC_ABSORBED: u32 = 3u;   // a merge took its mass in: only its world line's charge acts on
 
 var<workgroup> tile: array<TileParticle, TILE_SIZE>;
 // The lanes' partial sums, a third of ForceAccum at a time (8 KB)
@@ -49,13 +57,14 @@ var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
 // Bind group 0: uniforms
 @group(0) @binding(0) var<uniform> uniforms: SimUniforms;
 
-// Bind group 1: particle state (read_write for encoder compat) — 4 bindings
+// Bind group 1: particle state (read_write for encoder compat)
 @group(1) @binding(0) var<storage, read_write> particles: array<ParticleState>;
 @group(1) @binding(1) var<storage, read_write> derived: array<ParticleDerived>;
 @group(1) @binding(2) var<storage, read_write> particleAux: array<ParticleAux>;
 
-// Bind group 2: force accumulators
+// Bind group 2: force accumulators, and the potentials pass's per-body values
 @group(2) @binding(0) var<storage, read_write> allForces: array<AllForces>;
+@group(2) @binding(1) var<storage, read_write> potentials: array<Potentials>;
 
 // Bind group 3: world lines (shared-worldline.wgsl) and the per-pair light-cone hints, each
 // pair's bracket kept for its next call (in a crowded scene the paths curve too much over a
@@ -66,15 +75,41 @@ var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
 @group(3) @binding(1) var<storage, read_write> wlMeta: array<u32>;
 @group(3) @binding(2) var<storage, read_write> wlHints: array<u32>;
 
-// ── Source data struct for force computation (used by both tile loop and dead loop) ──
-struct SourceData {
-    rx: f32, ry: f32,          // source − observer, image already resolved
-    velX: f32, velY: f32,      // coordinate velocity
-    accX: f32, accY: f32,      // coordinate acceleration (delayed sources only)
-    mass: f32, charge: f32,
-    angVel: f32, magMoment: f32, angMomentum: f32,
-    radius: f32,               // the kernel's half-width
-    delayed: bool,             // a delayed state: Liénard–Wiechert EM, aberrated static laws
+struct Observer {
+    pos: vec2<f32>,
+    vel: vec2<f32>,
+    u: vec2<f32>,      // the velocity in the metric at the force's time
+    mass: f32,
+    charge: f32,
+    angVel: f32,
+    magMoment: f32,
+    angMomentum: f32,
+    ri5: f32,          // the tidal torque's R⁵
+    radius: f32,
+    lambda: f32,
+    kappa: f32,
+};
+
+struct Laws {
+    gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool,
+    relOn: bool, yukawaOn: bool, radOn: bool,
+    yukMu: f32, yukCutoffSq: f32,
+};
+
+// A near-zone source, at equal time
+struct NearSource {
+    r: vec2<f32>,      // source − observer, image resolved
+    vel: vec2<f32>,
+    u: vec2<f32>,      // the velocity in the metric at the force's time
+    mass: f32,
+    charge: f32,
+    lambda: f32,
+    kappa: f32,
+    angVel: f32,
+    magMoment: f32,
+    angMomentum: f32,
+    radius: f32,
+    spin: bool,        // its spin acts (a live source)
 };
 
 // ── Force accumulator struct (passed by pointer to helper) ──
@@ -94,264 +129,187 @@ struct ForceAccum {
     frameDrag: f32, tidal: f32,
 };
 
-fn bhSourceRadius(m: f32, charge: f32, angMomentum: f32) -> f32 {
-    if (m <= EPSILON) { return 0.0; }
-    let a = abs(angMomentum) / m;   // the Kerr parameter a = J/M, J = I·angW
-    let disc = m * m - a * a - charge * charge;
-    return select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
+/** The step rate's g3, at the separation the pair will have when the rate's readback lands
+ *  (closing or opening alike, so a pass's steps are symmetric about its closest approach). */
+fn g3Ahead(rLen: f32, rDotVr: f32, h: f32) -> f32 {
+    return kernel(max(rLen + rDotVr / max(rLen, EPSILON) * uniforms.rateLookahead, 0.0), h).y;
 }
 
-fn bhInvPotential(rawRSq: f32, m: f32, charge: f32, angMomentum: f32) -> f32 {
-    let rawR = sqrt(max(rawRSq, EPSILON));
-    let gap = max(rawR - bhSourceRadius(m, charge, angMomentum), BH_PW_MIN_GAP);
-    return 1.0 / gap;
-}
-
-// ── Accumulate pairwise forces from one source onto the observer ──
-// Modifies accum in-place. All toggle/config params are module-scope or passed explicitly.
+// ── A near-zone source's laws on the observer ──
 // Every law reads the compact kernel (shared-kernel.wgsl) at the pair's contact distance
-// h = pRadius + src.radius, so each is exact from contact outward.
-fn accumulatePairForce(
-    pVelX: f32, pVelY: f32,
-    pMass: f32, pCharge: f32, pAngVel: f32,
-    pMagMom: f32, pAngMom: f32,
-    pRi5: f32, pRadius: f32,
-    src: SourceData,
-    yukMu: f32, yukCutoffSq: f32,
-    gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool,
-    onePNOn: bool, yukawaOn: bool, radOn: bool, bhOn: bool,
-    relOn: bool,
-    accum: ptr<function, ForceAccum>,
-) {
-    let rx = src.rx;
-    let ry = src.ry;
-
-    let rawRSq = rx * rx + ry * ry;
-    let rLen = sqrt(rawRSq);
-    let h = pRadius + src.radius;
+// h = o.radius + s.radius, so each is exact from contact outward.
+fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, ForceAccum>) {
+    let r = s.r;
+    let rSq = dot(r, r);
+    let rLen = sqrt(rSq);
+    let h = o.radius + s.radius;
     let kr = kernel(rLen, h);          // K, g3 = −K′/r, g5 = −g3′/r
     let g3 = kr.y;
     let g5 = kr.z;
+    let vr = s.vel - o.vel;
+    let rDotVr = dot(r, vr);
+    let ahead = g3Ahead(rLen, rDotVr, h);
 
-    // Toy signal-delay aberration for the static laws (not EM, which is Liénard–Wiechert)
-    var aberr: f32 = 1.0;
-    if (src.delayed) {
-        let nDotV = -(rx * src.velX + ry * src.velY) / max(rLen, EPSILON);
-        let denom = max(1.0 - nDotV, ABERRATION_CLAMP_MIN);
-        aberr = min(1.0 / (denom * denom * denom), ABERRATION_CLAMP_MAX);
-    }
-    let g3a = g3 * aberr;
-    let g5a = g5 * aberr;
-
-    // Relative velocity for jerk computation
-    let vrx = src.velX - pVelX;
-    let vry = src.velY - pVelY;
-    let rDotVr = rx * vrx + ry * vry;
-
-    // (v_s × r)_z for the moving-source fields
-    let crossSV = src.velX * ry - src.velY * rx;
-
-    // The step rate's g3, at the separation the pair will have when the rate's readback lands
-    // (closing or opening alike, so a pass's steps are symmetric about its closest approach)
-    let rAhead = max(rLen + rDotVr / max(rLen, EPSILON) * uniforms.rateLookahead, 0.0);
-    let g3Ahead = kernel(rAhead, h).y;
-
-    // -- Gravity --
-    if (gravOn) {
-        let k = pMass * src.mass;
-        var fDir = k * g3a;
-        var jRadial = -k * g5a * rDotVr;
-        if (bhOn) {
-            // Paczyński–Wiita among holes, unsoftened
-            let invRawR = 1.0 / max(rLen, EPSILON);
-            let invGap = bhInvPotential(rawRSq, src.mass, src.charge, src.angMomentum);
-            let pwForceScale = invRawR * invGap * invGap;
-            fDir = k * pwForceScale * aberr;
-            jRadial = -k * rDotVr * pwForceScale * (invRawR * invRawR + 2.0 * invRawR * invGap) * aberr;
+    // -- Gravity: Newton, and under Relativity the resummed Lagrangian's excess over it --
+    if (L.gravOn) {
+        let mm = o.mass * s.mass;
+        let fDir = mm * g3;
+        (*accum).gravX += r.x * fDir;
+        (*accum).gravY += r.y * fDir;
+        (*accum).tide += mm * ahead;
+        if (L.relOn) {
+            let w = o.lambda * s.mass + o.kappa * s.charge + s.lambda * o.mass + s.kappa * o.charge;
+            let pv = pairPositionForce(-r, o.u, s.u, mm, kr);
+            (*accum).pnX += r.x * g3 * (w - mm) + pv.x;
+            (*accum).pnY += r.y * g3 * (w - mm) + pv.y;
         }
-        (*accum).gravX += rx * fDir;
-        (*accum).gravY += ry * fDir;
-        (*accum).tide += select(k * g3Ahead, abs(fDir), bhOn);
-
-        if (radOn) {
-            (*accum).jerkX += vrx * fDir + rx * jRadial;
-            (*accum).jerkY += vry * fDir + ry * jRadial;
+        if (L.radOn) {
+            let jRadial = -mm * g5 * rDotVr;
+            (*accum).jerkX += vr.x * fDir + r.x * jRadial;
+            (*accum).jerkY += vr.y * fDir + r.y * jRadial;
         }
-
         // Tidal locking torque: the orbit's rate (r × v)/r² and the tide's 1/r⁶ on the kernel
-        let crossRV = rx * (src.velY - pVelY) - ry * (src.velX - pVelX);
-        let wOrbit = crossRV * rLen * g3;
-        let dw = pAngVel - wOrbit;
-        var coupling = src.mass;
-        if (coulOn && pMass > EPSILON) {
-            coupling += pCharge * src.charge / pMass;
-        }
-        let kTide = TIDAL_STRENGTH * coupling * coupling * pRi5 * g3 * g3;
+        let wOrbit = (r.x * vr.y - r.y * vr.x) * rLen * g3;
+        let dw = o.angVel - wOrbit;
+        var coupling = s.mass;
+        if (L.coulOn && o.mass > EPSILON) { coupling += o.charge * s.charge / o.mass; }
+        let kTide = TIDAL_STRENGTH * coupling * coupling * o.ri5 * g3 * g3;
         (*accum).tidal -= kTide * dw;
         (*accum).tidalK += kTide;
     }
 
-    // -- Charges: Liénard–Wiechert from a delayed state, else Coulomb and Biot–Savart --
-    if (coulOn || magOn) {
-        let kq = -(pCharge * src.charge);
-        if (src.delayed) {
-            // E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, with R and n̂
-            // from the delayed position to the observer, both terms scaled by the kernel's
-            // enclosed fraction at the rest-frame distance u·R = γRκ: a Lorentz scalar, so a
-            // uniformly moving softened charge's field is its rest-frame field boosted.
-            let R = rLen;
-            if (R > EPSILON) {
-                let n = vec2(-rx, -ry) / R;
-                let b = vec2(src.velX, src.velY);
-                let bd = vec2(src.accX, src.accY);
-                let kappaRaw = 1.0 - dot(n, b);
-                let kappa = max(kappaRaw, LW_KAPPA_MIN);
-                let k3 = 1.0 / (kappa * kappa * kappa);
-                let restDist = R * kappaRaw * inverseSqrt(max(1.0 - dot(b, b), 1e-6));
-                let enc = kernelEnclosed(restDist, h);
-                let nb = n - b;
-                let eVel = nb * ((1.0 - dot(b, b)) * k3 / (R * R));
-                let cz = nb.x * bd.y - nb.y * bd.x;
-                let eRad = vec2(n.y, -n.x) * (cz * k3 / R);
-                let E = (eVel + eRad) * (src.charge * enc);
-                if (coulOn) {
-                    let f = pCharge * E;
-                    (*accum).coulX += f.x;
-                    (*accum).coulY += f.y;
-                    (*accum).tide += abs(kq) * g3Ahead;
-                    // Jerk for radiation reaction: the static form at the delayed state
-                    if (radOn) {
-                        let fDir = kq * g3;
-                        let jRadial = -kq * g5 * rDotVr;
-                        (*accum).jerkX += vrx * fDir + rx * jRadial;
-                        (*accum).jerkY += vry * fDir + ry * jRadial;
-                    }
-                }
-                if (magOn) {
-                    (*accum).bz += n.x * E.y - n.y * E.x;
-                }
-            }
-        } else if (coulOn) {
-            let fDir = kq * g3;
-            (*accum).coulX += rx * fDir;
-            (*accum).coulY += ry * fDir;
-            (*accum).tide += abs(kq) * g3Ahead;
-
-            if (radOn) {
-                let jRadial = -kq * g5 * rDotVr;
-                (*accum).jerkX += vrx * fDir + rx * jRadial;
-                (*accum).jerkY += vry * fDir + ry * jRadial;
-            }
+    // -- Coulomb at rest-frame order (with Relativity, Liénard–Wiechert's) --
+    if (L.coulOn && !L.relOn) {
+        let kq = -(o.charge * s.charge);
+        let fDir = kq * g3;
+        (*accum).coulX += r.x * fDir;
+        (*accum).coulY += r.y * fDir;
+        (*accum).tide += abs(kq) * ahead;
+        if (L.radOn) {
+            let jRadial = -kq * g5 * rDotVr;
+            (*accum).jerkX += vr.x * fDir + r.x * jRadial;
+            (*accum).jerkY += vr.y * fDir + r.y * jRadial;
         }
     }
 
-    // -- 1PN: EIH remainder, Bažański, scalar Breit (shared-1pn.wgsl) --
-    if (onePNOn) {
-        let f = pair1PN(vec2(rx, ry), rLen, kr.x, rLen * g3,
-                        vec2(pVelX, pVelY), vec2(src.velX, src.velY),
-                        pMass, src.mass, pCharge, src.charge,
-                        gmOn, gmOn && coulOn, yukawaOn && rawRSq < yukCutoffSq, relOn,
-                        yukMu, uniforms.yukawaCoupling);
-        (*accum).pnX += f.x;
-        (*accum).pnY += f.y;
+    // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact, and scalar Breit under Relativity --
+    if (L.yukawaOn && rSq < L.yukCutoffSq) {
+        let ky = kernelYukawa(kr, L.yukMu);
+        let k = uniforms.yukawaCoupling * o.mass * s.mass;
+        let fDir = k * ky.y;
+        var f = r * fDir;
+        if (L.relOn) {
+            f += scalarBreit(r, rLen, kr, o.vel, s.vel, o.mass, s.mass, L.yukMu, uniforms.yukawaCoupling);
+        }
+        (*accum).yukX += f.x;
+        (*accum).yukY += f.y;
+        (*accum).tide += k * ahead;
+        if (L.radOn) {
+            let jRadial = -k * ky.z * rDotVr;
+            (*accum).jerkX += vr.x * fDir + r.x * jRadial;
+            (*accum).jerkY += vr.y * fDir + r.y * jRadial;
+        }
     }
 
-    // -- Magnetic: dipole-dipole force, and Bz from the dipole and (without delay) the moving charge --
-    if (magOn) {
+    // -- Magnetic dipoles (with Relativity): their force, and the dipole's in-plane field --
+    if (L.magOn && s.spin) {
         // U = μ₁μ₂g3 (μ₁μ₂/r³ outside: aligned dipoles side by side repel)
-        let mm = pMagMom * src.magMoment;
-        let fDir = -mm * g5a;
-        (*accum).magX += rx * fDir;
-        (*accum).magY += ry * fDir;
+        let mm = o.magMoment * s.magMoment;
+        let fDir = -mm * g5;
+        (*accum).magX += r.x * fDir;
+        (*accum).magY += r.y * fDir;
         (*accum).tide += abs(fDir);
-
-        if (radOn) {
-            let jRadial = mm * kernelG7(rLen, h) * rDotVr * aberr;
-            (*accum).jerkX += vrx * fDir + rx * jRadial;
-            (*accum).jerkY += vry * fDir + ry * jRadial;
+        if (L.radOn) {
+            let jRadial = mm * kernelG7(rLen, h) * rDotVr;
+            (*accum).jerkX += vr.x * fDir + r.x * jRadial;
+            (*accum).jerkY += vr.y * fDir + r.y * jRadial;
         }
-
-        // Biot–Savart, B = q v_s × R̂/R² with R̂ from source to observer: Bz = −q (v_s × r)_z/r³
-        let cq = -src.charge;
-        let BzMoving = cq * crossSV * g3;
-        if (!src.delayed) { (*accum).bz += BzMoving; }
-
-        // Its gradient, for spin-orbit (the static form at the delayed state when delayed)
-        (*accum).dbzdx += cq * (src.velY * g3 + crossSV * g5 * rx);
-        (*accum).dbzdy += cq * (-src.velX * g3 + crossSV * g5 * ry);
-
-        // In-plane field of the dipole, −μ/r³. Dipole–dipole forces are the direct term
-        // above, so the dipole field adds no gradient for spin-orbit.
-        (*accum).bz -= src.magMoment * g3;
+        // −μ/r³ in the plane; dipole–dipole forces are the direct term above, so the dipole
+        // field adds no gradient for spin–orbit
+        (*accum).bz -= s.magMoment * g3;
     }
 
-    // -- Gravitomagnetic (F = 4m v × Bg; parallel mass currents repel) --
-    if (gmOn) {
-        // U = −L₁L₂g3: aligned spins side by side attract
-        let ll = pAngMom * src.angMomentum;
-        let fDir = ll * g5a;
-        (*accum).gmX += rx * fDir;
-        (*accum).gmY += ry * fDir;
-        (*accum).tide += abs(fDir);
-
-        if (radOn) {
-            let jRadial = -ll * kernelG7(rLen, h) * rDotVr * aberr;
-            (*accum).jerkX += vrx * fDir + rx * jRadial;
-            (*accum).jerkY += vry * fDir + ry * jRadial;
-        }
-
-        // Moving mass: Bg = −m_s (v_s × R)/R³ = +m_s (v_s × r)_z/r³; 4m v × Bg is EIH's v₁·v₂ sector
-        let BgzMoving = src.mass * crossSV * g3;
-        (*accum).bgz += BgzMoving;
-        (*accum).dbgzdx += src.mass * (src.velY * g3 + crossSV * g5 * rx);
-        (*accum).dbgzdy += src.mass * (-src.velX * g3 + crossSV * g5 * ry);
-
-        // Spin: +J/(2r³) in the plane (prograde orbits feel the repulsion that gives
-        // Ω_pro = Ω_K − J/r³); no gradient, as for the EM dipole
-        (*accum).bgz += 0.5 * src.angMomentum * g3;
-
-        // Frame-dragging torque: aligns spins toward co-rotation
-        (*accum).frameDrag += 2.0 * src.angMomentum * (src.angVel - pAngVel) * g3;
-    }
-
-    // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact --
-    if (yukawaOn && rawRSq < yukCutoffSq) {
-        let ky = kernelYukawa(kr, yukMu);
-        let k = uniforms.yukawaCoupling * pMass * src.mass;
-        let fDir = k * ky.y * aberr;
-        (*accum).yukX += rx * fDir;
-        (*accum).yukY += ry * fDir;
-        (*accum).tide += k * g3Ahead;
-
-        if (radOn) {
-            let jRadial = -k * ky.z * rDotVr * aberr;
-            (*accum).jerkX += vrx * fDir + rx * jRadial;
-            (*accum).jerkY += vry * fDir + ry * jRadial;
+    // -- Gravitomagnetism (with Relativity): spins, and the moving mass's field for spin–orbit.
+    //    The moving mass's pull on the orbit is in the pairs' velocity terms above. --
+    if (L.gmOn) {
+        // The moving mass's Bg = +m_s (v_s × r)_z g3, whose gradient spin–orbit reads
+        let crossSV = s.vel.x * r.y - s.vel.y * r.x;
+        (*accum).dbgzdx += s.mass * (s.vel.y * g3 + crossSV * g5 * r.x);
+        (*accum).dbgzdy += s.mass * (-s.vel.x * g3 + crossSV * g5 * r.y);
+        if (s.spin) {
+            // U = −L₁L₂g3: aligned spins side by side attract
+            let ll = o.angMomentum * s.angMomentum;
+            let fDir = ll * g5;
+            (*accum).gmX += r.x * fDir;
+            (*accum).gmY += r.y * fDir;
+            (*accum).tide += abs(fDir);
+            if (L.radOn) {
+                let jRadial = -ll * kernelG7(rLen, h) * rDotVr;
+                (*accum).jerkX += vr.x * fDir + r.x * jRadial;
+                (*accum).jerkY += vr.y * fDir + r.y * jRadial;
+            }
+            // +J/(2r³) in the plane (prograde orbits feel the repulsion that gives
+            // Ω_pro = Ω_K − J/r³), the Boris rotation's 4m v × Bg; no gradient, as for the EM dipole
+            (*accum).bgz += 0.5 * s.angMomentum * g3;
+            // Frame-dragging torque: aligns spins toward co-rotation
+            (*accum).frameDrag += 2.0 * s.angMomentum * (s.angVel - o.angVel) * g3;
         }
     }
 }
 
-// ── A SourceData from a delayed state ──
-fn makeDelayedSource(ret: DelayedState, bhOn: bool) -> SourceData {
-    var src: SourceData;
-    src.rx = ret.rel.x;
-    src.ry = ret.rel.y;
-    src.velX = ret.vel.x;
-    src.velY = ret.vel.y;
-    src.accX = ret.acc.x;
-    src.accY = ret.acc.y;
-    src.mass = ret.mass;
-    src.charge = ret.charge;
-    // Dipole moments from the delayed angular proper velocity: the magnetic moment from the
-    // rotation rate, the spin J = I·angW (the one canonical spin)
+// ── A charge's Liénard–Wiechert field from its delayed state ──
+fn accumulateLW(o: Observer, ret: DelayedState, L: Laws, accum: ptr<function, ForceAccum>) {
+    let r = ret.rel;
+    let R = length(r);
+    if (R <= EPSILON) { return; }
+    // The source's radius at its delayed state, as cache-derived.wgsl gives it now
     let bodyRadSq = pow(max(ret.mass, EPSILON), 2.0 / 3.0);
-    let sAngVel = ret.angw / sqrt(1.0 + ret.angw * ret.angw * bodyRadSq);
-    src.angVel = sAngVel;
-    src.magMoment = MAG_MOMENT_K * ret.charge * sAngVel * bodyRadSq;
-    src.angMomentum = INERTIA_K * ret.mass * ret.angw * bodyRadSq;
-    src.radius = kernelRadius(ret.mass, ret.charge, src.angMomentum, bhOn);
-    src.delayed = true;
-    return src;
+    let J = INERTIA_K * ret.mass * ret.angw * bodyRadSq;
+    let h = o.radius + kernelRadius(ret.mass, ret.charge, J, hasToggle0(BLACK_HOLE_BIT));
+    let kr = kernel(R, h);
+    let vr = ret.vel - o.vel;
+    let rDotVr = dot(r, vr);
+
+    // E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, with R and n̂
+    // from the delayed position to the observer, both terms scaled by the kernel's
+    // enclosed fraction at the rest-frame distance u·R = γRκ: a Lorentz scalar, so a
+    // uniformly moving softened charge's field is its rest-frame field boosted.
+    let n = -r / R;
+    let b = ret.vel;
+    let bd = ret.acc;
+    let kappaRaw = 1.0 - dot(n, b);
+    let kappa = max(kappaRaw, LW_KAPPA_MIN);
+    let k3 = 1.0 / (kappa * kappa * kappa);
+    let restDist = R * kappaRaw * inverseSqrt(max(1.0 - dot(b, b), 1e-6));
+    let enc = kernelEnclosed(restDist, h);
+    let nb = n - b;
+    let eVel = nb * ((1.0 - dot(b, b)) * k3 / (R * R));
+    let cz = nb.x * bd.y - nb.y * bd.x;
+    let eRad = vec2(n.y, -n.x) * (cz * k3 / R);
+    let E = (eVel + eRad) * (ret.charge * enc);
+    let kq = -(o.charge * ret.charge);
+    if (L.coulOn) {
+        let f = o.charge * E;
+        (*accum).coulX += f.x;
+        (*accum).coulY += f.y;
+        (*accum).tide += abs(kq) * g3Ahead(R, rDotVr, h);
+        // Jerk for radiation reaction: the static form at the delayed state
+        if (L.radOn) {
+            let fDir = kq * kr.y;
+            let jRadial = -kq * kr.z * rDotVr;
+            (*accum).jerkX += vr.x * fDir + r.x * jRadial;
+            (*accum).jerkY += vr.y * fDir + r.y * jRadial;
+        }
+    }
+    if (L.magOn) {
+        (*accum).bz += n.x * E.y - n.y * E.x;
+        // Its gradient, for spin–orbit: Biot–Savart's static form at the delayed state,
+        // Bz = −q (v_s × r)_z g3
+        let cq = -ret.charge;
+        let crossSV = ret.vel.x * r.y - ret.vel.y * r.x;
+        (*accum).dbzdx += cq * (ret.vel.y * kr.y + crossSV * kr.z * r.x);
+        (*accum).dbzdy += cq * (-ret.vel.x * kr.y + crossSV * kr.z * r.y);
+    }
 }
 
 fn accumToArray(a: ForceAccum) -> array<f32, 24> {
@@ -377,80 +335,57 @@ fn main(
     let lane = lid.x / OBSERVERS;
     let N = uniforms.aliveCount;
 
+    var laws: Laws;
+    laws.gravOn = hasToggle0(GRAVITY_BIT);
+    laws.coulOn = hasToggle0(COULOMB_BIT);
+    laws.magOn = hasToggle0(MAGNETIC_BIT);
+    laws.gmOn = hasToggle0(GRAVITOMAG_BIT);
+    laws.relOn = hasToggle0(RELATIVITY_BIT);
+    laws.yukawaOn = hasToggle0(YUKAWA_BIT);
+    laws.radOn = hasToggle0(RADIATION_BIT);
+    // Yukawa cutoff: exp(-mu*r) < 0.002 when mu*r > 6
+    laws.yukMu = uniforms.yukawaMu;
+    laws.yukCutoffSq = select(1e30, (6.0 / laws.yukMu) * (6.0 / laws.yukMu), laws.yukawaOn && laws.yukMu > EPSILON);
+    let relOn = laws.relOn;
+    let isPeriodic = uniforms.boundaryMode == BOUND_LOOP;
+    let domW = uniforms.domainW;
+    let domH = uniforms.domainH;
+    let topo = uniforms.topologyMode;
+
+    // Forces are computed at pre-drift positions, so the observer sits one substep back
+    // on the world-line clock: dη = dt/a
+    let sdTime = uniforms.simTime - uniforms.dt / uniforms.scaleA;
+
     // Each workgroup strides over groups of OBSERVERS observers, so any dispatch size is
     // correct; ceil(N / OBSERVERS) gives each group its own workgroup
     for (var groupBase = wid.x * OBSERVERS; groupBase < N; groupBase += nwg.x * OBSERVERS) {
         let idx = groupBase + localIdx;
 
         // Load this thread's particle (observer)
-        let alive = idx < N && (particles[idx].flags & FLAG_ALIVE) != 0u;
-
-        var pPosX: f32 = 0.0;
-        var pPosY: f32 = 0.0;
-        var pVelX: f32 = 0.0;
-        var pVelY: f32 = 0.0;
-        var pMass: f32 = 0.0;
-        var pCharge: f32 = 0.0;
-        var pAngVel: f32 = 0.0;
-        var pMagMom: f32 = 0.0;
-        var pAngMom: f32 = 0.0;
-        // Pre-hoisted tidal locking constant: ri5 = mass^(5/3) = bodyRadiusSq^2 * bodyRadius
-        var pRi5: f32 = 0.0;
-        var pRadius: f32 = 0.0;
-
+        let alive = idx < N && (particles[min(idx, N - 1u)].flags & FLAG_ALIVE) != 0u;
+        var o: Observer;
         if (alive) {
             let p = particles[idx];
-            pPosX = p.posX;
-            pPosY = p.posY;
-            pMass = p.mass;
-            pCharge = p.charge;
             let d = derived[idx];
-            pVelX = d.velX;
-            pVelY = d.velY;
-            pAngVel = d.angVel;
-            pMagMom = d.magMoment;
-            pAngMom = d.angMomentum;
-            let pBodyRSq = d.bodyRSq;
-            pRi5 = pBodyRSq * pBodyRSq * sqrt(pBodyRSq);
-            pRadius = particleAux[idx].radius;
+            o.pos = vec2(p.posX, p.posY);
+            o.vel = vec2(d.velX, d.velY);
+            o.mass = p.mass;
+            o.charge = p.charge;
+            o.angVel = d.angVel;
+            o.magMoment = d.magMoment;
+            o.angMomentum = d.angMomentum;
+            o.ri5 = d.bodyRSq * d.bodyRSq * sqrt(d.bodyRSq);
+            o.radius = particleAux[idx].radius;
+            if (relOn) {
+                let pot = potentials[idx];
+                o.lambda = pot.lambda;
+                o.kappa = pot.kappa;
+                o.u = o.vel;   // potentials.wgsl's, in the metric at the force's time
+            }
         }
 
-        let gravOn = hasToggle0(GRAVITY_BIT);
-        let coulOn = hasToggle0(COULOMB_BIT);
-        let magOn = hasToggle0(MAGNETIC_BIT);
-        let gmOn = hasToggle0(GRAVITOMAG_BIT);
-        let onePNOn = hasToggle0(ONE_PN_BIT);
-        let relOn = hasToggle0(RELATIVITY_BIT);
-        let yukawaOn = hasToggle0(YUKAWA_BIT);
-        let radOn = hasToggle0(RADIATION_BIT);
-        let bhOn = hasToggle0(BLACK_HOLE_BIT);
-        let isPeriodic = uniforms.boundaryMode == BOUND_LOOP;
-        let domW = uniforms.domainW;
-        let domH = uniforms.domainH;
-        let topo = uniforms.topologyMode;
-
-        // Yukawa cutoff: exp(-mu*r) < 0.002 when mu*r > 6
-        let yukMu = uniforms.yukawaMu;
-        let yukCutoffSq = select(1e30, (6.0 / yukMu) * (6.0 / yukMu), yukawaOn && yukMu > EPSILON);
-
-        // Forces are computed at pre-drift positions, so the observer sits one substep back
-        // on the world-line clock: dη = dt/a
-        let sdTime = uniforms.simTime - uniforms.dt / uniforms.scaleA;
-
-        // Per-thread force accumulator
+        // Per-thread force accumulator (zero-initialized)
         var accum: ForceAccum;
-        accum.gravX = 0.0; accum.gravY = 0.0;
-        accum.coulX = 0.0; accum.coulY = 0.0;
-        accum.magX = 0.0; accum.magY = 0.0;
-        accum.gmX = 0.0; accum.gmY = 0.0;
-        accum.pnX = 0.0; accum.pnY = 0.0;
-        accum.yukX = 0.0; accum.yukY = 0.0;
-        accum.tide = 0.0; accum.tidalK = 0.0;
-        accum.jerkX = 0.0; accum.jerkY = 0.0;
-        accum.bz = 0.0; accum.bgz = 0.0;
-        accum.dbzdx = 0.0; accum.dbzdy = 0.0;
-        accum.dbgzdx = 0.0; accum.dbgzdy = 0.0;
-        accum.frameDrag = 0.0; accum.tidal = 0.0;
 
         // Number of tiles needed to cover all particles
         let numTiles = (N + TILE_SIZE - 1u) / TILE_SIZE;
@@ -459,39 +394,50 @@ fn main(
             // Collaborative tile load: each of the first TILE_SIZE threads loads one source
             let tileIdx = lid.x;
             let tileSrcIdx = t * TILE_SIZE + tileIdx;
-            var flags = 0u;
-            if (tileIdx < TILE_SIZE && tileSrcIdx < N) { flags = particles[tileSrcIdx].flags; }
-            // With Relativity, retired particles keep acting until the light from their world
-            // line's end has passed: from their world line, through their death snapshot
-            let retired = relOn && (flags & FLAG_RETIRED) != 0u && (flags & FLAG_ALIVE) == 0u;
-            if (tileIdx >= TILE_SIZE) {
-            } else if (retired) {
-                let sp = particles[tileSrcIdx];
-                tile[tileIdx].posX = sp.posX;
-                tile[tileIdx].posY = sp.posY;
-                tile[tileIdx].charge = sp.charge;
-                tile[tileIdx].srcIdx = tileSrcIdx;
-                tile[tileIdx].kind = SRC_RETIRED;
-            } else if ((flags & FLAG_ALIVE) != 0u) {
-                let sp = particles[tileSrcIdx];
-                tile[tileIdx].posX = sp.posX;
-                tile[tileIdx].posY = sp.posY;
-                let sd = derived[tileSrcIdx];
-                tile[tileIdx].velX = sd.velX;
-                tile[tileIdx].velY = sd.velY;
-                tile[tileIdx].wX = sp.velWX;
-                tile[tileIdx].wY = sp.velWY;
-                tile[tileIdx].angW = sp.angW;
-                tile[tileIdx].mass = sp.mass;
-                tile[tileIdx].charge = sp.charge;
-                tile[tileIdx].angVel = sd.angVel;
-                tile[tileIdx].magMoment = sd.magMoment;
-                tile[tileIdx].angMomentum = sd.angMomentum;
-                tile[tileIdx].radius = particleAux[tileSrcIdx].radius;
-                tile[tileIdx].srcIdx = tileSrcIdx;
-                tile[tileIdx].kind = select(SRC_NONE, SRC_ALIVE, sp.mass >= EPSILON);
-            } else {
-                tile[tileIdx].kind = SRC_NONE;
+            if (tileIdx < TILE_SIZE) {
+                var s: TileParticle;
+                s.kind = SRC_NONE;
+                if (tileSrcIdx < N) {
+                    let sp = particles[tileSrcIdx];
+                    let live = (sp.flags & FLAG_ALIVE) != 0u;
+                    // With Relativity a removed body acts on until its last light has passed
+                    let retired = relOn && !live && (sp.flags & FLAG_RETIRED) != 0u;
+                    if ((live && sp.mass >= EPSILON) || retired) {
+                        let sd = derived[tileSrcIdx];
+                        let aux = particleAux[tileSrcIdx];
+                        s.posX = sp.posX;
+                        s.posY = sp.posY;
+                        s.velX = sd.velX;
+                        s.velY = sd.velY;
+                        s.uX = sd.velX;
+                        s.uY = sd.velY;
+                        s.charge = sp.charge;
+                        s.radius = aux.radius;
+                        s.srcIdx = tileSrcIdx;
+                        if (relOn) {
+                            let pot = potentials[tileSrcIdx];
+                            s.lambda = pot.lambda;
+                            s.kappa = pot.kappa;
+                        }
+                        if (live) {
+                            s.mass = sp.mass;
+                            s.angW = sp.angW;
+                            s.angVel = sd.angVel;
+                            s.magMoment = sd.magMoment;
+                            s.angMomentum = sd.angMomentum;
+                            if (relOn) {
+                                s.tMark = bitcast<f32>(wlMeta[tileSrcIdx * WL_META_STRIDE + 2u]);
+                            }
+                            s.kind = SRC_ALIVE;
+                        } else {
+                            s.mass = aux.deathMass;
+                            s.tMark = aux.deathTime;
+                            let near = (sp.flags & FLAG_ABSORBED) == 0u && aux.deathMass > EPSILON;
+                            s.kind = select(SRC_ABSORBED, SRC_REMOVED, near);
+                        }
+                    }
+                }
+                tile[tileIdx] = s;
             }
 
             workgroupBarrier();
@@ -503,53 +449,52 @@ fn main(
                     if (sIdx >= N || sIdx == idx) { continue; }
                     let s = tile[j];
                     if (s.kind == SRC_NONE) { continue; }
+                    let sPos = vec2(s.posX, s.posY);
+                    let sVel = vec2(s.velX, s.velY);
 
-                    var src: SourceData;
+                    var near: NearSource;
+                    near.vel = sVel;
+                    near.u = vec2(s.uX, s.uY);
+                    near.mass = s.mass;
+                    near.charge = s.charge;
+                    near.lambda = s.lambda;
+                    near.kappa = s.kappa;
+                    near.angVel = s.angVel;
+                    near.magMoment = s.magMoment;
+                    near.angMomentum = s.angMomentum;
+                    near.radius = s.radius;
+                    near.spin = s.kind == SRC_ALIVE;
+
                     if (relOn) {
-                        let hIdx = s.srcIdx * uniforms.maxParticles + idx;
-                        // 0: none yet (a new slot, a grown table), and the search guesses
-                        let hintIn = wlHints[hIdx];
-                        var hint = select(hintIn, WL_NO_HINT, hintIn == 0u);
-                        let alive = s.kind == SRC_ALIVE;
-                        let ret = delayedStateHinted(
-                            s.srcIdx, pPosX, pPosY, sdTime,
-                            vec2(s.posX, s.posY), select(vec2(0.0), vec2(s.wX, s.wY), alive),
-                            select(0.0, s.angW, alive), select(0.0, s.mass, alive), s.charge,
-                            alive, isPeriodic, domW, domH, topo, uniforms.scaleA, &hint,
-                        );
-                        if (hint != hintIn) { wlHints[hIdx] = hint; }
-                        if (!ret.valid) { continue; }
-                        src = makeDelayedSource(ret, bhOn);
-                    } else {
-                        var d = vec2(s.posX - pPosX, s.posY - pPosY);
-                        if (isPeriodic) { d = fullMinImage(pPosX, pPosY, s.posX, s.posY); }
-                        src.rx = d.x;
-                        src.ry = d.y;
-                        src.velX = s.velX;
-                        src.velY = s.velY;
-                        src.accX = 0.0;
-                        src.accY = 0.0;
-                        src.mass = s.mass;
-                        src.charge = s.charge;
-                        src.angVel = s.angVel;
-                        src.magMoment = s.magMoment;
-                        src.angMomentum = s.angMomentum;
-                        src.radius = s.radius;
-                        src.delayed = false;
+                        if (s.kind == SRC_ALIVE || s.kind == SRC_REMOVED) {
+                            let g = nearSource(o.pos, sPos, sVel, s.tMark, s.kind == SRC_REMOVED, sdTime,
+                                               isPeriodic, domW, domH, topo, uniforms.scaleA);
+                            if (g.z > 0.5) {
+                                near.r = g.xy;
+                                accumulateNear(o, near, laws, &accum);
+                            }
+                        }
+                        if (laws.coulOn && s.charge != 0.0) {
+                            let hIdx = s.srcIdx * uniforms.maxParticles + idx;
+                            // 0: none yet (a new slot, a grown table), and the search guesses
+                            let hintIn = wlHints[hIdx];
+                            var hint = select(hintIn, WL_NO_HINT, hintIn == 0u);
+                            let live = s.kind == SRC_ALIVE;
+                            let ret = delayedStateHinted(
+                                s.srcIdx, o.pos.x, o.pos.y, sdTime,
+                                sPos, select(vec2(0.0), flatW(sVel), live),
+                                select(0.0, s.angW, live), select(0.0, s.mass, live), s.charge,
+                                live, isPeriodic, domW, domH, topo, uniforms.scaleA, &hint,
+                            );
+                            if (hint != hintIn) { wlHints[hIdx] = hint; }
+                            if (ret.valid) { accumulateLW(o, ret, laws, &accum); }
+                        }
+                    } else if (s.kind == SRC_ALIVE) {
+                        var d = sPos - o.pos;
+                        if (isPeriodic) { d = fullMinImage(o.pos.x, o.pos.y, s.posX, s.posY); }
+                        near.r = d;
+                        accumulateNear(o, near, laws, &accum);
                     }
-
-                    accumulatePairForce(
-                        pVelX, pVelY,
-                        pMass, pCharge, pAngVel,
-                        pMagMom, pAngMom,
-                        pRi5, pRadius,
-                        src,
-                        yukMu, yukCutoffSq,
-                        gravOn, coulOn, magOn, gmOn,
-                        onePNOn, yukawaOn, radOn,
-                        bhOn, relOn,
-                        &accum,
-                    );
                 }
             }
 
@@ -581,7 +526,7 @@ fn main(
             af.f3 = vec4(0.0, 0.0, accum.yukX, accum.yukY);   // radiation.xy filled by Phase 4
             af.f4 = vec4(0.0, 0.0, 0.0, 0.0);           // external/higgs filled by later passes
             // dilaton filled by later passes; .w the local dynamical frequency ω² the step resolves
-            let omegaSq = accum.tide / max(pMass, EPSILON);
+            let omegaSq = accum.tide / max(o.mass, EPSILON);
             af.f5 = vec4(0.0, 0.0, 0.0, select(omegaSq, 0.0, omegaSq != omegaSq));
             af.torques = vec4(0.0, accum.frameDrag, accum.tidal, 0.0);
             // NaN guard on B-field accumulators — corruption here propagates to Boris rotation + spin-orbit

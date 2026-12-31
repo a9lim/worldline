@@ -34,6 +34,21 @@ struct ParticleDerived {
     bodyRSq: f32,   // pow(mass, 2/3) — true body radius² (differs from radiusSq in BH mode)
 };
 
+// What potentials.wgsl leaves each body under Relativity, for the forces, the kick, the drift,
+// the clocks and the ledger (shared-metric.wgsl; 48 bytes). A removed body keeps its last.
+struct Potentials {
+    phi: f32,             // Φ = Σ m K over the sources whose light has arrived (0 without gravity)
+    psi: f32,             // Ψ = Σ q K (0 without gravity or Coulomb)
+    lambda: f32,          // the static force's weights −∂h/∂Φ, −∂h/∂Ψ
+    kappa: f32,
+    accel: vec2<f32>,     // the leading dw/dt (Newton, Coulomb, the uniform fields): w's prediction
+    drift: vec2<f32>,     // D, the pairs' share of the drift, at its midpoint
+    phiMid: f32,          // Φ and Ψ at the drift's midpoint (the drift, world lines and clocks)
+    psiMid: f32,
+    lenseThirring: f32,   // Σ −J g3, the spin's frame dragging of a spoke (clocks.wgsl)
+    _pad: f32,
+};
+
 // All force/torque/bField accumulators in one struct (160 bytes per particle).
 struct AllForces {
     f0: vec4<f32>,          // gravity.xy, coulomb.xy

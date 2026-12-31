@@ -1,0 +1,291 @@
+// ─── The potentials, before the forces and before the drift (Relativity only) ───
+// Each body's Φ = Σ m K and Ψ = Σ q K over the sources whose light has reached it, at equal
+// times (shared-metric.wgsl's nearSource: a new body acts once the light of its creation
+// arrives, a removed one from its death state until the light of its removal passes).
+//
+// `main`, before the forces, at their time, with the gradients and the spin's Lense–Thirring sum.
+// From them, per body:
+//   - the leading acceleration a⁽⁰⁾ = ∇Φ − (q/m)∇Ψ + g + (q/m)E, from which forceTimeW
+//     (shared-metric.wgsl) predicts w at the force's time;
+//   - the velocity there in Φ and Ψ, which derived.vel takes: the pairs' terms read it, and the
+//     velocity-dependent laws until the drift writes the body's own;
+//   - the static force's weights λ, κ at that momentum, the one-body part.
+// `weights`, then, under gravity: D = Σ_c m_c(αK v_c + βK′/r (r·v_c) r) from those velocities,
+// and the pairs' share of the weights, m(w·D)·∂f/∂(Φ, Ψ), which every body's force reads.
+// `midpoint`, after the kick, at the drift's midpoint: every body carried half the substep along
+// at its velocity in the field, Φ and Ψ there and D from the kicked momenta, each source's
+// velocity read in its force-time Φ and Ψ (in its midpoint's, the pass would need to be two, and
+// the step is second order either way), which the drift, the world lines and the clocks read. D
+// taken before the kick, with the sources' momenta predicted from a⁽⁰⁾, left the step first order:
+// an eccentric binary at M/r = 0.1 swung by 1.2% of its energy on steps of 1/16, against Newton's
+// 0.01%.
+// `ledger`, for the stats, where the bodies are now.
+// Tiled like pair-force.wgsl: OBSERVERS_PER_GROUP bodies a workgroup, their sources split over lanes.
+
+const OBSERVERS: u32 = OBSERVERS_PER_GROUP;
+const LANES: u32 = 256u / OBSERVERS;
+const WG_SIZE: u32 = OBSERVERS * LANES;
+const TILE_SIZE: u32 = 64u;
+
+const AT_FORCE: u32 = 0u;
+const AT_LEDGER: u32 = 1u;
+const AT_MIDPOINT: u32 = 2u;
+const AT_WEIGHTS: u32 = 3u;
+
+struct PotSource {
+    posX: f32, posY: f32,
+    velX: f32, velY: f32, // a live body's flat ũ (the gate's uniform motion back), a removed one's last v
+    pvX: f32, pvY: f32,   // the velocity the pairs' D reads: in the metric, a removed one's last v
+    mass: f32, charge: f32,
+    angMomentum: f32, radius: f32,
+    tMark: f32,           // creation time, or a removed body's death time
+    kind: u32,            // 0 none, 1 live, 2 removed (acting from its death state)
+};
+
+var<workgroup> tile: array<PotSource, TILE_SIZE>;
+var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
+
+@group(0) @binding(0) var<uniform> uniforms: SimUniforms;
+@group(1) @binding(0) var<storage, read_write> particles: array<ParticleState>;
+@group(1) @binding(1) var<storage, read_write> derived: array<ParticleDerived>;
+@group(1) @binding(2) var<storage, read_write> particleAux: array<ParticleAux>;
+@group(1) @binding(3) var<storage, read_write> potentials: array<Potentials>;
+@group(1) @binding(4) var<storage, read_write> wlMeta: array<u32>;
+
+@compute @workgroup_size(WG_SIZE)
+fn main(
+    @builtin(workgroup_id) wid: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_id) lid: vec3<u32>,
+) {
+    sumPotentials(wid, nwg, lid, AT_FORCE);
+}
+
+@compute @workgroup_size(WG_SIZE)
+fn weights(
+    @builtin(workgroup_id) wid: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_id) lid: vec3<u32>,
+) {
+    sumPotentials(wid, nwg, lid, AT_WEIGHTS);
+}
+
+@compute @workgroup_size(WG_SIZE)
+fn midpoint(
+    @builtin(workgroup_id) wid: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_id) lid: vec3<u32>,
+) {
+    sumPotentials(wid, nwg, lid, AT_MIDPOINT);
+}
+
+/**
+ * For the ledger (compute-stats.wgsl), after the last substep's drift: Φ and Ψ of the bodies where
+ * they are now, so a body's energy and Newton's pair energy read the same positions. Writes only
+ * those two, which the next substep's pass rewrites before anything else reads them.
+ */
+@compute @workgroup_size(WG_SIZE)
+fn ledger(
+    @builtin(workgroup_id) wid: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_id) lid: vec3<u32>,
+) {
+    sumPotentials(wid, nwg, lid, AT_LEDGER);
+}
+
+/** Where a live body is at the pass's time: for the midpoint, half the substep along at its velocity in the field. */
+fn carried(i: u32, at: u32) -> vec2<f32> {
+    let p = particles[i];
+    var x = vec2(p.posX, p.posY);
+    if (at == AT_MIDPOINT) {
+        let pot = potentials[i];
+        x += metricVel(vec2(p.velWX, p.velWY), metricSN(pot.phi, pot.psi)) * (0.5 * uniforms.dt);
+    }
+    return x;
+}
+
+fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
+    let localIdx = lid.x % OBSERVERS;
+    let lane = lid.x / OBSERVERS;
+    let n = uniforms.aliveCount;
+    let gravOn = hasToggle0(GRAVITY_BIT);
+    let coulOn = hasToggle0(COULOMB_BIT);
+    let gmOn = hasToggle0(GRAVITOMAG_BIT);
+    let periodic = uniforms.boundaryMode == BOUND_LOOP;
+    // On the world-line clock: before the drift one substep back, at its midpoint half, after it now
+    let back = select(select(1.0, 0.5, at == AT_MIDPOINT), 0.0, at == AT_LEDGER);
+    let pairs = at == AT_MIDPOINT || at == AT_WEIGHTS;
+    let T = uniforms.simTime - back * uniforms.dt / uniforms.scaleA;
+
+    for (var groupBase = wid.x * OBSERVERS; groupBase < n; groupBase += nwg.x * OBSERVERS) {
+        let idx = groupBase + localIdx;
+        let alive = idx < n && (particles[min(idx, n - 1u)].flags & FLAG_ALIVE) != 0u;
+        var obs = vec2(0.0);
+        var obsR = 0.0;
+        if (alive) {
+            obs = carried(idx, at);
+            obsR = particleAux[idx].radius;
+        }
+
+        // At the force's time Φ, Ψ, ∇Φ (s2), ∇Ψ (s4) and Lense–Thirring; for the weights and at the
+        // midpoint Φ, Ψ, D (s2)
+        var phi = 0.0;
+        var psi = 0.0;
+        var s2 = vec2(0.0);
+        var s4 = vec2(0.0);
+        var lt = 0.0;
+
+        let numTiles = (n + TILE_SIZE - 1u) / TILE_SIZE;
+        for (var t: u32 = 0u; t < numTiles; t++) {
+            let k = lid.x;
+            let j = t * TILE_SIZE + k;
+            if (k < TILE_SIZE) {
+                var s: PotSource;
+                s.kind = 0u;
+                if (j < n) {
+                    let sp = particles[j];
+                    let aux = particleAux[j];
+                    let live = (sp.flags & FLAG_ALIVE) != 0u;
+                    // A removed body acts on from its death state unless a merge took its mass in
+                    let removed = !live && (sp.flags & FLAG_RETIRED) != 0u && (sp.flags & FLAG_ABSORBED) == 0u
+                                  && aux.deathMass > EPSILON;
+                    if ((live && sp.mass >= EPSILON) || removed) {
+                        var x = vec2(sp.posX, sp.posY);
+                        let wj = vec2(sp.velWX, sp.velWY);
+                        var v = flatVel(wj);
+                        // The force time's velocity (potentials.wgsl's main), or at the midpoint
+                        // the kicked w's in the force time's field
+                        var pv = vec2(derived[j].velX, derived[j].velY);
+                        if (live) {
+                            x = carried(j, at);
+                            if (at == AT_MIDPOINT) {
+                                let pj = potentials[j];
+                                pv = select(metricVel(wj, metricSN(pj.phi, pj.psi)), v, (sp.flags & FLAG_PRESCRIBED) != 0u);
+                            }
+                        } else {
+                            v = pv;
+                        }
+                        s.posX = x.x;
+                        s.posY = x.y;
+                        s.velX = v.x;
+                        s.velY = v.y;
+                        s.pvX = pv.x;
+                        s.pvY = pv.y;
+                        s.mass = select(aux.deathMass, sp.mass, live);
+                        s.charge = sp.charge;
+                        s.angMomentum = select(0.0, derived[j].angMomentum, live);
+                        s.radius = aux.radius;
+                        s.tMark = select(aux.deathTime, bitcast<f32>(wlMeta[j * WL_META_STRIDE + 2u]), live);
+                        s.kind = select(2u, 1u, live);
+                    }
+                }
+                tile[k] = s;
+            }
+            workgroupBarrier();
+
+            if (alive) {
+                for (var jj: u32 = lane; jj < TILE_SIZE; jj += LANES) {
+                    let sIdx = t * TILE_SIZE + jj;
+                    if (sIdx >= n || sIdx == idx) { continue; }
+                    let s = tile[jj];
+                    if (s.kind == 0u) { continue; }
+                    let sVel = vec2(s.velX, s.velY);
+                    let g = nearSource(obs, vec2(s.posX, s.posY), sVel, s.tMark, s.kind == 2u, T,
+                                       periodic, uniforms.domainW, uniforms.domainH, uniforms.topologyMode, uniforms.scaleA);
+                    if (g.z < 0.5) { continue; }
+                    let kr = kernel(length(g.xy), obsR + s.radius);
+                    phi += s.mass * kr.x;
+                    psi += s.charge * kr.x;
+                    if (pairs) {
+                        s2 += pairD(-g.xy, vec2(s.pvX, s.pvY), s.mass, kr);
+                    } else {
+                        s2 += s.mass * kr.y * g.xy;
+                        s4 += s.charge * kr.y * g.xy;
+                        lt -= s.angMomentum * kr.y;
+                    }
+                }
+            }
+            workgroupBarrier();
+        }
+
+        // Add the lanes' sums, in lane order
+        laneSums[lid.x] = array<f32, 8>(phi, psi, s2.x, s2.y, s4.x, s4.y, lt, 0.0);
+        workgroupBarrier();
+        if (lane == 0u) {
+            var tot = laneSums[localIdx];
+            for (var l = 1u; l < LANES; l++) {
+                let o = laneSums[l * OBSERVERS + localIdx];
+                for (var c = 0u; c < 7u; c++) { tot[c] += o[c]; }
+            }
+            laneSums[localIdx] = tot;
+        }
+        workgroupBarrier();
+
+        if (alive && lane == 0u) {
+            let sums = laneSums[localIdx];
+            // The metric reads Φ and Ψ only where their laws act
+            let sPhi = select(0.0, sums[0], gravOn);
+            let sPsi = select(0.0, sums[1], gravOn && coulOn);
+            if (at == AT_LEDGER) {
+                if (sPhi == sPhi && sPsi == sPsi) {
+                    potentials[idx].phi = sPhi;
+                    potentials[idx].psi = sPsi;
+                }
+            } else if (at == AT_WEIGHTS) {
+                // The pairs' share of the weights, at the force time's momentum and field
+                let p = particles[idx];
+                let D = vec2(sums[2], sums[3]);
+                if (gravOn && (p.flags & FLAG_PRESCRIBED) == 0u && D.x == D.x && D.y == D.y) {
+                    let pot = potentials[idx];
+                    let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
+                    let dlk = pairWeights(p.mass, w, pot.phi, pot.psi, D);
+                    if (dlk.x == dlk.x && dlk.y == dlk.y) {
+                        potentials[idx].lambda = pot.lambda + dlk.x;
+                        potentials[idx].kappa = pot.kappa + dlk.y;
+                    }
+                }
+            } else if (at == AT_MIDPOINT) {
+                let D = select(vec2(0.0), vec2(sums[2], sums[3]), gravOn);
+                if (sPhi == sPhi && sPsi == sPsi && D.x == D.x && D.y == D.y) {
+                    potentials[idx].phiMid = sPhi;
+                    potentials[idx].psiMid = sPsi;
+                    potentials[idx].drift = D;
+                }
+            } else {
+                let p = particles[idx];
+                let m = max(p.mass, EPSILON);
+                var out: Potentials;
+                out.phi = sPhi;
+                out.psi = sPsi;
+                let gradPhi = select(vec2(0.0), vec2(sums[2], sums[3]), gravOn);
+                let gradPsi = select(vec2(0.0), vec2(sums[4], sums[5]), coulOn);
+                out.lenseThirring = select(0.0, sums[6], gmOn);
+                out.accel = gradPhi - (p.charge / m) * gradPsi
+                          + vec2(uniforms.extGx, uniforms.extGy) + (p.charge / m) * vec2(uniforms.extEx, uniforms.extEy);
+                // w at the force's time, and the velocity and weights there; the midpoint's
+                // fields hold the force time's until the midpoint entry writes them
+                let prescribed = (p.flags & FLAG_PRESCRIBED) != 0u;
+                let w = forceTimeW(p, out.accel, uniforms.kickDt, uniforms.dt);
+                let sn = metricSN(out.phi, out.psi);
+                var v = metricVel(w, sn);
+                if (prescribed) { v = flatVel(w); }
+                let lk = select(vec2(0.0), metricWeights(p.mass, p.charge, w, out.phi, out.psi, coulOn), gravOn);
+                out.lambda = lk.x;
+                out.kappa = lk.y;
+                out.phiMid = out.phi;
+                out.psiMid = out.psi;
+                out.drift = vec2(0.0);
+                out._pad = 0.0;
+                let bad = out.phi != out.phi || out.lambda != out.lambda || v.x != v.x || v.y != v.y;
+                if (!bad) {
+                    potentials[idx] = out;
+                    var d = derived[idx];
+                    d.velX = v.x;
+                    d.velY = v.y;
+                    derived[idx] = d;
+                }
+            }
+        }
+        workgroupBarrier();
+    }
+}

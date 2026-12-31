@@ -13,7 +13,6 @@ export function createPhysicsSettings() {
         relativityEnabled: true,
         radiationEnabled: true,
         blackHoleEnabled: false,
-        onePNEnabled: true,
         yukawaEnabled: false,
         dilatonEnabled: false,
         expansionEnabled: false,

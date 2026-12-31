@@ -216,8 +216,8 @@ class Simulation {
             fbMagneticVal: document.getElementById('fb-magnetic-val'),
             fbGravitomag: document.getElementById('fb-gravitomag'),
             fbGravitomagVal: document.getElementById('fb-gravitomag-val'),
-            fb1pn: document.getElementById('fb-1pn'),
-            fb1pnVal: document.getElementById('fb-1pn-val'),
+            fbPn: document.getElementById('fb-pn'),
+            fbPnVal: document.getElementById('fb-pn-val'),
             fbSpincurv: document.getElementById('fb-spincurv'),
             fbSpincurvVal: document.getElementById('fb-spincurv-val'),
             fbRadiation: document.getElementById('fb-radiation'),
@@ -241,7 +241,7 @@ class Simulation {
         // Pre-allocated render options objects (avoid per-frame allocation)
         this._enabledForces = {
             gravity: false, coulomb: false, magnetic: false, gravitomag: false,
-            onePN: false, spinOrbit: false, radiation: false, yukawa: false,
+            nearZone: false, spinOrbit: false, radiation: false, yukawa: false,
             external: false, higgs: false, dilaton: false,
         };
         this._renderOpts = {

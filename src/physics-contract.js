@@ -14,7 +14,6 @@ export const TOGGLE_KEYS = Object.freeze([
     'relativityEnabled',
     'radiationEnabled',
     'blackHoleEnabled',
-    'onePNEnabled',
     'yukawaEnabled',
     'dilatonEnabled',
     'expansionEnabled',

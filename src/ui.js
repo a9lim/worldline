@@ -22,11 +22,10 @@ const LAWS = [
     ['radiationEnabled', (s) => s.gravityEnabled || s.coulombEnabled || s.yukawaEnabled],
     ['blackHoleEnabled', (s) => s.relativityEnabled && s.gravityEnabled],
     ['dilatonEnabled', (s) => s.coulombEnabled || s.blackHoleEnabled],
-    ['onePNEnabled', (s) => s.relativityEnabled && (s.gravityEnabled || s.yukawaEnabled)],
     ['quantaInterEnabled', (s) => s.gravityEnabled || s.coulombEnabled],
 ];
 
-// The ticks over store keys (relativity and 1PN are the Mechanics choice, expansion the Universe)
+// The ticks over store keys (relativity is the Mechanics choice, expansion the Universe)
 const TICKS = {
     'gravity-toggle': 'gravityEnabled', 'coulomb-toggle': 'coulombEnabled',
     'yukawa-toggle': 'yukawaEnabled',
@@ -142,12 +141,11 @@ export function setupUI(sim) {
 
     // ═══ Laws ═══
 
-    // ─── Mechanics: Newton, relativity (signal delay), or relativity with the 1PN forces ───
+    // ─── Mechanics: Newton, or relativity (the near zone's metric, signal delay, magnetism) ───
     const mechChoice = $('mechanics-choice');
-    const mechOf = () => S.relativityEnabled ? (S.onePNEnabled ? 'onepn' : 'relativity') : 'newton';
+    const mechOf = () => S.relativityEnabled ? 'relativity' : 'newton';
     bindChoice(mechChoice, (v) => {
-        S.relativityEnabled = v !== 'newton';
-        S.onePNEnabled = v === 'onepn';
+        S.relativityEnabled = v === 'relativity';
         update();
         sim._dirty = true;
     });
@@ -326,7 +324,6 @@ export function setupUI(sim) {
             el.closest('.tick').classList.toggle('ctrl-disabled', el.disabled);
         }
         showChoice(mechChoice, mechOf());
-        enableChoice(mechChoice, 'onepn', S.gravityEnabled || S.yukawaEnabled);
 
         showChoice(collisionChoice, COL_NAMES[sim.collisionMode]);
         for (const v of COL_NAMES) enableChoice(collisionChoice, v, !S.blackHoleEnabled || v === 'merge');

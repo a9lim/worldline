@@ -52,6 +52,7 @@ src/caption.js, scene-key.js   the caption and the key
 src/overlay.js, field-atlas.js the 2D canvas: field contours and lines, scale bar, box
 src/worlds.js            the two worlds (lab, cosmos): openings as data, loadScene(), loadWorld()
 src/prescribed.js        prescribed world lines (the CPU reference shared-prescribed.wgsl must match)
+src/kernel.js, metric.js the compact kernel; near-zone gravity's Hamiltonian (CPU copies of the WGSL)
 src/frames.js, frame-panel.js, streak.js, radar.js   observers, Seen's streak plate, radar
 src/cosmology.js, quench.js, lens-panel.js           a(t); the Higgs quench; the backdrop and probe
 src/save-load.js, stats-display.js                   saves; the Measure tab's ledger
@@ -114,7 +115,8 @@ tools/                   benchmarks, screenshots, colour-vision checks
   from 0.1 to 0.5 at the 4096 cap, held to 1152. 1536 is the open-domain crossover at θ = 0.1, where
   the walk is 0.01% from pairwise. Periodic domains stay pairwise (the walk gains at most a third
   and near 4000 uniform bodies sometimes takes 5–6 ms against 0.75, cause not isolated), and so does
-  everything under Relativity, since a node's aggregate has no world line.
+  everything under Relativity until roadmap step 4 part 5: a charge's field needs its world line,
+  and the gate and the bodies' weights need aggregates of their own (DERIVATIONS §3).
 - **Prescribed curves are evaluated twice**, in `src/prescribed.js` and `shared-prescribed.wgsl`,
   which must agree (the oracle page compares them; `tests/prescribed.test.mjs` checks the JS is
   kinematics). The pass puts each body back on its curve after everything that moves it and before
@@ -150,7 +152,10 @@ tools/                   benchmarks, screenshots, colour-vision checks
   `MERGE_RESULT_SIZE`, `collision`, `merge-photons` and the field-excitation upload); the stats
   layout is at the top of `compute-stats.wgsl`.
 - A force-law change touches `pair-force`, `forces-tree`, `compute-stats` (its energy) and
-  `heatmap.wgsl`, and `effective-potential.js`; a 1PN change only `shared-1pn.wgsl`.
+  `heatmap.wgsl`, and `effective-potential.js`. Near-zone gravity under Relativity lives in
+  `shared-metric.wgsl` and `potentials.wgsl`, with `src/metric.js` its CPU copy: the two agree term
+  for term, and `tests/metric.test.mjs` checks the copy against finite differences of H, which is
+  where a sign slip in a derivative shows (the GPU then agrees with a wrong reference).
 - WGSL: merges guard with `mass <= EPSILON` because pairs race; NaN guards precede global writes;
   premultiplied alpha; one buffer never fills two writable bindings of a dispatch; a dispatch can't
   read its indirect size from a buffer it writes.

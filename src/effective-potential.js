@@ -1,9 +1,13 @@
 // ─── Effective Potential Plot ───
-// V_eff(r) = V(r) + L²/(2μr²) for the selected particle vs the most massive other body.
+// V_eff(r) = V(r) + L²/(2μr²) for the selected particle vs the most massive other body. Under
+// Relativity the reduced body moves in the reference's metric (src/metric.js), so gravity and the
+// barrier are one term, μ[(N/S)√(1 + (L/μrS)²) − 1] with the charge's dressing: the exact
+// effective potential of a test body in isotropic Reissner–Nordström, on the kernel.
 // Fed from the GPU stats readback; draws curve + current-position marker on a sidebar canvas.
 
-import { TWO_PI, YUKAWA_COUPLING, BOUND_LOOP, BH_PW_MIN_GAP, blackHoleRadialTerms } from './config.js';
+import { TWO_PI, YUKAWA_COUPLING, BOUND_LOOP } from './config.js';
 import { kernel, kernelYukawa, bodyRadius } from './kernel.js';
+import { bodyMetric, metricW } from './metric.js';
 import { minImage } from './topology.js';
 import { drawPlotLabels } from './plot-labels.js';
 import { relativitySectors } from './physics-contract.js';
@@ -86,17 +90,23 @@ export default class EffectivePotentialPlot {
         const dvx = sel.velX - ref.velX;
         const dvy = sel.velY - ref.velY;
 
-        // Angular momentum (scalar in 2D): L = μ * (r × v)
-        const mu = (sel.mass * ref.mass) / (sel.mass + ref.mass); // reduced mass
-        const Lz = mu * (dx * dvy - dy * dvx);
-
         // Toggle state
         const grav = physics.gravityEnabled;
         const coul = physics.coulombEnabled;
+        const rel = physics.relativityEnabled;
         const { magnetic: mag, gravitomag: gm } = relativitySectors(physics);
         const yuk = physics.yukawaEnabled;
         // The forces' compact kernel at the pair's contact distance
         const h = (sel.radius ?? bodyRadius(sel.mass)) + (ref.radius ?? bodyRadius(ref.mass));
+
+        // Angular momentum (scalar in 2D): L = μ (r × v), or μ (r × w) in the reference's metric
+        const mu = (sel.mass * ref.mass) / (sel.mass + ref.mass); // reduced mass
+        let wRel = [dvx, dvy];
+        if (rel) {
+            const K = kernel(r, h)[0];
+            wRel = metricW(wRel, grav ? ref.mass * K : 0, grav && coul ? ref.charge * K : 0);
+        }
+        const Lz = mu * (dx * wRel[1] - dy * wRel[0]);
 
         // Magnetic/GM moments (cached per-substep in computeAllForces)
         const selMu = sel.magMoment;
@@ -105,9 +115,7 @@ export default class EffectivePotentialPlot {
         const refL = ref.angMomentum;
 
         // Sample range: 0.5 to 4× current separation (clamped)
-        const rMin = physics.blackHoleEnabled
-            ? Math.max(ref.radius + BH_PW_MIN_GAP, 0.1)
-            : Math.max(h * 0.25, r * 0.1);
+        const rMin = Math.max(h * 0.25, r * 0.1);
         const rMax = Math.max(r * 4, rMin * 10);
 
         for (let i = 0; i < N_SAMPLES; i++) {
@@ -134,16 +142,18 @@ export default class EffectivePotentialPlot {
 
         let v = 0;
 
-        // Centrifugal barrier: L²/(2μr²)
-        if (mu > 0) v += (Lz * Lz) / (2 * mu * r * r);
-
-        // Gravitational: Newtonian normally; Paczynski-Wiita in BH mode.
-        if (grav) {
-            if (physics.blackHoleEnabled) {
-                v -= sel.mass * ref.mass * blackHoleRadialTerms(r * r, ref.mass, ref.charge, ref.angMomentum).invPotential;
-            } else {
-                v -= sel.mass * ref.mass * invR;
-            }
+        if (physics.relativityEnabled) {
+            // The reduced body in the reference's metric: gravity and the barrier together
+            const phi = grav ? ref.mass * invR : 0;
+            const psi = grav && coul ? ref.charge * invR : 0;
+            const { S, N } = bodyMetric(phi, psi);
+            const l = mu > 0 ? Lz / (mu * r * S) : 0;
+            v += mu * ((N / S) * Math.sqrt(1 + l * l) - 1);
+            if (coul) v += sel.charge * psi * (1 / S - 1);
+        } else {
+            // Centrifugal barrier L²/(2μr²), Newton's gravity
+            if (mu > 0) v += (Lz * Lz) / (2 * mu * r * r);
+            if (grav) v -= sel.mass * ref.mass * invR;
         }
 
         // Coulomb: +q₁q₂/r

@@ -8,7 +8,7 @@
 
 const REF_KEYS = [
     'gravity', 'coulomb', 'frames', 'lensing', 'radiation',
-    'onepn', 'blackhole', 'kugelblitz', 'yukawa', 'dilaton', 'higgs',
+    'nearzone', 'blackhole', 'kugelblitz', 'yukawa', 'dilaton', 'higgs',
     'expansion', 'barneshut', 'collision', 'boundary',
     'topology', 'external', 'spin', 'charge', 'energy', 'pion',
     'fieldExcitation', 'conserved',
@@ -31,9 +31,9 @@ function _entry(key) {
 const _registry = {};
 for (let i = 0; i < REF_KEYS.length; i++) _registry[REF_KEYS[i]] = _entry(REF_KEYS[i]);
 
-// Magnetism, gravitomagnetism and spin–orbit come with Relativity and have no switches of their
-// own, so their pages follow Relativity's on one page.
-const WITH_RELATIVITY = ['magnetic', 'gravitomag', 'spinorbit'];
+// Near-zone gravity, magnetism, gravitomagnetism and spin–orbit come with Relativity and have no
+// switches of their own, so their pages follow Relativity's on one page.
+const WITH_RELATIVITY = ['nearzone', 'magnetic', 'gravitomag', 'spinorbit'];
 _registry.relativity = {
     get title() { return _t('ref.relativity.title'); },
     get body() {

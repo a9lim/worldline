@@ -1,5 +1,9 @@
-// Boris drift: derive coordinate velocity from proper velocity, then update position.
-// vel = w / sqrt(1 + w^2) when relativity on, vel = w when off.
+// Boris drift: derive coordinate velocity from the stored w, then update position.
+// Without Relativity v = w. With it w is the canonical momentum per mass and v = ∂H/∂P, the test
+// body's (N/S³)·w/G in the others' field less the pairs' share D (shared-metric.wgsl's driftVel),
+// read at the drift's midpoint, where potentials.wgsl's midpoint entry sums Φ, Ψ and D after the
+// kick, which keeps the step second order where the field changes along the path and the
+// sources move. worldline.wgsl's coverOf takes the same velocity.
 // Reads/writes position and proper velocity from packed ParticleState struct.
 // Writes coordinate velocity to packed ParticleDerived struct.
 
@@ -7,6 +11,7 @@
 @group(0) @binding(1) var<storage, read_write> particles: array<ParticleState>;
 @group(0) @binding(2) var<storage, read_write> derived: array<ParticleDerived>;
 @group(0) @binding(3) var<storage, read_write> allForces: array<AllForces>;
+@group(0) @binding(4) var<storage, read_write> potentials: array<Potentials>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -17,9 +22,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let wx = particles[idx].velWX;
     let wy = particles[idx].velWY;
     let relOn = hasToggle0(RELATIVITY_BIT);
-    let invG = select(1.0, 1.0 / sqrt(1.0 + wx * wx + wy * wy), relOn);
-    let vx = wx * invG;
-    let vy = wy * invG;
+    var v = vec2(wx, wy);
+    if (relOn) { v = driftVelocity(vec2(wx, wy), potentials[idx]); }
+    let vx = v.x;
+    let vy = v.y;
 
     // Store coordinate velocity in derived struct for next substep's force computation
     // NaN guard — freeze velocity rather than propagate corruption to Boris rotation / spin-orbit

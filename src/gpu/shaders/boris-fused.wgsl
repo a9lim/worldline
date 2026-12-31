@@ -13,6 +13,7 @@
 @group(0) @binding(1) var<storage, read_write> particles: array<ParticleState>;
 @group(0) @binding(2) var<storage, read_write> allForces: array<AllForces>;
 @group(0) @binding(3) var<storage, read_write> stepRate: array<atomic<u32>>;
+@group(0) @binding(4) var<storage, read_write> potentials: array<Potentials>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -45,7 +46,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let hasGM = hasToggle0(GRAVITOMAG_BIT);
     let q = particles[idx].charge;
     let relOn = hasToggle0(RELATIVITY_BIT);
-    // The turn rate ω = 2|t|/γ (the rotation is 2·atan(t·dt/γ))
+    // The turn rate ω = 2|t|/γ (the rotation is 2·atan(t·dt/γ)), with γ = |w|/|v|: G·S³/N in the
+    // others' field (shared-metric.wgsl), √(1 + w²) in empty space
     var omega: f32 = 0.0;
 
     if (hasMag || hasGM) {
@@ -57,7 +59,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (hasGM) { t += 2.0 * totalBgz; }
 
         if (t != 0.0) {
-            let gamma = select(1.0, sqrt(1.0 + wx * wx + wy * wy), relOn);
+            var gamma = 1.0;
+            if (relOn) {
+                let sn = metricSN(potentials[idx].phi, potentials[idx].psi);
+                gamma = metricG(vec2(wx, wy), sn) * sn.x * sn.x * sn.x / sn.y;
+            }
             omega = 2.0 * abs(t) / gamma;
             t *= dt / gamma;
             let s = 2.0 * t / (1.0 + t * t);

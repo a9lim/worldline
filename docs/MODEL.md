@@ -32,21 +32,60 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   K is C³ at both joints; a force reads g3 = −K′/r (1/r³ outside), a dipole or a jerk g5 = −g3′/r
   and g7, and a Liénard–Wiechert field the enclosed fraction u³G3. It replaced Plummer's
   ε = 8 (2026-12-30), which left gravity 20% short of Newton's at r = 20.
-- **Gravity** is Newtonian on the kernel, F = m₁m₂ g3 r, and the same K in the potential and the
-  lapse, so they agree.
+- **Gravity** without Relativity is Newtonian on the kernel, F = m₁m₂ g3 r, and the same K in the
+  potential. Under Relativity it is near-zone gravity (below).
+- **Near-zone gravity** (Relativity with Gravity; DERIVATIONS §4, `shared-metric.wgsl`,
+  `src/metric.js`) is the resummed Lagrangian: each body moves as a test body in isotropic
+  Reissner–Nordström set by the others' potentials Φ = Σ mK and Ψ = Σ qK,
+  ds² = −(N/S)²dt² + S²dx² with S = (1 + Φ/2)² − Ψ²/4 and N = 1 − (Φ² − Ψ²)/4, and each pair adds
+  EIH's velocity terms on the kernel, m_a m_b v_aᵀM v_b with M = −(7/2)K·1 + ½(K′/r)·r⊗r. Its 1PN
+  truncation is N-body EIH with Bažański's mixed terms; it is exact for a test body about one
+  hole and for extremal bodies (q = m) at rest, and for comparable masses wrong at 2PN by roughly
+  16ν in the circular-orbit energy's c₂. A charge's Coulomb part is Liénard–Wiechert's, and the
+  metric carries only its gravitational dressing qΨ(1/S − 1).
+- **It runs as a Hamiltonian,** the Lagrangian's Legendre transform to first order in the pairs'
+  terms (they differ at 2PN): H = Σ h_a(P_a; Φ_a, Ψ_a) − Σ_pairs m_a m_c v_aᵀM v_c, with
+  h = m(N/S)G + qΨ(1/S − 1) + ½mΦ and G = √(1 + w²/S²). The stored w is P/m, the canonical
+  momentum per mass, so the bodies' velocities are v = ∂h/∂P = (N/S³)w/G, and the pairs read them.
+  Hamilton's equations need no accelerations, so the energy and Σ m w hold as the forces act, for
+  any number of bodies, and gravity has no field momentum. The force at fixed P is the two-pass
+  static sum Σ_c ∇K·[λ_a m_c + κ_a q_c + λ_c m_a + κ_c q_a], its weights λ = −∂H/∂Φ and κ = −∂H/∂Ψ
+  including the pairs' share (v depends on Φ and Ψ), plus the pairs' position force at fixed v; the
+  drift is dx/dt = v − (∂v/∂w)·D with D = Σ_c m_c(αK v_c + β(K′/r)(r·v_c)r). The passes
+  (`potentials.wgsl`): Φ and Ψ, then D and the pairs' weights, before the force; after the kick,
+  Φ, Ψ and D again at the drift's midpoint, the sources' velocities read in their force-time Φ
+  and Ψ, which is second order (D from momenta predicted before the kick was first order, an
+  eccentric binary at M/r = 0.1 swinging 1.2% on steps of 1/16).
+- **Two readings it replaced.** The Lagrangian with its source accelerations order-reduced by
+  Newton's left the ledger 14% off at a periapsis with M/r = 0.1. With the pairs reading each
+  body's flat w/√(1 + w²), a body frozen near a horizon (v → 0 as w grows) read as moving at nearly
+  c, and through the pairs' terms it flung its partner to 0.45c, the ledger 15% off through a
+  plunge; read in the metric, the plunge oracle holds 3.7% through Φ ≈ 6.
+- **The floor.** N reaches 0 at Φ = 2 (Ψ = 0), the horizon of isotropic coordinates, where v
+  freezes as w diverges. With R = ∛m every body heavier than about 2.8 has that horizon outside its
+  radius, and K(0) = 2.8/h puts Φ past 2 at the core of anything of mass 2 or more. Below 0.1, S and
+  N continue as 0.1·exp(x/0.1 − 1), C¹ and positive, and the weights take the chain rule, so H stays
+  exact and conserved: a body that falls that deep slows nearly to rest instead of passing a
+  singularity. Above it, past Φ ≈ 1.9 and so well inside the photon sphere (Φ ≈ 0.54), the metric
+  is exact. What happens past the floor is in Known faults.
 - **Velocity- and spin-dependent forces come with Relativity:** magnetism, gravitomagnetism and
   spin–orbit have no switches of their own (2026-12-30), since they are what Coulomb and Newton
   become in motion. Without Relativity the laws are at rest-frame order, and only the external B_z
   acts magnetically.
 - **Gravitomagnetism** (signs in the convention r = source − observer, F = q v × B + 4m v × Bg):
-  a moving mass gives `Bgz = +m (v × r)_z/r³` (parallel mass currents repel; 4m v × Bg is exactly
-  EIH's v₁·v₂ sector), a spinning mass `Bgz = +J/(2r³)` (prograde orbits slow, Ω = Ω_K − J/r³), and
-  the gravitomagnetic dipole force +3L₁L₂/r⁴ attracts, and a frame-dragging torque.
+  a moving mass's pull on orbits is EIH's v₁·v₂ sector, which the pairs' terms carry, so its field
+  `Bgz = +m (v × r)_z/r³` (parallel mass currents repel) acts only through its gradient, on spins.
+  A spinning mass gives `Bgz = +J/(2r³)`, turned by Boris as 4m v × Bg (prograde orbits slow,
+  Ω = Ω_K − J/r³); the gravitomagnetic dipole force +3L₁L₂/r⁴ attracts; and a frame-dragging torque.
 - **Electromagnetism:** a moving charge gives `Bz = −q (v × r)_z/r³` (parallel currents attract), a
   spin dipole `Bz = −μ/r³` (aligned dipoles side by side repel, −3μ₁μ₂/r⁴). Spin–orbit applies
   F = μ∇Bz and F = +2L∇Bgz from the moving sources' gradients only, since the dipole–dipole terms
   already carry spin–spin.
 - **Yukawa:** V = −g·m₁m₂ K e^{−μρ} with ρ = 1/K (r outside contact), the pion mass μ its range.
+  Under Relativity it adds scalar Breit, the O(v²) terms of massive scalar exchange with the scalar
+  sourced by m/γ (Chen, Tu and Wang 2021), its acceleration terms order-reduced with the two-body
+  Yukawa accelerations: a direct force beside the Hamiltonian, which breaks Newton's third law at
+  O(v²) and holds a pair's energy to its order only.
 - **External fields:** uniform g, E and B_z, independent of the force toggles, doing work the ledger
   doesn't book.
 - **Tidal locking** is a phenomenological torque toward synchronous rotation; no conservative
@@ -58,13 +97,13 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 ## Signal delay
 
-- With Relativity on, every source acts from its delayed state, the point where its recorded world
-  line crosses the observer's past light cone.
+- With Relativity on, charges act from their delayed states, the point where a source's recorded
+  world line crosses the observer's past light cone; the other laws are near-zone (below).
 - **The record** is a ring of samples, one every 1/8 of the world-line clock. A free body's sample
   is centred on the substep that crosses its mark: where it was at the substep's start, the mean
   of the proper velocities it began and ended with, and their difference over the substep as
   dw/dt. So a sample's acceleration is everything the integrator did (the kick, the magnetic and
-  gravitomagnetic turn, spin–orbit, radiation reaction, 1PN's correction, contact), and an impulse
+  gravitomagnetic turn, spin–orbit, radiation reaction, contact), and an impulse
   inside a substep is spread over it. A prescribed body's sample is its curve's exact state, and a
   merge is a break: two samples at one time, which no segment spans.
 - **Between samples every reader takes one curve** (signal delay, the frames' slices, Seen, the
@@ -80,24 +119,24 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   moving charge's field is its rest-frame kernel field boosted, and κ = 1 − n̂·β floored at
   `LW_KAPPA_MIN` (1/κ³ ≤ 100), which suppresses the forward field of sources above about 0.78c. At
   O(v²) the field about the present position is Darwin's, which is the energy the stats book.
-- **Gravity, Yukawa and the dipole forces** are their static forms at the delayed position times
-  the toy aberration factor min((1 − n̂·v)⁻³, 100); the Bg fields, frame drag, tidal torque,
-  spin–orbit and 1PN take the delayed state without it. This is a toy: gravity's aberration
-  cancels against its velocity-dependent terms (Carlip 2000), so delay without them is wrong at
-  O(v), which is why an inspiral gains energy under it.
-- **1PN** (with Relativity): the harmonic-gauge two-body EIH acceleration;
-  Bažański's mixed gravity–Coulomb term (Majumdar–Papapetrou balance is exactly zero); scalar
-  Breit with Yukawa. The relativistic momentum update gets EIH's coordinate acceleration through
-  the compensation +½v²a_N + v(v·a_N), the 1PN expansion of dw/dt = γ[a + γ²(v·a)v]. The forces are
-  order-reduced Euler–Lagrange forces, so they break Newton's third law (a static pair's
-  F₁ + F₂ = m₁m₂(m₁ − m₂)/r³), and the three-body G² terms are missing. EIH on top of delayed
-  Newtonian gravity counts the delay twice, so 1PN's accuracy is void while gravity is delayed.
+- **Everything else is near-zone, at equal times** (DERIVATIONS §3): gravity, Yukawa, the dipoles,
+  the Bg fields, frame drag, the tidal torque and spin–orbit act from present positions, which is
+  signal delay expanded rather than dropped, since in the near zone the delayed field's
+  time-symmetric part is EIH and its time-odd part the 2.5PN reaction (roadmap step 5). The toy
+  they replaced, the static law at the delayed position times (1 − n̂·v)⁻³, pumped energy into
+  orbits at O(v): an equal-mass binary at v = 0.16 lost 80% of its binding in one orbit.
+- **The gate:** a source acts on a body once light from its creation has reached it, and a
+  removed source acts from its death state continued in uniform motion until light from its
+  removal has passed (`nearSource`, minimum images on a torus). Gates open at different times in
+  the two directions, so a new body feels the old ones at once and pulls on each only as its
+  light arrives, and Newton's third law fails for that light-crossing, as it physically does.
 
 ## Clocks and spin
 
-- dτ = dt·√max(0, 1 + 2Φ_N − v²), Φ_N on the kernel like the force: the additive weak-field
-  lapse. Outside contact it is Schwarzschild's static lapse √(1 − 2M/r), and on a circular orbit it gives
-  Schwarzschild's √(1 − 3M/r). Field gravity and Paczyński–Wiita are not in it.
+- With Relativity, dτ/dt = √(A − Bv²) = N/(S·G) in the others' metric, at the drift's midpoint:
+  exact for a free clock, a static clock near one Reissner–Nordström mass and its circular orbits
+  (√(1 − 3M/R) for Schwarzschild, R areal), and the 1PN lapse of many bodies. Field gravity is not
+  in it. Without Relativity clocks run at 1.
 - The spoke angle is a transported axis: θ advances at the rest-frame rate ω (Ω_H for a hole) plus
   Thomas precession (γ²/(γ + 1))(a × v) from the **non-gravitational** acceleration only (gravity's
   share is the geodetic term), geodetic −(3/2)(g × v), and Lense–Thirring Σ −J/r³.
@@ -126,9 +165,14 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 - The horizon is Kerr–Newman, r₊ = M + √(M² − a² − Q²) with a = J/M; super-extremal inputs clamp to
   r₊ = M, an effective radius for stable evolution, not a naked-singularity model.
-- Gravity among holes is Paczyński–Wiita, Φ = −M/(r − r₊), unsoftened: pseudo-Newtonian, not a
-  geodesic solve. Under the relativistic kinetics it runs with, its marginally bound and stable
-  radii are 4.732M and 7.212M, not the textbook 4M and 6M.
+- Gravity about a hole is near-zone gravity like any body's (Paczyński–Wiita went with part 4,
+  2026-12-30), so a test body moves on its geodesic in isotropic coordinates: horizon at r = M/2,
+  photon sphere (2 + √3)M/2 ≈ 1.866M, marginally bound 2.914M, ISCO 4.949M (areal 2M, 3M, 4M, 6M).
+  The hole's radius is still r₊, about 2M in these coordinates, so a body touches at r₊ + R, just
+  outside the photon sphere; roadmap step 4 part 8 moves capture onto it.
+- A merge takes the flat four-momentum m√(1 + w²) of the two canonical momenta. Near a hole w
+  grows as the body falls, so the merged mass keeps the infall's energy without the potential that
+  paid for it, and a capture creates energy until part 8 closes it once at capture.
 - **Hawking:** Kerr–Newman temperature and Stefan–Boltzmann power (Schwarzschild P = 1/(15360πM²)),
   none at extremality, on the hole's clock; below `MIN_MASS` the hole ends in two back-to-back
   photons.
@@ -246,7 +290,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 ## The ledger
 
 E is rest plus kinetic, spin, each force's conserved energy (T + V; with Relativity, Darwin's
-+(q₁q₂/2r)[v₁·v₂ + (n̂·v₁)(n̂·v₂)]; with 1PN, the two-body EIH, Bažański and Breit energies), the
++(q₁q₂/2r)[v₁·v₂ + (n̂·v₁)(n̂·v₂)] for charges, scalar Breit's for Yukawa, and with Gravity the
+Hamiltonian itself: each body's h − m less Newton's −½mΦ as kinetic, Newton's pair energy and the
+pairs' velocity terms as potential, all at the momenta synced to the positions), the
 fields' slab energy, and radiated energy (the pools, pending accumulators, and what the pool culls
 remove). Not booked: the external fields' work, damping, the bath and the quench, contact friction,
 walls and despawns, gravity between quanta, photon lensing's recoil, and charge (there is no charge
@@ -255,14 +301,22 @@ drift there means nothing.
 
 ## Known faults
 
-- An equal-mass binary at v = 0.16 loses 80% of its binding energy per orbit, and gravity's toy
-  delay makes an inspiral gain energy.
-- With 1PN inside contact a planet escapes at once; a dense Yukawa well drove bodies to about 3c.
+- **Past the floor** (Φ ≳ 1.9, a body through the core of a mass of 2 or more) a body freezes
+  while its w grows, and carries momentum at almost no cost in energy, which it spends on leaving:
+  a crowd whose M/R passes about 1 (300 bodies of M = 30 within R ≈ 19, a hole by any measure)
+  runs away, w to 10⁵ and the ledger off by the whole binding; the model before part 4 ran away
+  there too. Three ways out, a9's to choose: leave it, capture every body that reaches the floor under Relativity and
+  Gravity (part 8's rule made general), or saturate Φ, which bends the photon sphere's physics by
+  a few percent.
+- **The gate's transients aren't booked:** each one-way pair's work enters the ledger as it
+  happens, so six bodies at rest 8 from a centre drift +9.9% as their light crosses, then hold.
+  DERIVATIONS §3 meters the one-way work as its own column; it doesn't run yet.
+- **A spawn stores w = γv** of the velocity asked for, the flat reading, so near a mass a body
+  launches slower than the drag asked.
+- Without Relativity nothing caps the speed: a dense Yukawa well drove bodies to about 3c.
 - Within contact the Liénard–Wiechert softening of an accelerating charge is its rest-frame
   distance at the delayed point; Plummer's σ³ of the delayed distance was time-odd at O(v), and
   the kernel's enclosed fraction at γκR is exact for uniform motion.
-- Inside a horizon Paczyński–Wiita's gap pins and the force plateaus at about 16·m_i m_j; captures
-  turn the plateau's work into mass, and that loop is the runaway in crowded black-hole scenes.
 - An encounter that stiffens faster than its linear lookahead, a pair accelerating hard during
   the readback's lag, is integrated at the level chosen before it until the rate arrives.
 - A pool full of live quanta drops a multi-product event's products.
@@ -282,8 +336,8 @@ ratified 2026-12-30 (roadmap step 3, which records the reasons).
    1PN, magnetism and gravitomagnetism part of Relativity rather than switches of their own, so
    the Newtonian regime is rest-frame order; electromagnetism stays Liénard–Wiechert, the
    fields a slab's Klein–Gordon (the dilaton without the axion's Peccei–Quinn channel, the Higgs setting Yukawa's range), holes
-   Paczyński–Wiita under relativistic kinetics with its shifted radii stated until the resummed
-   Lagrangian of DERIVATIONS §4 replaces it in roadmap step 4 part 4. A fixed metric would
+   the resummed Lagrangian of DERIVATIONS §4, which replaced Paczyński–Wiita in roadmap step 4
+   part 4. A fixed metric would
    be its own regime, not blended with the many-body forces.
 3. **A closed ledger, certified independently:** each non-conservative exchange is metered at the
    operator that makes it and checked against an independently predicted number; checked against

@@ -12,8 +12,8 @@
 // A free body's sample is centred on the substep that crosses its mark (writeCentred): at the
 // substep's start, where it was then, with the mean of the proper velocities it started and
 // ended with and their difference as dw/dt. That difference is everything the substep did to
-// it (the kick, the magnetic and gravitomagnetic turn, spin–orbit, radiation reaction, 1PN's
-// correction, contact), so the curve the readers fit through the samples is the integrator's.
+// it (the kick, the magnetic and gravitomagnetic turn, spin–orbit, radiation reaction, contact),
+// so the curve the readers fit through the samples is the integrator's.
 // wlPrev holds each slot's state at the end of the last substep for this. A prescribed body's
 // sample is its curve's state now, exact; so is a body's first after its birth.
 //
@@ -28,6 +28,7 @@
 @group(0) @binding(2) var<storage, read> allForces: array<AllForces>;
 @group(0) @binding(3) var<storage, read> clocks: array<vec4<f32>>;
 @group(0) @binding(4) var<storage, read> particleAux: array<ParticleAux>;
+@group(0) @binding(5) var<storage, read> potentials: array<Potentials>;
 
 @group(1) @binding(0) var<storage, read_write> wlData: array<f32>;
 @group(1) @binding(1) var<storage, read_write> wlMeta: array<u32>;
@@ -65,7 +66,14 @@ fn appendSample(i: u32, s0: vec4<f32>, s1: vec4<f32>, s2: vec4<f32>) {
     wlMeta[metaBase + 1u] = min(count + 1u, WL_LEN);
 }
 
-/** Slot i's state now on the cover: position, proper velocity, θ and angw. */
+/**
+ * Slot i's state now on the cover: position, proper velocity, θ and angw. The proper velocity
+ * is the flat reading of the coordinate velocity, v/√(1 − v²), which every reader inverts. Under
+ * Relativity a free body's stored w is its kinetic momentum in the others' field
+ * (shared-metric.wgsl), so its velocity is the drift's reading of it (boris.wgsl), taken from w as
+ * it is now so that a bounce or a merge since the drift is in it; a prescribed body's w is its
+ * curve's.
+ */
 struct Cover {
     pos: vec2<f32>,
     w: vec2<f32>,
@@ -79,7 +87,10 @@ fn coverOf(i: u32) -> Cover {
     let th = clocks[i].z;
     var c: Cover;
     c.pos = deck.xy * vec2(p.posX, p.posY) / u.scaleA + deck.zw;
-    c.w = deck.xy * vec2(p.velWX, p.velWY);
+    var w = vec2(p.velWX, p.velWY);
+    let free = (p.flags & FLAG_PRESCRIBED) == 0u && (p.flags & FLAG_ALIVE) != 0u;
+    if (free && (u.toggles0 & RELATIVITY_BIT) != 0u) { w = flatW(driftVelocity(w, potentials[i])); }
+    c.w = deck.xy * w;
     // a mirror reverses θ's sense and angw's sign
     c.theta = atan2(deck.y * sin(th), deck.x * cos(th));
     c.angw = deck.x * deck.y * p.angW;

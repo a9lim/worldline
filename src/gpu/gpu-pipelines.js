@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 236;
+const SHADER_VERSION = 244;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -33,10 +33,11 @@ async function _ensureSharedCache() {
             fetchShader('shared-rng.wgsl'),
             fetchShader('shared-relativity.wgsl'),
             fetchShader('shared-worldline.wgsl'),
-            fetchShader('shared-1pn.wgsl'),
+            fetchShader('shared-breit.wgsl'),
             fetchShader('shared-kernel.wgsl'),
-        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, onePN, kernel]) => {
-            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, onePN, kernel };
+            fetchShader('shared-metric.wgsl'),
+        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric]) => {
+            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric };
             return _sharedCache;
         });
     }
@@ -52,7 +53,7 @@ let _cachedTreePrefixKey = null;
 
 /**
  * Build the standard prefix for all shaders: wgslConstants + shared-structs + shared-topology
- * + shared-rng + shared-relativity + shared-kernel.
+ * + shared-rng + shared-relativity + shared-kernel + shared-metric.
  * Shared files are fetched once and cached for the lifetime of the page.
  * The concatenated result is also cached per-wgslConstants to avoid repeated string allocations.
  * Exported so callers (e.g. gpu-renderer.js) can build shader modules without re-fetching.
@@ -61,14 +62,14 @@ export async function getSharedPrefix(wgslConstants) {
     if (wgslConstants === _cachedPrefixKey && _cachedPrefix !== null) return _cachedPrefix;
     const c = await _ensureSharedCache();
     _cachedPrefixKey = wgslConstants;
-    _cachedPrefix = wgslConstants + '\n' + c.structs + '\n' + c.topo + '\n' + c.rng + '\n' + c.rel + '\n' + c.kernel;
+    _cachedPrefix = wgslConstants + '\n' + c.structs + '\n' + c.topo + '\n' + c.rng + '\n' + c.rel + '\n' + c.kernel + '\n' + c.metric;
     return _cachedPrefix;
 }
 
-/** World-line readers and the 1PN pair forces, for the force and potential shaders */
+/** World-line readers and scalar Breit, for the force shaders */
 async function getForceIncludes() {
     const c = await _ensureSharedCache();
-    return c.worldLine + '\n' + c.onePN;
+    return c.worldLine + '\n' + c.breit;
 }
 
 /** Prefix for tree-walk shaders: standard prefix + read-only node accessors */
@@ -90,7 +91,7 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     const commonWGSL = prefix + '\n' + await fetchShader('common.wgsl');
     const forceIncludes = await getForceIncludes();
 
-    async function makePipeline(label, filename, layouts) {
+    async function makePipeline(label, filename, layouts, extraEntries = []) {
         const code = commonWGSL + '\n' + await fetchShader(filename);
         const module = device.createShaderModule({ label, code });
 
@@ -105,13 +106,13 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
             })
         );
 
-        const pipeline = device.createComputePipeline({
-            label,
-            layout: device.createPipelineLayout({ bindGroupLayouts }),
-            compute: { module, entryPoint: 'main' },
-        });
-
-        return { pipeline, bindGroupLayouts };
+        const layout = device.createPipelineLayout({ bindGroupLayouts });
+        const pipeline = device.createComputePipeline({ label, layout, compute: { module, entryPoint: 'main' } });
+        const out = { pipeline, bindGroupLayouts };
+        for (const entryPoint of extraEntries) {
+            out[entryPoint] = device.createComputePipeline({ label: `${label}_${entryPoint}`, layout, compute: { module, entryPoint } });
+        }
+        return out;
     }
 
     // --- cacheDerived ---
@@ -120,19 +121,26 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
         ['uniform', 'storage', 'storage', 'storage', 'storage'],
     ]);
 
+    // --- potentials (Relativity: Φ, Ψ, the weights and the predicted velocity, before the forces) ---
+    // Group 0: uniforms; group 1: particleState + derived + particleAux + potentials + wlMeta;
+    // .ledger the entry that refreshes Φ and Ψ for the stats
+    const potentials = await makePipeline('potentials', 'potentials.wgsl', [
+        ['uniform'], ['storage', 'storage', 'storage', 'storage', 'storage'],
+    ], ['ledger', 'midpoint', 'weights']);
+
     // --- pairForce (4 bind groups) ---
     // Group 0: uniforms
     // Group 1: particleState (rw) + derived (rw) + particleAux (rw) = 3 storage
-    // Group 2: allForces (rw) = 1 storage
+    // Group 2: allForces (rw) + potentials (rw) = 2 storage
     // Group 3: wlData (rw) + wlMeta (rw) + wlHints (rw) = 3 storage
-    // Total: 7 storage buffers per stage
-    // Prepend the world-line readers (delayedState) and the 1PN pair forces
+    // Total: 8 storage buffers per stage
+    // Prepend the world-line readers (delayedState) and the scalar Breit pair forces
     const pairForceCode = commonWGSL + '\n' + forceIncludes + '\n'
         + await fetchShader('pair-force.wgsl');
     const pairForce = await (async () => {
         const module = device.createShaderModule({ label: 'pairForce', code: pairForceCode });
         const layouts = [['uniform'], ['storage', 'storage', 'storage'],
-            ['storage'], ['storage', 'storage', 'storage']];
+            ['storage', 'storage'], ['storage', 'storage', 'storage']];
         const bindGroupLayouts = layouts.map((entries, groupIdx) =>
             device.createBindGroupLayout({
                 label: `pairForce_group${groupIdx}`,
@@ -158,9 +166,9 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     ]);
 
     // --- borisDrift ---
-    // uniforms + particleState (rw) + derived (rw) + allForces (rw) = 3 storage
+    // uniforms + particleState (rw) + derived (rw) + allForces (rw) + potentials = 4 storage
     const borisDrift = await makePipeline('borisDrift', 'boris.wgsl', [
-        ['uniform', 'storage', 'storage', 'storage'],
+        ['uniform', 'storage', 'storage', 'storage', 'storage'],
     ]);
 
     // --- spinOrbit ---
@@ -175,25 +183,18 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
         ['uniform', 'storage', 'storage', 'storage'],
     ]);
 
-    // --- saveF1pn ---
-    // Save 1PN forces before Boris kick for velocity-Verlet correction.
-    // uniforms + allForces (rw) + f1pnOld (rw) + particleState (rw) = 3 storage
-    const saveF1pn = await makePipeline('saveF1pn', 'save-f1pn.wgsl', [
-        ['uniform', 'storage', 'storage', 'storage'],
-    ]);
-
     // --- borisFused ---
     // Fused halfKick1 + borisRotate + halfKick2 in one pass.
     // Eliminates 2 extra dispatches + barrier overhead + redundant global memory loads.
-    // uniforms + particleState (rw) + allForces (rw) + the step's rate (rw) = 3 storage
+    // uniforms + particleState (rw) + allForces (rw) + the step's rate (rw) + potentials = 4 storage
     const borisFused = await makePipeline('borisFused', 'boris-fused.wgsl', [
-        ['uniform', 'storage', 'storage', 'storage'],
+        ['uniform', 'storage', 'storage', 'storage', 'storage'],
     ]);
 
     return {
-        cacheDerived, pairForce, externalFields,
+        cacheDerived, potentials, pairForce, externalFields,
         borisDrift, spinOrbit, applyTorques,
-        saveF1pn, borisFused,
+        borisFused,
     };
 }
 
@@ -255,7 +256,7 @@ export async function createTreeBuildPipelines(device, wgslConstants = '', items
 export async function createTreeForcePipeline(device, wgslConstants = '') {
     const treePrefix = await getTreePrefix(wgslConstants);
     const treeForceWGSL = await fetchShader('forces-tree.wgsl');
-    // Prepend: treePrefix (structs+topology+nodeAccessors) → world lines + 1PN → forces-tree
+    // Prepend: treePrefix (structs+topology+nodeAccessors) → world lines + Breit → forces-tree
     const code = treePrefix + '\n' + await getForceIncludes() + '\n' + treeForceWGSL;
     const module = device.createShaderModule({ label: 'treeForce', code });
 
@@ -428,7 +429,7 @@ export async function createDeadGCPipeline(device, wgslConstants = '') {
 }
 
 /**
- * Create Phase 4 compute pipelines: world lines, clocks, 1PN, radiation, quanta, quanta-tree.
+ * Create Phase 4 compute pipelines: world lines, clocks, radiation, quanta, quanta-tree.
  */
 export async function createPhase4Pipelines(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
@@ -439,6 +440,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
 
     // ── recordWorldLines, recordBreaks (worldline.wgsl) ──
     // Group 0: uniform + particleState (rw: clears FLAG_WL_BREAK) + allForces + clocks + particleAux
+    //   + potentials (the metric the drift read)
     // Group 1: wlData + wlMeta + wlPrev
     const worldLineModule = device.createShaderModule({
         label: 'worldline', code: await fetchShader('worldline.wgsl', prefix),
@@ -446,7 +448,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     const worldLineLayouts = [
         device.createBindGroupLayout({
             label: 'worldline_g0',
-            entries: [uniform0, storage(1), storage(2, true), storage(3, true), storage(4, true)],
+            entries: [uniform0, storage(1), storage(2, true), storage(3, true), storage(4, true), storage(5, true)],
         }),
         device.createBindGroupLayout({ label: 'worldline_g1', entries: [storage(0), storage(1), storage(2)] }),
     ];
@@ -486,13 +488,13 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     };
 
     // ── advanceClocks (clocks.wgsl) ──
-    // Group 0: uniform + particleState + derived + allForces (read) + clocks (rw)
+    // Group 0: uniform + particleState + derived + allForces (read) + clocks (rw) + potentials (read)
     const clockModule = device.createShaderModule({
         label: 'clocks', code: await fetchShader('clocks.wgsl', prefix),
     });
     const clockLayouts = [device.createBindGroupLayout({
         label: 'clocks_g0',
-        entries: [uniform0, storage(1, true), storage(2, true), storage(3, true), storage(4)],
+        entries: [uniform0, storage(1, true), storage(2, true), storage(3, true), storage(4), storage(5, true)],
     })];
     const advanceClocks = {
         pipeline: device.createComputePipeline({
@@ -522,98 +524,6 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
             compute: { module: prescribedModule, entryPoint: 'applyPrescribed' },
         }),
         bindGroupLayouts: prescribedLayouts,
-    };
-
-    // ── 1PN (onePN.wgsl, entries: compute1PN, vvKick1PN) ──
-    // Group 0: uniforms
-    // Group 1: particleState (rw) + derived (rw) = 2 storage
-    // Group 2: allForces (rw) + f1pnOld (rw) = 2 storage
-    // Group 3: wlData (rw) + wlMeta (rw) = 2 storage
-    // Total: 6 storage + 1 uniform
-    const c = await _ensureSharedCache();
-    // Both modules need tree-nodes prepended because onePN.wgsl contains
-    // compute1PNTree which references tree accessor functions.
-    const onePNCode = prefix + '\n' + c.treeNodes + '\n' + await getForceIncludes() + '\n'
-        + await fetchShader('onePN.wgsl');
-    const onePNModule = device.createShaderModule({ label: 'onePN', code: onePNCode });
-
-    const onePNG0 = device.createBindGroupLayout({
-        label: 'onePN_g0',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-        ],
-    });
-    const onePNG1 = device.createBindGroupLayout({
-        label: 'onePN_g1',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleState (rw for encoder compat)
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // derived (rw for encoder compat)
-        ],
-    });
-    const onePNG2 = device.createBindGroupLayout({
-        label: 'onePN_g2',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // allForces
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // f1pnOld (rw for encoder compat)
-        ],
-    });
-    const onePNG3 = device.createBindGroupLayout({
-        label: 'onePN_g3',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // wlData
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // wlMeta
-        ],
-    });
-    const onePNLayouts = [onePNG0, onePNG1, onePNG2, onePNG3];
-    const onePNPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: onePNLayouts });
-
-    const compute1PN = {
-        pipeline: device.createComputePipeline({
-            label: 'compute1PN',
-            layout: onePNPipelineLayout,
-            compute: { module: onePNModule, entryPoint: 'compute1PN' },
-        }),
-        bindGroupLayouts: onePNLayouts,
-    };
-    const vvKick1PN = {
-        pipeline: device.createComputePipeline({
-            label: 'vvKick1PN',
-            layout: onePNPipelineLayout,
-            compute: { module: onePNModule, entryPoint: 'vvKick1PN' },
-        }),
-        bindGroupLayouts: onePNLayouts,
-    };
-
-    // ── 1PN Tree Walk (onePN.wgsl, entry: compute1PNTree) ──
-    // Same module (tree-nodes already prepended above), different bind group layouts.
-    // Group 0: uniforms (same)
-    // Group 1: particleState (rw) + derived (rw) = 2 storage
-    // Group 2: allForces (rw) + f1pnOld (rw) = 2 storage (same)
-    // Group 3: wlData (rw) + wlMeta (rw) + treeNodes (rw) = 3 storage
-
-    const onePNTreeG1 = device.createBindGroupLayout({
-        label: 'onePNTree_g1',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleState
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // derived
-        ],
-    });
-    const onePNTreeG3 = device.createBindGroupLayout({
-        label: 'onePNTree_g3',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // wlData
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // wlMeta
-            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // treeNodes
-        ],
-    });
-    const onePNTreeLayouts = [onePNG0, onePNTreeG1, onePNG2, onePNTreeG3];
-    const compute1PNTree = {
-        pipeline: device.createComputePipeline({
-            label: 'compute1PNTree',
-            layout: device.createPipelineLayout({ bindGroupLayouts: onePNTreeLayouts }),
-            compute: { module: onePNModule, entryPoint: 'compute1PNTree' },
-        }),
-        bindGroupLayouts: onePNTreeLayouts,
     };
 
     // ── Radiation (radiation.wgsl) ──
@@ -884,7 +794,6 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     return {
         recordWorldLines, recordBreaks, rebaseWorldLines,
         advanceClocks, applyPrescribed,
-        compute1PN, vvKick1PN, compute1PNTree,
         larmorRadiation, hawkingRadiation, pionEmission, schwingerDischarge, flushRetiredRadiation,
         ...quantumPipelines,
         ...quantumTreePipelines,
@@ -1384,7 +1293,7 @@ export async function createFieldExcitationPipeline(device, wgslConstants = '') 
 export async function createHeatmapPipelines(device, wgslConstants = '') {
     const treePrefix = await getTreePrefix(wgslConstants);
     const heatmapWGSL = await fetchShader('heatmap.wgsl');
-    // Prepend: treePrefix (structs+topology+rng+treeNodes) → world lines + 1PN → heatmap
+    // Prepend: treePrefix (structs+topology+rng+treeNodes) → world lines + Breit → heatmap
     const code = treePrefix + '\n' + await getForceIncludes() + '\n' + heatmapWGSL;
     const module = device.createShaderModule({ label: 'heatmap', code });
 
@@ -1860,7 +1769,7 @@ export async function createHitTestPipeline(device, wgslConstants = '') {
  *   statsPE:     @workgroup_size(1)  — O(N²) PE + Darwin field energy
  *   statsField:  @workgroup_size(64) — Scalar field energy + momentum
  *   statsPFISel: @workgroup_size(1)  — PFI + selected particle copy
- * Group 0: uniforms, particleState(ro), derived(ro), allForces(ro), stats(rw), dilatonSq(ro).
+ * Group 0: uniforms, particleState(ro), derived(ro), allForces(ro), stats(rw), clocks(ro), potentials(ro).
  * Group 1: higgs field(ro), higgs fieldDot(ro), dilaton field(ro), dilaton fieldDot(ro).
  */
 export async function createComputeStatsPipeline(device, wgslConstants = '') {
@@ -1877,6 +1786,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
             { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
             { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
             { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // clocks
+            { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // potentials
         ],
     });
 

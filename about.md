@@ -15,32 +15,35 @@ The scene is a slice of a 3+1-dimensional world. Bodies are 3D point masses conf
 
 The Laws tab sets the model. Five of its ticks are interactions:
 
-- **Gravity** is Newtonian, and carries a tidal-locking torque.
+- **Gravity** is Newtonian, or under Relativity near-zone general relativity (below), and carries a tidal-locking torque.
 - **Coulomb** is electrostatics.
 
 Every pair law is exact from contact outward, where two bodies' radii R = ∛m touch, and finite inside: 1/r becomes the potential of a cubic-spline kernel with support R₁ + R₂, so overlapping bodies pass through each other's cores with smooth, conservative forces.
 - **Yukawa** is a screened attraction e^(−μr)/r, whose quanta are massive pions.
 - **Higgs** and **Dilaton** are scalar fields (see below).
 
-**Mechanics** is Newton's, relativity, or relativity with 1PN. Newton's is rest-frame order: no force between bodies depends on their motion, and only the external B_z acts magnetically. Relativity gives bodies proper velocity w = γv, turns on signal delay, and brings what motion adds to the laws, which have no ticks of their own:
+**Mechanics** is Newton's or relativity. Newton's is rest-frame order: no force between bodies depends on their motion, and only the external B_z acts magnetically. Relativity gives each body a momentum per unit mass w, which is γv where no field acts, turns on signal delay, and brings what motion adds to the laws, which have no ticks of their own:
 
+- **Near-zone gravity**: each body moves as a test body in the curved spacetime the others make, the isotropic Reissner–Nordström metric of their combined potentials, and each pair adds the velocity terms of the Einstein–Infeld–Hoffmann equations. To first post-Newtonian order this is Einstein–Infeld–Hoffmann for any number of bodies, with Bažański's gravity–charge terms; it is exact for a small body orbiting one hole, and for extremal bodies (q = m) at rest, which feel no force. It runs as a Hamiltonian, so its energy and momentum hold for any number of bodies.
 - **Magnetism**: each charge's Liénard–Wiechert field carries B = n̂ × E, and spinning charges are dipoles, with a dipole–dipole force.
-- **Gravitomagnetism**: the field of moving and spinning masses, F = 4m v × B_g. Parallel mass currents repel, a spinning mass slows prograde orbits, and it drags frames, with a torque.
+- **Gravitomagnetism**: a moving mass's pull is in near-zone gravity; a spinning mass's field acts as F = 4m v × B_g, slowing prograde orbits and dragging frames, with a torque.
 - **Spin–orbit**: kicks on spinning bodies along field gradients (Stern–Gerlach F = μ∇B_z, Mathisson–Papapetrou F = 2L∇B_g).
 
-1PN adds the O(v²) two-body terms the other sectors leave out: Einstein–Infeld–Hoffmann, Bažański's gravity–charge term and the scalar Breit term. Electromagnetism needs no Darwin term, because under Relativity it already acts through each charge's full field. **Radiation** and **Black holes** are described below. **Quanta interact** lets photons, pions and leptons gravitate, and lets charged pions interact electrically. A quantum cluster whose energy exceeds half its extent collapses into a body (a kugelblitz, by the hoop conjecture). **Expanding**, on the World tab and in the cosmos only, is not a force: it makes the domain an expanding universe. The World tab adds uniform gravity, electric field and B_z on top, the first two as arrows dragged to their strength and direction.
+Yukawa adds the scalar Breit term, its O(v²) correction. Electromagnetism needs no Darwin term, because under Relativity it already acts through each charge's full field. **Radiation** and **Black holes** are described below. **Quanta interact** lets photons, pions and leptons gravitate, and lets charged pions interact electrically. A quantum cluster whose energy exceeds half its extent collapses into a body (a kugelblitz, by the hoop conjecture). **Expanding**, on the World tab and in the cosmos only, is not a force: it makes the domain an expanding universe. The World tab adds uniform gravity, electric field and B_z on top, the first two as arrows dragged to their strength and direction.
 
 Collisions pass through, merge or bounce. A merge adds rest masses and conserves momentum and angular momentum. The kinetic energy it loses goes into the scalar fields if one is on, and otherwise leaves the books. Matter meeting antimatter in Merge mode annihilates into two photons.
 
 ## Integration and resolution
 
-The integrator is a staggered Boris pusher: magnetic and gravitomagnetic forces rotate the velocity, and velocities sit half a kick from positions. The step comes from the state, not the frame: simulated time runs on a grid of 1/16, each unit split into as many as 64 substeps where some body's acceleration over its own radius, its orbit or a pass through another's core, its gyration or its radiation reaction is fast, or the fields' grid is stiff, and merged into steps of up to 16 units where nothing is. A pair's rate looks ahead along its approach by the frame or two its readback takes, and each kick spans half the substep before it and half the one after, so passes through a core keep their energy. When the GPU can't keep up, simulated time slows rather than the step growing, and the caption gives the pace. 1PN's velocity-dependent forces get a velocity-Verlet correction. With Relativity off the dynamics are Newtonian and nothing caps the speed; a strong Yukawa well drives bodies past 3c.
+The integrator is a staggered Boris pusher: magnetic and gravitomagnetic forces rotate the velocity, and velocities sit half a kick from positions. The step comes from the state, not the frame: simulated time runs on a grid of 1/16, each unit split into as many as 64 substeps where some body's acceleration over its own radius, its orbit or a pass through another's core, its gyration or its radiation reaction is fast, or the fields' grid is stiff, and merged into steps of up to 16 units where nothing is. A pair's rate looks ahead along its approach by the frame or two its readback takes, and each kick spans half the substep before it and half the one after, so passes through a core keep their energy. When the GPU can't keep up, simulated time slows rather than the step growing, and the caption gives the pace. Under Relativity with gravity, w is the canonical momentum, and the potentials are summed twice a substep, before the forces and at the drift's midpoint. With Relativity off the dynamics are Newtonian and nothing caps the speed; a strong Yukawa well drives bodies past 3c.
 
-Inside contact the forces belong to the kernel, not to the force law; the analytic checks hold from contact outward. With Relativity and 1PN on, a weak-field orbit at r ≈ 200 advances its perihelion by Schwarzschild's 6πM/p per revolution, of which special relativity alone supplies πM/p. Inside contact the 1PN terms are far outside their range.
+Inside contact the forces belong to the kernel, not to the force law; the analytic checks hold from contact outward. With Relativity on, a weak-field orbit advances its perihelion by Schwarzschild's 6πM/p per revolution, of which special relativity alone supplies πM/p. Inside contact the post-Newtonian terms are far outside their range.
+
+The metric's lapse falls to zero at the horizon of its coordinates. With radii of ∛m, every body heavier than about 2.8 has that horizon outside its radius, and a body passing through the core of one of mass 2 or more reaches it. There the metric is floored, so the body slows nearly to rest while its momentum grows, and the energy still holds; a crowd dense enough to be a black hole runs away instead (see Energy).
 
 ## Signal delay
 
-Every body records its world line: 1024 samples, one every 1/8 time unit, of position, velocity, acceleration, proper time, spin, mass and charge. With Relativity on, every force acts from where its source was when the signal left it, found on that record.
+Every body records its world line: 1024 samples, one every 1/8 time unit, of position, velocity, acceleration, proper time, spin, mass and charge. With Relativity on, charges act from where they were when the signal left them, found on that record.
 
 Charges act through their Liénard–Wiechert fields. A fast charge's field flattens toward its present position, and an accelerating charge radiates a field that falls off as 1/r. The field is regularized and interpolated:
 
@@ -50,13 +53,13 @@ Charges act through their Liénard–Wiechert fields. A fast charge's field flat
 - Magnetic dipoles keep static fields.
 - The field carries no energy or momentum in transit, so particle momentum is not conserved, and two charges' mutual radiation leaves without photons.
 
-Gravity, Yukawa and the dipole forces have no field solution. They use a toy instead: the static law at the delayed position, times the aberration factor (1 − n̂·v)⁻³, capped at 100. It is not conservative. At first order in v the pull points to where the source was, so a binary gains energy each orbit (Laplace's argument). In general relativity, velocity-dependent terms cancel this aberration (Carlip, 2000). Measured: an equal-mass binary at v = 0.16 loses 80% of its binding energy in one orbit. Under Relativity every force is summed pairwise from the sources' delayed states, Barnes–Hut or not, since a tree node's aggregate has no world line.
+Gravity, Yukawa and the dipole forces act from their sources' present positions, as near-zone laws. That is signal delay expanded rather than dropped: in general relativity a delayed pull aims at where its source is now, up to its acceleration (Carlip, 2000), and what remains is radiation. Under Relativity every force is summed pairwise, Barnes–Hut or not.
 
-A body spawned by hand acts on nothing until its light arrives. A removed body keeps acting until its last light has passed. Bodies from a world's opening or a save count as having always existed.
+A body spawned by hand acts on nothing until its light arrives, while the bodies already there act on it at once. A removed body keeps acting, from its last state carried on in uniform motion, until its last light has passed. Bodies from a world's opening or a save count as having always existed.
 
 ## Proper time and the spoke
 
-Every body carries a clock running at dτ/dt = √(1 + 2Φ − v²), with Φ the other bodies' Newtonian potential on the kernel. Field gravity is excluded, and near a hole Φ stays Newtonian. It is the weak-field rate, exact for a free clock, a static clock outside a Schwarzschild mass and a circular Schwarzschild orbit, √(1 − 3M/r). The Measure tab shows the selected body's τ and dτ/dt, and every body's outline is its clock: a heavier arc sweeps it from the top once per 16 units of the body's proper time, so a moving clock, or one deep in a well, visibly lags. Each point of the outline reads the body's own time there, so a moving clock's face is skewed by the same simultaneity that bends its spoke.
+With Relativity on, every body carries a clock running at its proper rate in the other bodies' metric, dτ/dt = √(A − Bv²). Field gravity is excluded. It is exact for a free clock, a static clock beside one mass and a circular orbit about it, √(1 − 3M/R) for Schwarzschild, and the weak-field rate among many bodies. The Measure tab shows the selected body's τ and dτ/dt, and every body's outline is its clock: a heavier arc sweeps it from the top once per 16 units of the body's proper time, so a moving clock, or one deep in a well, visibly lags. Each point of the outline reads the body's own time there, so a moving clock's face is skewed by the same simultaneity that bends its spoke.
 
 Pion decay, Hawking evaporation, Schwinger discharge and superradiance run on dt/γ: kinematic dilation only, without the gravitational lapse. So a neutral pion beam at γ = 5 travels five times as far before half of it decays, and a hole at γ = 2 takes twice the lab time to evaporate. Emission happens in the emitter's rest frame and is boosted into the lab with its recoil.
 
@@ -68,7 +71,7 @@ The spoke is a transported axis, so it precesses even without spin:
 - Geodetic precession turns it forward by 3πM/r per orbit, the effect Gravity Probe B measured.
 - With Relativity on, a spinning mass drags it (Lense–Thirring).
 
-1PN spin precession's two-body companion term is not modelled.
+Spin precession's post-Newtonian two-body companion term is not modelled.
 
 ## Radiation
 
@@ -86,9 +89,9 @@ Neutral pions decay into two photons (rest-frame half-life 32), and charged ones
 
 ## Black holes
 
-Black-hole mode makes every body a Kerr–Newman hole, with horizon r₊ = M + √(M² − a² − Q²) and a = J/M. Super-extremal inputs clamp to r₊ = M, an effective radius rather than a naked singularity. In Merge mode, which black-hole mode forces, a body whose centre crosses a horizon is swallowed, and the hole takes the invariant mass of the pair's four-momentum. That keeps the kinetic energy the fall gained but not the potential that paid for it, so captures create energy: two bodies of mass 1 and 8, at rest 10 apart when black-hole mode is switched on, become one hole of mass 25. Holes carry no antimatter flag (no hair), and the equatorial ergosphere, at M + √(M² − Q²), is drawn dashed.
+Black-hole mode makes every body a Kerr–Newman hole, with horizon r₊ = M + √(M² − a² − Q²) and a = J/M. Super-extremal inputs clamp to r₊ = M, an effective radius rather than a naked singularity. In Merge mode, which black-hole mode forces, a body whose centre crosses a horizon is swallowed, and the hole takes the invariant mass of the pair's four-momentum. That keeps the energy the fall gained but not the potential that paid for it, so captures create energy. Holes carry no antimatter flag (no hair), and the equatorial ergosphere, at M + √(M² − Q²), is drawn dashed.
 
-Gravity near a hole is the Paczyński–Wiita pseudo-potential Φ = −M/(r − r₊), floored at a small gap. It is phenomenological: it steepens the well so that near-horizon orbits plunge, but it is not a geodesic solve, and its orbital radii are not Kerr–Newman's.
+Gravity near a hole is near-zone gravity like any body's, so a small body orbiting one moves on its Reissner–Nordström geodesic, with the photon sphere, marginally bound orbit and innermost stable orbit where they belong. Spin enters only through gravitomagnetism, so Kerr's spin-dependent orbits are not reproduced. A body touches a hole just outside its photon sphere.
 
 - **Hawking radiation** uses the Kerr–Newman temperature T = κ/2π and the Stefan–Boltzmann power σT⁴A (σ = π²/60), with none at extremality. Photons leave isotropically in the hole's rest frame, with recoil. Below mass 0.05 a hole sheds its charge as leptons and ends in two back-to-back photons carrying its four-momentum.
 - **Schwinger discharge** runs at a rate ∝ exp(−πE_c/E), with E = |Q|/(r₊² + a²) the horizon field. Each event emits one same-sign lepton and costs the hole one charge quantum and the lepton's rest mass, 0.01. The lepton's kinetic energy is not charged to the hole, since charging it makes the discharge run away, so each event creates that energy.
@@ -118,7 +121,7 @@ Expansion belongs to the cosmos (the lab holds it off) and requires the torus: t
 
 - **History.** a(t) follows de Sitter, matter, radiation, ΛCDM (Ω_m = 0.3), or the Friedmann equation H² = (8π/3)ρ̄ + H_Λ². In the Friedmann case, ρ̄ is measured from bodies, quanta, radiation and the fields' slab energy, scaled as a⁻³ or a⁻⁴ between measurements. a stops at 1000.
 - **Dynamics.** Positions stretch and peculiar momenta and photon energies fall as 1/a. The stretch is split symmetrically around substeps that run at the midpoint a, a Strang split once a step (H·dt ≤ 0.02). Bodies at rest keep their comoving places, and a bound pair feels only the tidal term (ä/a)d.
-- **Signals.** World lines are recorded in comoving coordinates and conformal time, where light cones are straight. Maxwell's equations are conformally invariant, so the flat-space field there gives the physical field over a², with radiation dimmed by 1/(1 + z). That field keeps every regularization listed under Signal delay and sees one image of each source. The other laws use the delayed physical position, without FRW corrections.
+- **Signals.** World lines are recorded in comoving coordinates and conformal time, where light cones are straight. Maxwell's equations are conformally invariant, so the flat-space field there gives the physical field over a², with radiation dimmed by 1/(1 + z). That field keeps every regularization listed under Signal delay and sees one image of each source. The other laws act from present physical positions, without FRW corrections.
 - **Fields** feel Hubble friction, and their sources thin as 1/a. A dilaton field frozen while H exceeds its mass starts oscillating once H drops below it, then dilutes like cold matter (misalignment).
 - **Frames.** An expanding universe has no global inertial frames, so the non-lab frames turn off once a ≠ 1, and the spacetime view becomes a conformal diagram.
 - **Ledger.** The Measure tab shows a, H, c/H, the event horizon and the Friedmann density, and it books the energy expansion takes as W. The booking is exact for kinetic and photon redshift and for Hubble friction. For the potentials it is first order and lags a readback, and pending radiation isn't redshifted.
@@ -171,13 +174,14 @@ The World tab opens one of two worlds, keys 1 and 2. Each opens already running,
 
 ## Energy and what the drift means
 
-The Measure tab sums rest mass and kinetic, spin, potential, field and radiated energy. Each potential term takes its two-body form: T + V without Relativity or 1PN, the Darwin energy for charges under Relativity, and the EIH, Bažański and scalar Breit energies with 1PN. Radiated energy counts the pools, energy not yet emitted, and escaped radiation.
+The Measure tab sums rest mass and kinetic, spin, potential, field and radiated energy. Without Relativity each potential term is T + V. Under it, charges book the Darwin energy, Yukawa the scalar Breit energy, and gravity its Hamiltonian, each body's energy in the others' metric plus the pairs' velocity terms. Radiated energy counts the pools, energy not yet emitted, and escaped radiation.
 
-So the drift is not just numerical error. Only Newtonian gravity and Coulomb, summed pairwise, conserve energy to integrator error, apart from tidal dissipation. Otherwise the drift also carries terms that aren't booked:
+So the drift is not just numerical error. Newtonian gravity, Coulomb and near-zone gravity, summed pairwise, conserve energy to integrator error, apart from tidal dissipation. Otherwise the drift also carries terms that aren't booked:
 
-- the work done by the gravitational signal-delay toy;
+- a new body's pull while its light crosses the others, which acts one way;
+- bodies past the metric's floor, which carry momentum at almost no cost in energy and spend it on leaving, so that a crowd dense enough to be a black hole runs away;
 - electric-field energy in transit, and mutual radiation without photons;
-- missing three-body EIH terms, and the Liénard–Wiechert softening's mismatch with the Darwin energy inside contact;
+- the Liénard–Wiechert softening's mismatch with the Darwin energy inside contact;
 - spin energy that tidal torques add or remove, which a crowd of overlapping bodies makes large;
 - merger losses with no scalar field on;
 - the kinetic energy of Schwinger and shedding leptons;
@@ -191,7 +195,7 @@ So the drift is not just numerical error. Only Newtonian gravity and Coulomb, su
 
 The domain has a fixed size, 64 × 64 in the lab and 128 × 128 in the cosmos, and the window is a camera onto it. Its edges are open, a wall, or glued into a torus, Klein bottle or RP², each drawn as its identification diagram on the World tab; Klein and RP² crossings mirror velocity, spin and spoke. Forces use minimum-image displacements.
 
-Worldline is for seeing effects one or a few at a time. Its analytic checks run against the same GPU code, in their own regimes, in the repository's `tests/physics-validation.html`. Several gravities coexist without defining one spacetime: the clocks' lapse, the fields' metric, the holes' pseudo-potential, the thin lens and FRW. Their combinations are not certified, and nothing inside contact is.
+Worldline is for seeing effects one or a few at a time. Its analytic checks run against the same GPU code, in their own regimes, in the repository's `tests/physics-validation.html`. Several gravities coexist without defining one spacetime: the bodies' near-zone metric, the fields' metric, the thin lens and FRW. Their combinations are not certified, and nothing inside contact is.
 
 WebGPU runs and draws everything. There is no CPU fallback, and browsers without WebGPU see a notice. Forces are summed pairwise, or, once an open Newtonian scene passes 1536 bodies, through a Barnes–Hut quadtree that the GPU builds every substep from sorted Morton codes, so the same positions always give the same tree. The choice is automatic and seamless: the tree's opening angle starts at 0.1, where its forces differ from the pairwise sum by about 0.01%, and grows with the count to 0.5 at 4096 bodies; it stays on until the count falls under 1152; periodic domains and Relativity always sum every pair; and the Measure tab says which method is in use. The world-line store grows with the number of bodies. Saves record the domain, each body's proper time and spoke angle, the laws and the parameters, but not fields, quanta or world lines. A lost GPU device is recreated and restored from the latest auto-save, and all state stays in the browser.
 

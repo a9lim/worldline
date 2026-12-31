@@ -101,7 +101,7 @@ const REF_EN = {
 
 <h3>Field of a moving mass</h3>
 <p>$$\\mathbf{B}_g = -\\frac{m\\,\\mathbf{v}\\times\\hat{\\mathbf{R}}}{R^2}$$</p>
-<p>The magnetic form with the opposite sign, because like masses attract where like charges repel. Parallel mass currents therefore repel gravitomagnetically, the reverse of electric currents. With the Lorentz force above, this is exactly the $\\mathbf{v}_1\\cdot\\mathbf{v}_2$ part of the Einstein–Infeld–Hoffmann equations (see 1PN corrections).</p>
+<p>The magnetic form with the opposite sign, because like masses attract where like charges repel. Parallel mass currents therefore repel gravitomagnetically, the reverse of electric currents. With the Lorentz force above it is the $\\mathbf{v}_1\\cdot\\mathbf{v}_2$ part of the Einstein–Infeld–Hoffmann equations, which near-zone gravity's pair terms already carry; so a moving mass pulls on orbits through those, and this field acts only through its gradient, on spins (spin–orbit).</p>
 
 <h3>Field of a spinning mass</h3>
 <p>$$B_{g,z} = \\frac{J}{2r^3}$$</p>
@@ -123,13 +123,13 @@ const REF_EN = {
 <p>Frame dragging also turns gyroscopes: a spinning mass precesses each nearby body's spoke (Lense–Thirring precession), the effect Gravity Probe B measured around the Earth.</p>
 `,
 
-    'ref.relativity.title': 'Special relativity',
+    'ref.relativity.title': 'Relativity',
     'ref.relativity.body': `
 <p>When particles move at appreciable fractions of $c$, Newtonian mechanics breaks down. Worldline integrates proper velocity, so no body ever reaches the speed of light.</p>
 
 <h3>Proper velocity</h3>
 <p>$$\\mathbf{w} = \\gamma\\mathbf{v}, \\qquad \\gamma = \\frac{1}{\\sqrt{1-v^2}}$$</p>
-<p>Unlike ordinary velocity $\\mathbf{v}$ (bounded by $c$), proper velocity $\\mathbf{w}$ is unbounded. It is the state variable the simulation stores.</p>
+<p>Unlike ordinary velocity $\\mathbf{v}$ (bounded by $c$), proper velocity $\\mathbf{w}$ is unbounded. It is the state variable the simulation stores. With Gravity on, what is stored is the canonical momentum per unit mass in the others' metric (near-zone gravity, below), which equals $\\gamma\\mathbf{v}$ where no field acts.</p>
 
 <h3>Conversion</h3>
 <p>$$\\mathbf{v} = \\frac{\\mathbf{w}}{\\sqrt{1+w^2}}, \\qquad \\gamma = \\sqrt{1+w^2}$$</p>
@@ -140,16 +140,16 @@ const REF_EN = {
 <p>At low speeds $\\text{KE} \\approx \\frac{1}{2}mv^2$. As $v \\to c$, $\\text{KE} \\to \\infty$, which is why no finite force accelerates a body to light speed. Energy totals include rest mass.</p>
 
 <h3>Proper time</h3>
-<p>$$\\frac{d\\tau}{dt} = \\sqrt{1 + 2\\Phi - v^2}$$</p>
-<p>Every body carries a clock that runs slow with speed and in a gravitational well $\\Phi$. This weak-field rate is exact for a free particle, for a clock held at rest near a Schwarzschild mass, and on a circular Schwarzschild orbit. Decay, evaporation and discharge run on it.</p>
+<p>$$\\frac{d\\tau}{dt} = \\sqrt{A - Bv^2} = \\frac{N}{S}\\sqrt{1 - \\frac{S^4}{N^2}\\,v^2}$$</p>
+<p>Every body carries a clock that runs slow with speed and in the others' gravitational field, at its rate in their metric (near-zone gravity, below); without gravity it is $1/\\gamma$. It is exact for a free particle, for a clock held at rest near one mass and on a circular orbit about it, and the weak-field rate among many bodies. The spoke and the outline's clock run on it; decay, evaporation and discharge run on $dt/\\gamma$.</p>
 
 <h3>Signal delay</h3>
 <p>With Relativity on, forces travel at the speed of light. Every body's world line is recorded, and a body at time $t$ feels each source from the event on the source's world line where $|\\mathbf{x}(t) - \\mathbf{x}_s(t')| = t - t'$, on its past light cone.</p>
 <p>Charges act through the Liénard–Wiechert fields, the exact fields of a point charge in arbitrary motion:</p>
 <p>$$\\mathbf{E} = q\\left[\\frac{(\\hat{\\mathbf{n}}-\\boldsymbol{\\beta})(1-\\beta^2)}{\\kappa^3R^2} + \\frac{\\hat{\\mathbf{n}}\\times\\big((\\hat{\\mathbf{n}}-\\boldsymbol{\\beta})\\times\\dot{\\boldsymbol{\\beta}}\\big)}{\\kappa^3R}\\right], \\qquad \\mathbf{B} = \\hat{\\mathbf{n}}\\times\\mathbf{E}$$</p>
 <p>Here $\\hat{\\mathbf{n}}$ and $R$ are the direction and distance from the delayed position, $\\boldsymbol{\\beta}$ and $\\dot{\\boldsymbol{\\beta}}$ the source's velocity and acceleration at that moment, and $\\kappa = 1 - \\hat{\\mathbf{n}}\\cdot\\boldsymbol{\\beta}$. The first term is the velocity field: for a charge in uniform motion it points from the charge's present position and flattens into a pancake around it. The second is the radiation field, which falls off only as $1/R$. Worldline softens both at short range and caps $1/\\kappa^3$ at 100.</p>
-<p>Gravity, the Yukawa force and the dipole interactions use their static laws at the delayed position, times the aberration factor $(1 - \\hat{\\mathbf{n}}\\cdot\\mathbf{v})^{-3}$: a toy model of finite-speed propagation, not a field solution.</p>
-<p>A body spawned by hand exerts no force anywhere until its light arrives. Bodies placed by a preset or loaded from a save have always existed.</p>
+<p>Gravity, the Yukawa force and the dipole interactions act from their sources' present positions, as near-zone laws. That is signal delay expanded rather than dropped: in the near zone a delayed pull aims at where its source is now, up to its acceleration (Carlip, 2000), and what remains is radiation.</p>
+<p>A body spawned by hand exerts no force anywhere until its light arrives, while the bodies already there act on it at once. A removed body acts from its last state, carried on in uniform motion, until its last light has passed. Bodies from a world's opening or loaded from a save have always existed.</p>
 `,
 
     'ref.frames.title': 'Frames',
@@ -224,32 +224,16 @@ const REF_EN = {
 <p>Radiated energy is extracted from the emitter's kinetic energy by scaling the tangential velocity. Emitted photons carry both energy and momentum, tracked by the simulation for conservation accounting.</p>
 `,
 
-    'ref.onepn.title': '1PN corrections',
-    'ref.onepn.body': `
-<p>First post-Newtonian (1PN) corrections are the $O(v^2/c^2)$ terms of the two-body equations of motion beyond what the other force sectors already carry. They need Relativity, and each sector needs its own force.</p>
+    'ref.nearzone.title': 'Near-zone gravity',
+    'ref.nearzone.body': `
+<p>With Gravity on, Relativity moves each body as a test body in the metric the others make: isotropic Reissner–Nordström, set by their potentials $\\Phi = \\sum mK$ and $\\Psi = \\sum qK$ on the compact kernel,</p>
+<p>$$ds^2 = -\\Big(\\frac{N}{S}\\Big)^2 dt^2 + S^2\\,d\\mathbf{x}^2, \\qquad S = \\big(1+\\tfrac{\\Phi}{2}\\big)^2 - \\tfrac{\\Psi^2}{4}, \\quad N = 1 - \\tfrac{\\Phi^2 - \\Psi^2}{4},$$</p>
+<p>and each pair adds the velocity terms of the Einstein–Infeld–Hoffmann Lagrangian on the kernel, beyond contact $m_a m_b K\\big[-\\tfrac{7}{2}\\,\\mathbf{v}_a\\cdot\\mathbf{v}_b - \\tfrac{1}{2}(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_a)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_b)\\big]$.</p>
+<p>To first order this is the N-body Einstein–Infeld–Hoffmann Lagrangian with Bažański's mixed terms in mass and charge, so an orbit precesses by $6\\pi M/a(1-e^2)$ a turn and an equal-mass triangle turns rigidly at $\\omega^2 = (M/a^3)[1 - \\tfrac{73}{24}M/a]$. To every order it is exact for a test body about a hole, and for extremal bodies ($q = m$) at rest, which feel no force however they overlap.</p>
+<p>Worldline runs it as a Hamiltonian, each pair's velocities read as the bodies' velocities in the metric, so the equations need no accelerations: the ledger's energy and the momentum $\\sum m\\mathbf{w}$ hold as the forces act, for any number of bodies. The forces are summed from present positions. A new body acts once the light of its creation reaches a body, and a removed one until the light of its removal has passed.</p>
 
-<h3>Einstein–Infeld–Hoffmann: gravity</h3>
-<p>Needs Gravity. The EIH equations give the relativistic perihelion advance,</p>
-<p>$$\\Delta\\phi = \\frac{6\\pi M}{a(1-e^2)} \\text{ per orbit,}$$</p>
-<p>43 arcseconds per century for Mercury. Worldline splits the EIH acceleration in two. Its $\\mathbf{v}_1\\cdot\\mathbf{v}_2$ sector is the gravitomagnetic Lorentz force $4m\\,\\mathbf{v}\\times\\mathbf{B}_g$ of the moving mass's field, applied as a rotation. The rest is a direct force; with $\\mathbf{N}$ the unit vector from the source (mass $M$, velocity $\\mathbf{v}_2$) to the body (mass $m$, velocity $\\mathbf{v}_1$),</p>
-<p>$$\\mathbf{a} = \\frac{M}{r^2}\\Big\\{\\mathbf{N}\\Big[-v_1^2 - 2v_2^2 + \\tfrac{3}{2}(\\mathbf{N}\\cdot\\mathbf{v}_2)^2 + \\frac{5m+4M}{r}\\Big] + \\mathbf{v}_1\\big(4\\,\\mathbf{N}\\cdot\\mathbf{v}_1 - 3\\,\\mathbf{N}\\cdot\\mathbf{v}_2\\big) + 3\\,\\mathbf{v}_2\\,(\\mathbf{N}\\cdot\\mathbf{v}_2)\\Big\\}$$</p>
-<p>EIH gives $d\\mathbf{v}/dt$, while Worldline integrates $\\mathbf{w} = \\gamma\\mathbf{v}$, so the kick also carries $\\tfrac{1}{2}v_1^2\\mathbf{a}_N + \\mathbf{v}_1(\\mathbf{v}_1\\cdot\\mathbf{a}_N)$ from the Newtonian acceleration $\\mathbf{a}_N$.</p>
-
-<h3>Electromagnetism</h3>
-<p>There is no Darwin term. With Relativity on, charges interact through their Liénard–Wiechert fields, which contain the Darwin interaction and every higher order in $v$.</p>
-
-<h3>Bažański: gravity and electromagnetism together</h3>
-<p>Needs Gravity and Coulomb. At order $Gq^2$ the two-body equations hold a static term that neither force contains alone. What remains of it beside the Liénard–Wiechert field is a radial force on body 1,</p>
-<p>$$\\mathbf{F}_1 = \\frac{q_1 q_2(6m_1 + 5m_2) - (q_1^2 m_2 + q_2^2 m_1)}{r^3}\\,\\hat{\\mathbf{r}}$$</p>
-<p>with $\\hat{\\mathbf{r}}$ pointing toward body 2.</p>
-
-<h3>Scalar Breit: the Yukawa force</h3>
-<p>Needs Yukawa. Massive scalar exchange at $O(v^2)$, with the scalar sourced by $m/\\gamma$ (Chen, Tu and Wang, 2021):</p>
-<p>$$L = \\frac{K e^{-\\mu r}}{r}\\Big[1 + \\tfrac{1}{2}\\big(-v_1^2 - v_2^2 + \\mathbf{v}_1\\cdot\\mathbf{v}_2 - \\alpha\\,(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big)\\Big], \\qquad \\alpha = 1 + \\mu r, \\quad K = g\\,m_1 m_2$$</p>
-<p>Its acceleration terms are reduced to order with the two-body Yukawa accelerations. Scalar exchange has no magnetic-type field, so the whole correction is a direct force.</p>
-
-<h3>Integration</h3>
-<p>1PN forces depend on velocity and break Newton's third law. Worldline recomputes them after the drift and applies the difference as a correction to the kick: an endpoint-force correction, not a full velocity-Verlet step.</p>
+<h3>Near a horizon</h3>
+<p>The lapse $N/S$ falls to zero at $\\Phi = 2$, the horizon of isotropic coordinates. In these units a mass of 1 has a Schwarzschild radius twice its own, so a body passing through the core of one that heavy reaches it. There the metric is floored: the body slows nearly to rest while its momentum grows, and the energy still holds. A crowd whose $M/R$ passes about 1 would collapse in any theory, and in Worldline it runs away.</p>
 `,
 
     'ref.blackhole.title': 'Black hole mode',
@@ -265,7 +249,7 @@ const REF_EN = {
 <p>where $a = J/M$ is the spin parameter. The horizon exists only when $M^2 \\geq a^2 + Q^2$. In Worldline's toy dynamics, over-extremal inputs shed same-sign leptons in charge quanta until they fit the bound; the radius is clamped to the effective extremal value $r_+ = M$ as a numerical backstop while that correction occurs.</p>
 
 <h3>Pseudo-potential and capture</h3>
-<p>For near-horizon orbits, Worldline replaces Newtonian black-hole gravity with a Paczynski-Wiita-style radial term, so the force and potential steepen as a particle approaches the horizon. This gives interactive plunge and capture behavior without solving the full Kerr-Newman geodesic equation. When one particle's center crosses another black hole's horizon, the simulator swallows it and transfers lab-frame four-momentum, charge, and spin/angular momentum into the captor.</p>
+<p>Under Relativity, gravity near a hole is near-zone gravity like any body's, so a small body orbiting one follows its Reissner–Nordström geodesic, and the photon sphere, the marginally bound orbit and the innermost stable orbit fall where they belong (Kerr's spin-dependent orbits do not: spin acts only through gravitomagnetism). When a body touches a hole's horizon, just outside its photon sphere, the hole swallows it and takes the pair's four-momentum, charge and angular momentum. The four-momentum is the flat one of their momenta, which keeps the energy the fall gained but not the potential that paid for it, so a capture creates energy.</p>
 
 <h3>Ergosphere</h3>
 <p>The region between the horizon $r_+$ and the static limit:</p>
@@ -360,10 +344,9 @@ const REF_EN = {
 <p>The pion, with mass $\\sim 140$ MeV/$c^2$, gives a range of $\\sim 1.4$ fm, matching the observed range of nuclear binding. Yukawa predicted the pion's existence this way — it was discovered experimentally in 1947, earning him the Nobel Prize.</p>
 
 <h3>Scalar Breit correction</h3>
-<p>When 1PN corrections are enabled, the Yukawa force receives $O(v^2/c^2)$ relativistic corrections from the Breit equation for massive scalar boson exchange. The correction Lagrangian is:</p>
-<p>$$\\delta\\mathcal{L} = \\frac{g^2 m_1 m_2\\,e^{-\\mu r}}{2r}\\left[\\mathbf{v}_1\\!\\cdot\\!\\mathbf{v}_2 + (\\hat{r}\\!\\cdot\\!\\mathbf{v}_1)(\\hat{r}\\!\\cdot\\!\\mathbf{v}_2)(1+\\mu r)\\right]$$</p>
-<p>Because this is bilinear in velocities, $H = L$ (the Legendre transform preserves the expression). This is positive (repulsive), weakening the attraction for fast-moving particles. Unlike EM or gravity, scalar (spin-0) exchange produces no magnetic-type force — all corrections are radial and velocity-dependent. The $(1+\\mu r)$ factor on the radial-velocity term comes from the massive propagator.</p>
-<p>The resulting force has both radial and tangential components, accumulated into the 1PN display vector. A velocity-Verlet correction ensures accuracy for these velocity-dependent terms.</p>
+<p>Under Relativity the Yukawa force gains the $O(v^2)$ terms of massive scalar exchange, with the scalar sourced by $m/\\gamma$ (Chen, Tu and Wang, 2021):</p>
+<p>$$L = \\frac{K e^{-\\mu r}}{r}\\Big[1 + \\tfrac{1}{2}\\big(-v_1^2 - v_2^2 + \\mathbf{v}_1\\cdot\\mathbf{v}_2 - \\alpha\\,(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big)\\Big], \\qquad \\alpha = 1 + \\mu r, \\quad K = g\\,m_1 m_2$$</p>
+<p>Its acceleration terms are reduced to order with the two-body Yukawa accelerations. Scalar (spin-0) exchange has no magnetic-type field, so the whole correction is a direct force, with radial and tangential parts; the $(1+\\mu r)$ on the radial-velocity term comes from the massive propagator.</p>
 
 <h3>Beyond nuclear physics</h3>
 <p>The Yukawa form appears throughout physics: Debye screening in plasmas, screened Coulomb potentials in metals, and hypothetical fifth forces in modified gravity theories. Any massive scalar or vector boson exchange produces this characteristic exponential envelope.</p>
@@ -597,9 +580,9 @@ const REF_EN = {
 <p>The total is the sum of the Measure tab's energy lines:</p>
 <ul>
 <li><b>Mass (mc²)</b>: $\\sum_i m_i$, the rest mass</li>
-<li><b>Linear KE</b>: $\\sum_i(\\gamma_i-1)m_i$ with Relativity on, $\\sum_i\\frac{1}{2}m_iv_i^2$ without</li>
+<li><b>Linear KE</b>: $\\sum_i(\\gamma_i-1)m_i$ with Relativity on, with Gravity too each body's energy in the others' metric beyond its rest mass and Newton's share; $\\sum_i\\frac{1}{2}m_iv_i^2$ without</li>
 <li><b>Angular KE</b>: the bodies' rotational kinetic energy</li>
-<li><b>Potential</b>: the gravitational, Coulomb, magnetic and gravitomagnetic dipole, and Yukawa potentials; with 1PN on, also the EIH, Bažański and scalar Breit energies</li>
+<li><b>Potential</b>: the gravitational, Coulomb, magnetic and gravitomagnetic dipole, and Yukawa potentials; with Relativity, also the gravity pairs' velocity terms and the scalar Breit energy</li>
 <li><b>Field</b>: the scalar fields' energy and, with Relativity and Coulomb on, the Darwin interaction energy $\\frac{q_1q_2}{2r}\\big[\\mathbf{v}_1\\cdot\\mathbf{v}_2 + (\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big]$</li>
 <li><b>Radiated</b>: the photon, pion and lepton pools, radiation the bodies have lost but not yet emitted, and radiation that has left the pools</li>
 </ul>
@@ -609,8 +592,8 @@ const REF_EN = {
 <ul>
 <li><b>Without Relativity</b>: only the external $B_z$ acts magnetically, and it does no work, so kinetic plus potential energy is conserved up to the integrator's error.</li>
 <li><b>Liénard–Wiechert</b> (Relativity on): the field reduces to Darwin's at $O(v^2)$, so the Darwin energy keeps the total. At $O(v^3)$ a pair of charges loses $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ per unit time to its mutual radiation, which no line receives.</li>
-<li><b>1PN</b>: a pair's energy holds to the next order in $v^2$. Three or more bodies drift, since the pairwise forces leave out EIH's three-body terms.</li>
-<li><b>Signal delay outside EM</b>: gravity, Yukawa and the dipole forces act from the delayed position, which pumps energy into orbits of comparable masses at $O(v)$ (Laplace's aberration argument).</li>
+<li><b>Near-zone gravity</b> (Relativity and Gravity): the energy is the Hamiltonian's, which holds for any number of bodies up to the integrator's error, a larger one past a horizon's floor.</li>
+<li><b>Signal delay</b>: charges act from their delayed states; gravity, Yukawa and the dipole forces from present positions once a source's light has arrived, so a new body's pull, and its energy, enter as its light passes.</li>
 <li><b>Radiation</b>: energy leaves the bodies for the Radiated line</li>
 <li><b>Barnes-Hut</b>: approximate force evaluation breaks exact symmetry — small drift</li>
 <li><b>Dilaton</b>: external oscillating field injects and extracts energy — no conservation expected</li>
@@ -821,7 +804,7 @@ const REF_JA = {
 
 <h3>運動する質量の場</h3>
 <p>$$\\mathbf{B}_g = -\\frac{m\\,\\mathbf{v}\\times\\hat{\\mathbf{R}}}{R^2}$$</p>
-<p>磁場と同じ形で符号が逆です。同符号の電荷は反発しますが、質量どうしは引き合うからです。そのため平行な質量の流れは重力磁気的に反発し、電流とは逆になります。上のローレンツ力と合わせると、これはアインシュタイン＝インフェルト＝ホフマン方程式の $\\mathbf{v}_1\\cdot\\mathbf{v}_2$ の部分そのものです（「1PN補正」参照）。</p>
+<p>磁場と同じ形で符号が逆です。同符号の電荷は反発しますが、質量どうしは引き合うからです。そのため平行な質量の流れは重力磁気的に反発し、電流とは逆になります。上のローレンツ力と合わせるとアインシュタイン＝インフェルト＝ホフマン方程式の $\\mathbf{v}_1\\cdot\\mathbf{v}_2$ の部分そのもので、これは近接帯の重力の対の項がすでに含んでいます。そのため運動する質量は対の項を通して軌道を引き、この場はその勾配を通してスピンにだけ働きます（スピン軌道）。</p>
 
 <h3>自転する質量の場</h3>
 <p>$$B_{g,z} = \\frac{J}{2r^3}$$</p>
@@ -843,13 +826,13 @@ const REF_JA = {
 <p>慣性系の引きずりはジャイロスコープも回します。自転する質量は近くの物体のスポークを歳差させます（レンズ＝ティリング歳差）。Gravity Probe B が地球のまわりで測定した効果です。</p>
 `,
 
-    'ref.relativity.title': '特殊相対論',
+    'ref.relativity.title': '相対論',
     'ref.relativity.body': `
 <p>粒子が光速の相当な割合で運動すると、ニュートン力学は成り立ちません。Worldlineは固有速度を積分するので、どの物体も光速に達しません。</p>
 
 <h3>固有速度</h3>
 <p>$$\\mathbf{w} = \\gamma\\mathbf{v}, \\qquad \\gamma = \\frac{1}{\\sqrt{1-v^2}}$$</p>
-<p>通常の速度 $\\mathbf{v}$（上限 $c$）と違い、固有速度 $\\mathbf{w}$ には上限がありません。シミュレーションが保持する状態変数はこちらです。</p>
+<p>通常の速度 $\\mathbf{v}$（上限 $c$）と違い、固有速度 $\\mathbf{w}$ には上限がありません。シミュレーションが保持する状態変数はこちらです。重力が有効なときに保持するのは、他の物体の計量における単位質量あたりの正準運動量で（下の「近接帯の重力」）、場が働かないところでは $\\gamma\\mathbf{v}$ に等しくなります。</p>
 
 <h3>変換</h3>
 <p>$$\\mathbf{v} = \\frac{\\mathbf{w}}{\\sqrt{1+w^2}}, \\qquad \\gamma = \\sqrt{1+w^2}$$</p>
@@ -860,16 +843,16 @@ const REF_JA = {
 <p>低速では $\\text{KE} \\approx \\frac{1}{2}mv^2$ です。$v \\to c$ で $\\text{KE} \\to \\infty$ となるため、有限の力では物体を光速まで加速できません。エネルギーの合計には静止質量も含まれます。</p>
 
 <h3>固有時</h3>
-<p>$$\\frac{d\\tau}{dt} = \\sqrt{1 + 2\\Phi - v^2}$$</p>
-<p>すべての物体は時計を持ち、速さと重力ポテンシャル $\\Phi$ の井戸の深さに応じて遅れます。この弱場の進み方は、自由粒子、シュワルツシルト質量の近くで静止させた時計、シュワルツシルト円軌道で厳密です。崩壊・蒸発・放電はこの時計で進みます。</p>
+<p>$$\\frac{d\\tau}{dt} = \\sqrt{A - Bv^2} = \\frac{N}{S}\\sqrt{1 - \\frac{S^4}{N^2}\\,v^2}$$</p>
+<p>すべての物体は時計を持ち、速さと他の物体の重力場に応じて、その計量での進み方で遅れます（下の「近接帯の重力」）。重力がなければ $1/\\gamma$ です。自由粒子、一つの質量の近くで静止させた時計、そのまわりの円軌道で厳密で、多体では弱場の進み方になります。スポークと輪郭の時計はこの時計で進み、崩壊・蒸発・放電は $dt/\\gamma$ で進みます。</p>
 
 <h3>信号遅延</h3>
 <p>相対論を有効にすると、力は光速で伝わります。すべての物体の世界線が記録され、時刻 $t$ の物体は、各発信源の世界線上で $|\\mathbf{x}(t) - \\mathbf{x}_s(t')| = t - t'$ を満たす事象、つまり自分の過去光円錐上の事象から力を受けます。</p>
 <p>電荷は、任意の運動をする点電荷の厳密な場であるリエナール＝ヴィーヘルト場を通じて相互作用します。</p>
 <p>$$\\mathbf{E} = q\\left[\\frac{(\\hat{\\mathbf{n}}-\\boldsymbol{\\beta})(1-\\beta^2)}{\\kappa^3R^2} + \\frac{\\hat{\\mathbf{n}}\\times\\big((\\hat{\\mathbf{n}}-\\boldsymbol{\\beta})\\times\\dot{\\boldsymbol{\\beta}}\\big)}{\\kappa^3R}\\right], \\qquad \\mathbf{B} = \\hat{\\mathbf{n}}\\times\\mathbf{E}$$</p>
 <p>$\\hat{\\mathbf{n}}$ と $R$ は遅延位置からの向きと距離、$\\boldsymbol{\\beta}$ と $\\dot{\\boldsymbol{\\beta}}$ はその時点での発信源の速度と加速度、$\\kappa = 1 - \\hat{\\mathbf{n}}\\cdot\\boldsymbol{\\beta}$ です。第1項は速度場で、等速運動する電荷では電荷の現在位置から放射状に向き、そのまわりでパンケーキ状に押しつぶされます。第2項は放射場で、$1/R$ でしか減衰しません。Worldlineは両方を近距離で軟化し、$1/\\kappa^3$ を100で打ち切ります。</p>
-<p>重力・湯川力・双極子相互作用は、遅延位置での静的な法則に光行差因子 $(1 - \\hat{\\mathbf{n}}\\cdot\\mathbf{v})^{-3}$ を掛けたものです。有限速度の伝播を表すトイモデルで、場の解ではありません。</p>
-<p>手で生成した物体は、その光が届くまでどこにも力を及ぼしません。プリセットで置いた物体や保存から読み込んだ物体は、ずっと前から存在していたものとして扱います。</p>
+<p>重力・湯川力・双極子相互作用は、近接帯の法則として発信源の現在位置から働きます。これは信号遅延を捨てたのではなく展開したものです。近接帯では遅延した引力は、加速度の分を除いて発信源の現在の位置を向き（Carlip, 2000）、残りは放射です。</p>
+<p>手で生成した物体は、その光が届くまでどこにも力を及ぼしませんが、すでにある物体はすぐにそれに働きます。取り除かれた物体は、最後の状態を等速運動で延ばした位置から、最後の光が通り過ぎるまで働きます。世界の始まりの物体や保存から読み込んだ物体は、ずっと前から存在していたものとして扱います。</p>
 `,
 
     'ref.frames.title': '座標系',
@@ -944,32 +927,16 @@ const REF_JA = {
 <p>放射エネルギーは、放射元の運動エネルギーから接線速度をスケールすることで取り出されます。放出光子はエネルギーと運動量を運び、保存量計算のためシミュレーションで追跡されます。</p>
 `,
 
-    'ref.onepn.title': '1PN補正',
-    'ref.onepn.body': `
-<p>第1ポストニュートン（1PN）補正は、2体の運動方程式の $O(v^2/c^2)$ の項のうち、他の力の部門がまだ含んでいないものです。相対論が必要で、各部門にはそれぞれの力が必要です。</p>
+    'ref.nearzone.title': '近接帯の重力',
+    'ref.nearzone.body': `
+<p>重力が有効なとき、相対論は各物体を、他の物体がつくる計量の中の試験粒子として動かします。計量は等方座標のライスナー＝ノルドシュトロム計量で、他の物体のポテンシャル $\\Phi = \\sum mK$ と $\\Psi = \\sum qK$（コンパクトなカーネル上）で決まります。</p>
+<p>$$ds^2 = -\\Big(\\frac{N}{S}\\Big)^2 dt^2 + S^2\\,d\\mathbf{x}^2, \\qquad S = \\big(1+\\tfrac{\\Phi}{2}\\big)^2 - \\tfrac{\\Psi^2}{4}, \\quad N = 1 - \\tfrac{\\Phi^2 - \\Psi^2}{4}$$</p>
+<p>さらに各対は、カーネル上のアインシュタイン＝インフェルト＝ホフマン・ラグランジアンの速度項を加えます。接触の外では $m_a m_b K\\big[-\\tfrac{7}{2}\\,\\mathbf{v}_a\\cdot\\mathbf{v}_b - \\tfrac{1}{2}(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_a)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_b)\\big]$ です。</p>
+<p>1次まで展開すると、質量と電荷のバザンスキ混合項を含む N 体のアインシュタイン＝インフェルト＝ホフマン・ラグランジアンになります。そのため軌道は1周あたり $6\\pi M/a(1-e^2)$ だけ歳差運動し、等質量の三角形は $\\omega^2 = (M/a^3)[1 - \\tfrac{73}{24}M/a]$ で剛体のように回ります。すべての次数で、ブラックホールのまわりの試験粒子と、静止した極限的な物体（$q = m$）について厳密で、後者はどれほど重なっても力を受けません。</p>
+<p>Worldline はこれをハミルトニアンとして解き、各対の速度は物体の計量中の速度として読みます。そのため運動方程式に加速度は要らず、台帳のエネルギーと運動量 $\\sum m\\mathbf{w}$ は物体の数によらず、力が働くあいだ保たれます。力は現在位置から和をとります。新しい物体はその生成の光が届いてから働き、取り除かれた物体は除去の光が過ぎるまで働きます。</p>
 
-<h3>アインシュタイン＝インフェルト＝ホフマン：重力</h3>
-<p>重力が必要です。EIH方程式は相対論的な近日点移動を与えます。</p>
-<p>$$\\Delta\\phi = \\frac{6\\pi M}{a(1-e^2)} \\text{（1周あたり）}$$</p>
-<p>水星では1世紀に43秒角です。WorldlineはEIHの加速度を2つに分けます。$\\mathbf{v}_1\\cdot\\mathbf{v}_2$ の部分は運動する質量の場による重力磁気ローレンツ力 $4m\\,\\mathbf{v}\\times\\mathbf{B}_g$ で、回転として適用します。残りは直接の力です。発信源（質量 $M$、速度 $\\mathbf{v}_2$）から物体（質量 $m$、速度 $\\mathbf{v}_1$）へ向く単位ベクトルを $\\mathbf{N}$ とすると</p>
-<p>$$\\mathbf{a} = \\frac{M}{r^2}\\Big\\{\\mathbf{N}\\Big[-v_1^2 - 2v_2^2 + \\tfrac{3}{2}(\\mathbf{N}\\cdot\\mathbf{v}_2)^2 + \\frac{5m+4M}{r}\\Big] + \\mathbf{v}_1\\big(4\\,\\mathbf{N}\\cdot\\mathbf{v}_1 - 3\\,\\mathbf{N}\\cdot\\mathbf{v}_2\\big) + 3\\,\\mathbf{v}_2\\,(\\mathbf{N}\\cdot\\mathbf{v}_2)\\Big\\}$$</p>
-<p>EIHは $d\\mathbf{v}/dt$ を与えますが、Worldlineは $\\mathbf{w} = \\gamma\\mathbf{v}$ を積分するので、キックにはニュートン加速度 $\\mathbf{a}_N$ からの $\\tfrac{1}{2}v_1^2\\mathbf{a}_N + \\mathbf{v}_1(\\mathbf{v}_1\\cdot\\mathbf{a}_N)$ も加わります。</p>
-
-<h3>電磁気</h3>
-<p>ダーウィン項はありません。相対論を有効にすると電荷はリエナール＝ヴィーヘルト場で相互作用し、この場はダーウィン相互作用と $v$ のすべての高次を含みます。</p>
-
-<h3>バザンスキ：重力と電磁気の混合</h3>
-<p>重力とクーロンが必要です。$Gq^2$ の次数で、2体の方程式にはどちらの力も単独では含まない静的な項があります。リエナール＝ヴィーヘルト場の分を除いた残りは、物体1への動径方向の力</p>
-<p>$$\\mathbf{F}_1 = \\frac{q_1 q_2(6m_1 + 5m_2) - (q_1^2 m_2 + q_2^2 m_1)}{r^3}\\,\\hat{\\mathbf{r}}$$</p>
-<p>です。$\\hat{\\mathbf{r}}$ は物体2へ向きます。</p>
-
-<h3>スカラー・ブライト：湯川力</h3>
-<p>湯川が必要です。質量を持つスカラーの交換を $O(v^2)$ まで扱い、スカラーの源は $m/\\gamma$ です（Chen, Tu, Wang, 2021）。</p>
-<p>$$L = \\frac{K e^{-\\mu r}}{r}\\Big[1 + \\tfrac{1}{2}\\big(-v_1^2 - v_2^2 + \\mathbf{v}_1\\cdot\\mathbf{v}_2 - \\alpha\\,(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big)\\Big], \\qquad \\alpha = 1 + \\mu r, \\quad K = g\\,m_1 m_2$$</p>
-<p>加速度を含む項は、2体の湯川加速度で次数を落として置き換えます。スカラー交換には磁気型の場がないので、補正はすべて直接の力です。</p>
-
-<h3>積分</h3>
-<p>1PN力は速度に依存し、ニュートンの第3法則を破ります。Worldlineはドリフトの後に再計算し、その差をキックの補正として加えます。完全な速度ヴェルレ法ではなく、終点の力による補正です。</p>
+<h3>地平線の近く</h3>
+<p>ラプス $N/S$ は $\\Phi = 2$、等方座標の地平線でゼロになります。この単位では質量1の物体のシュヴァルツシルト半径は自身の半径の2倍あり、それほど重い物体の中心部を通り抜ける物体はここに達します。そこでは計量に下限を設けています。物体はほとんど静止するまで遅くなって運動量だけが増え、エネルギーはそれでも保たれます。$M/R$ がおよそ1を超える群れはどの理論でも崩壊するもので、Worldline では暴走します。</p>
 `,
 
     'ref.blackhole.title': 'ブラックホールモード',
@@ -985,7 +952,7 @@ const REF_JA = {
 <p>$a = J/M$ はスピンパラメータ。$M^2 \\geq a^2 + Q^2$ のときのみ地平面が存在します。Worldline の玩具的な力学では、極限を超えた入力は同符号レプトンを電荷量子ごとに放出して境界内へ戻り、その補正中の数値的バックストップとして半径は有効極限値 $r_+ = M$ にクランプされます。</p>
 
 <h3>擬似ポテンシャルと捕獲</h3>
-<p>地平面近傍の軌道では、Worldline はニュートン的なBH重力を Paczynski-Wiita 型の動径項へ置き換え、粒子が地平面へ近づくほど力とポテンシャルが急峻になります。完全なカー＝ニューマン測地線を解くのではなく、対話的な落下と捕獲の挙動を与える現象論的モデルです。ある粒子の中心が別のBHの地平面を越えると、シミュレータはそれを吸収し、実験室系の四元運動量、電荷、スピン/軌道角運動量を捕獲側へ移します。</p>
+<p>相対論のもとでは、ブラックホール近傍の重力も他の物体と同じ近接帯の重力です。そのため小さな物体はライスナー＝ノルドシュトロム測地線に沿って回り、光子球、限界束縛軌道、最内安定軌道は本来の位置に現れます（スピンは重力磁気を通してしか働かないので、カーのスピン依存の軌道は再現しません）。物体がBHの地平面に接すると（光子球のすぐ外側）、BHはそれを吸収し、対の四元運動量・電荷・角運動量を受け取ります。四元運動量は両者の運動量の平らな時空での値なので、落下で得たエネルギーは残りますが、それを支払ったポテンシャルは残らず、捕獲はエネルギーを生みます。</p>
 
 <h3>エルゴ球</h3>
 <p>地平面 $r_+$ と静止限界の間の領域：</p>
@@ -1080,10 +1047,9 @@ const REF_JA = {
 <p>質量 $\\sim 140$ MeV/$c^2$ のパイオンは到達距離 $\\sim 1.4$ fm を与え、観測される核束縛の到達距離と一致します。湯川はこのようにパイオンの存在を予言し — 1947年に実験で発見され、ノーベル賞を受賞しました。</p>
 
 <h3>スカラー・ブライト補正</h3>
-<p>1PN補正を有効にすると、湯川力は質量を持つスカラーボソン交換に対するブライト方程式由来の $O(v^2/c^2)$ 相対論補正を受けます。補正ラグランジアン：</p>
-<p>$$\\delta\\mathcal{L} = \\frac{g^2 m_1 m_2\\,e^{-\\mu r}}{2r}\\left[\\mathbf{v}_1\\!\\cdot\\!\\mathbf{v}_2 + (\\hat{r}\\!\\cdot\\!\\mathbf{v}_1)(\\hat{r}\\!\\cdot\\!\\mathbf{v}_2)(1+\\mu r)\\right]$$</p>
-<p>速度に双線形なため、$H = L$（ルジャンドル変換が表式を保つ）。これは正（反発）で、高速粒子に対する引力を弱めます。EMや重力と異なり、スカラー（スピン0）交換は磁気型の力を生まず — すべての補正は動径かつ速度依存です。動径速度項にかかる $(1+\\mu r)$ 因子は質量を持つプロパゲータに由来します。</p>
-<p>結果の力は動径成分と接線成分の両方を持ち、1PN表示ベクトルへ蓄積されます。これら速度依存項の精度のため速度ヴェルレ補正が用いられます。</p>
+<p>相対論が有効なとき、湯川力は質量を持つスカラーの交換の $O(v^2)$ の項を受けます。スカラーの源は $m/\\gamma$ です（Chen, Tu, Wang, 2021）。</p>
+<p>$$L = \\frac{K e^{-\\mu r}}{r}\\Big[1 + \\tfrac{1}{2}\\big(-v_1^2 - v_2^2 + \\mathbf{v}_1\\cdot\\mathbf{v}_2 - \\alpha\\,(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big)\\Big], \\qquad \\alpha = 1 + \\mu r, \\quad K = g\\,m_1 m_2$$</p>
+<p>加速度を含む項は、2体の湯川加速度で次数を落として置き換えます。スカラー（スピン0）交換には磁気型の場がないので、補正はすべて直接の力で、動径成分と接線成分をもちます。動径速度項の $(1+\\mu r)$ は質量を持つプロパゲータに由来します。</p>
 
 <h3>核物理を超えて</h3>
 <p>湯川型はあらゆる物理に現れます：プラズマのデバイ遮蔽、金属内の遮蔽クーロンポテンシャル、修正重力理論における仮想第五力など。あらゆる質量を持つスカラーまたはベクトルボソン交換が、この特徴的な指数包絡を生みます。</p>
@@ -1317,9 +1283,9 @@ const REF_JA = {
 <p>全エネルギーは測定タブのエネルギーの各行の和です：</p>
 <ul>
 <li><b>質量 (mc²)</b>：$\\sum_i m_i$、静止質量</li>
-<li><b>並進運動エネルギー</b>：相対論が有効なら $\\sum_i(\\gamma_i-1)m_i$、無効なら $\\sum_i\\frac{1}{2}m_iv_i^2$</li>
+<li><b>並進運動エネルギー</b>：相対論が有効なら $\\sum_i(\\gamma_i-1)m_i$、重力も有効なら各物体の他の物体の計量中のエネルギーのうち静止質量とニュートンの分を除いたもの。無効なら $\\sum_i\\frac{1}{2}m_iv_i^2$</li>
 <li><b>回転運動エネルギー</b>：物体の回転の運動エネルギー</li>
-<li><b>ポテンシャル</b>：重力・クーロン・磁気双極子・重力磁気双極子・湯川のポテンシャル。1PN が有効なら EIH・バザンスキ・スカラー・ブライトのエネルギーも含む</li>
+<li><b>ポテンシャル</b>：重力・クーロン・磁気双極子・重力磁気双極子・湯川のポテンシャル。相対論が有効なら重力の対の速度項とスカラー・ブライトのエネルギーも含む</li>
 <li><b>場</b>：スカラー場のエネルギーと、相対論とクーロンが有効ならダーウィン相互作用エネルギー $\\frac{q_1q_2}{2r}\\big[\\mathbf{v}_1\\cdot\\mathbf{v}_2 + (\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big]$</li>
 <li><b>放射</b>：光子・パイオン・レプトンのプール、物体が失ったがまだ放出していない放射、プールを離れた放射</li>
 </ul>
@@ -1329,8 +1295,8 @@ const REF_JA = {
 <ul>
 <li><b>相対論なし</b>：磁気として働くのは外部の $B_z$ だけで、それは仕事をしないので、運動エネルギーとポテンシャルの和は積分器の誤差の範囲で保存されます。</li>
 <li><b>リエナール＝ヴィーヘルト</b>（相対論あり）：場は $O(v^2)$ でダーウィンの場に帰着するので、ダーウィンエネルギーが全エネルギーを保ちます。$O(v^3)$ では電荷の対が相互の放射により単位時間あたり $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ を失い、これはどの行にも計上されません。</li>
-<li><b>1PN</b>：二体のエネルギーは $v^2$ の次の次数まで保たれます。三体以上では、対ごとの力が EIH の三体項を含まないためドリフトします。</li>
-<li><b>電磁気以外の信号遅延</b>：重力・湯川・双極子力は遅延位置から働くため、同程度の質量の軌道に $O(v)$ でエネルギーを注ぎ込みます（ラプラスの光行差の議論）。</li>
+<li><b>近接帯の重力</b>（相対論と重力）：エネルギーはハミルトニアンのもので、物体の数によらず積分器の誤差の範囲で保たれます。地平線の下限を越えると誤差は大きくなります。</li>
+<li><b>信号遅延</b>：電荷は遅延した状態から働きます。重力・湯川・双極子力は、発信源の光が届いてから現在位置で働くので、新しい物体の引力とそのエネルギーは光が通り過ぎるときに加わります。</li>
 <li><b>放射</b>：エネルギーが物体から「放射」行へ移る</li>
 <li><b>バーンズ＝ハット</b>：近似的な力評価が厳密な対称性を破る — 小さなドリフト</li>
 <li><b>ディラトン</b>：外部振動場がエネルギーを注入・抽出する — 保存は期待されない</li>

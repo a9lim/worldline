@@ -291,6 +291,22 @@ stays. At capture the merged body takes the pair's canonical energy and momentum
 (a9, 2026-12-30). Part 8 becomes a capture rule rather than a new force, and Paczyński–Wiita and its
 shifted radii go. It costs a square root and two per-body scalars more than EIH.
 
+**As built (part 4, 2026-12-30; MODEL.md, Forces).** Neither route above as written. The kinetic
+route's order reduction, Newton's accelerations in place of the sources', left the ledger 14% off
+at a periapsis with M/r = 0.1, so the sim stores the canonical momentum per mass, w = P/m, and runs
+
+    H = Σ_a h_a(P_a; Φ_a, Ψ_a) − Σ_{a<b} m_a m_b v_aᵀM v_b,    v_a = ∂h_a/∂P_a = (N_a/S_a³) w_a/G_a,
+
+the Lagrangian's Legendre transform to first order in the pair terms, which is all 1PN asks; the
+two differ at 2PN. Hamilton's equations then hold the energy and Σ m w without accelerations, while
+Liénard–Wiechert and the spins keep their Boris turns on w. The pairs read each body's velocity
+in the metric, v_a above. Reading w's flat value w/√(1 + w²) instead, equal at 1PN, failed near
+a horizon: a frozen body's w grows while its v falls, so the flat reading put it near c and its
+pair terms flung its partners. Since v_a depends on Φ_a and Ψ_a, the pairs add m_a(w_a·D_a)∂f/∂Φ_a
+and ∂f/∂Ψ_a to the weights λ_a, κ_a. Below S, N = 0.1 both continue as 0.1·exp(x/0.1 − 1), so H
+stays smooth past the isotropic horizon. `src/metric.js` is the reference, checked against finite
+differences of H in `tests/metric.test.mjs`.
+
 ## 5. The Higgs action
 
 **Now.** A body's mass is baseMass·max(|φ|, f), rate-limited by `HIGGS_MASS_MAX_DELTA`. The source

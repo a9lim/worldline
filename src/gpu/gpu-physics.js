@@ -2,24 +2,25 @@
  * @fileoverview GPUPhysics — WebGPU compute pipeline orchestrator.
  *
  * Phase 2+3+4+5: Full force computation, Boris integrator, tree build, collisions,
- * dead GC, radiation, 1PN VV, quantum lifecycle, quantum gravity, signal delay history,
+ * dead GC, radiation, quantum lifecycle, quantum gravity, signal delay history,
  * scalar fields, heatmap, expansion, extremal charge shedding.
  *
  * Dispatch sequence per substep:
- *   1. resetForces (DMA clear)
- *   2. cacheDerived
- *   3. generateGhosts        (Phase 3 — if periodic boundary)
- *   4a-d. treeBuild           (Phase 3 — if BH enabled)
- *   5. computeForces          (Phase 2 pairwise OR Phase 3 tree walk)
+ *   1. cacheDerived
+ *   2. generateGhosts        (Phase 3 — if periodic boundary)
+ *   3. treeBuild             (Phase 3 — when the force sum walks the tree)
+ *   4. potentials            (Relativity: Φ, Ψ, the weights, the velocity at the force's time;
+ *                             then, with gravity, the pairs' share of the weights)
+ *   5. resetForces (DMA clear), then computeForces (pairwise OR the tree walk)
  *   5b. externalFields
  *   5c. scalarFieldForces      (Phase 5 — gradient forces + Higgs mass modulation, before Boris)
  *   6-8. borisFused            (halfKick + rotate + halfKick in one pass)
  *   9. spinOrbit
  *  10. applyTorques
  *  11. radiationReaction      (Phase 4 — Larmor, Hawking, pion emission)
+ *      potentials' midpoint     (Relativity: Φ, Ψ and the pairs' share of the drift, after the kick)
  *  12. borisDrift
  *  13. (cosmological expansion: split around a step's substeps, on a periodic domain)
- *  14. compute1PN_VV          (Phase 4 — 1PN recompute + VV correction kick)
  *  15. scalarFieldEvolve      (Phase 5 — deposit → [self-grav] → KDK → gradients)
  *  17-18. collisions          (Phase 3 — detect + resolve)
  *  19. fieldExcitations       (Phase 5 — merge KE → wave packets)
@@ -40,7 +41,7 @@
 import { PERF } from './gpu-profiler.js';
 import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, MERGE_RESULT_SIZE } from './gpu-buffers.js';
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
-import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, ONE_PN_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT } from './gpu-constants.js';
+import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
 import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
@@ -283,8 +284,8 @@ export default class GPUPhysics {
         // How the bodies' forces are summed (config.js "Force summation"), chosen each frame from
         // the body count by _chooseForceSum() and read by the dispatches and the UI's readout:
         //   byCount  the rule picks the tree at this count; lensing, absorption and the heatmap follow it
-        //   tree     the force pass and 1PN's recompute walk the tree: byCount, but not with
-        //            Relativity, where every force acts pairwise from the sources' world lines
+        //   tree     the force pass walks the tree: byCount, but not with Relativity, where the
+        //            near zone's metric and the charges' world lines are summed pairwise
         //   theta    the opening angle the body tree's walks use at this count
         // treeOverride (null | 'pairwise' | 'tree') and thetaOverride (null | number) pin the rule
         // for oracles and benchmarks; null is the automatic rule.
@@ -319,7 +320,6 @@ export default class GPUPhysics {
 
         // Phase 4: Toggle state for advanced passes
         this._relativityEnabled = false;
-        this._onePNEnabled = false;
         this._radiationEnabled = false;
         this._yukawaEnabled = false;
         this._quantaInterEnabled = false;
@@ -636,6 +636,7 @@ export default class GPUPhysics {
                     { binding: 3, resource: { buffer: this.buffers.allForces } },
                     { binding: 4, resource: { buffer: this.buffers.statsBuffer } },
                     { binding: 5, resource: { buffer: this.buffers.clocks } },
+                    { binding: 6, resource: { buffer: this.buffers.potentials } },
                 ],
             });
             this._statsBindGroup1 = null;
@@ -987,13 +988,18 @@ export default class GPUPhysics {
         this._bg_cacheDerived = bg('cacheDerived', p2.cacheDerived.bindGroupLayouts[0],
             [this.uniformBuffer, b.particleState, b.derived, b.particleAux, b.dilatonSq]);
 
+        // potentials (Relativity): Φ, Ψ, their weights and the predicted velocity
+        this._bg_potentials0 = bg('potentials_g0', p2.potentials.bindGroupLayouts[0], [this.uniformBuffer]);
+        this._bg_potentials1 = bg('potentials_g1', p2.potentials.bindGroupLayouts[1],
+            [b.particleState, b.derived, b.particleAux, b.potentials, b.wlMeta]);
+
         // pairForce: 4 bind groups (packed structs)
         this._bg_pairForce0 = bg('pairForce_g0', p2.pairForce.bindGroupLayouts[0],
             [this.uniformBuffer]);
         this._bg_pairForce1 = bg('pairForce_g1', p2.pairForce.bindGroupLayouts[1],
             [b.particleState, b.derived, b.particleAux]);
         this._bg_pairForce2 = bg('pairForce_g2', p2.pairForce.bindGroupLayouts[2],
-            [b.allForces]);
+            [b.allForces, b.potentials]);
         // Group 3: world lines (signal delay) and the per-pair light-cone hints
         this._bg_pairForce3 = bg('pairForce_g3', p2.pairForce.bindGroupLayouts[3],
             [b.wlData, b.wlMeta, b.wlHints]);
@@ -1004,11 +1010,12 @@ export default class GPUPhysics {
 
         // borisFused (halfKick + rotate + halfKick in one pass)
         this._bg_borisFused = bg('borisFused', p2.borisFused.bindGroupLayouts[0],
-            [this.uniformBuffer, b.particleState, b.allForces, b.stepRateBuffer]);
+            [this.uniformBuffer, b.particleState, b.allForces, b.stepRateBuffer, b.potentials]);
 
-        // borisDrift (writes vel to derived, reads/writes particleState + allForces for display force reconstruction)
+        // borisDrift (writes vel to derived, reads/writes particleState + allForces for display
+        // force reconstruction, reads the potentials for the metric)
         this._bg_drift = bg('drift', p2.borisDrift.bindGroupLayouts[0],
-            [this.uniformBuffer, b.particleState, b.derived, b.allForces]);
+            [this.uniformBuffer, b.particleState, b.derived, b.allForces, b.potentials]);
 
         // spinOrbit (packed particleState, derived, allForces)
         this._bg_spinOrbit = bg('spinOrbit', p2.spinOrbit.bindGroupLayouts[0],
@@ -1017,10 +1024,6 @@ export default class GPUPhysics {
         // applyTorques (reads from particleState, allForces, writes derived)
         this._bg_torques = bg('torques', p2.applyTorques.bindGroupLayouts[0],
             [this.uniformBuffer, b.particleState, b.allForces, b.derived]);
-
-        // saveF1pn (save 1PN forces before Boris kick for VV correction)
-        this._bg_saveF1pn = bg('saveF1pn', p2.saveF1pn.bindGroupLayouts[0],
-            [this.uniformBuffer, b.allForces, b.f1pnOld, b.particleState]);
     }
 
     /**
@@ -1339,7 +1342,7 @@ export default class GPUPhysics {
 
         // ── World lines and clocks ──
         this._phase4BindGroups.worldLineG0 = bg('worldline_g0', p4.recordWorldLines.bindGroupLayouts[0],
-            [this.uniformBuffer, b.particleState, b.allForces, b.clocks, b.particleAux]);
+            [this.uniformBuffer, b.particleState, b.allForces, b.clocks, b.particleAux, b.potentials]);
         this._rebaseUniformBuffer ??= this.device.createBuffer({
             label: 'worldlineRebaseUniforms', size: 16,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -1349,26 +1352,10 @@ export default class GPUPhysics {
         this._phase4BindGroups.worldLineG1 = bg('worldline_g1', p4.recordWorldLines.bindGroupLayouts[1],
             [b.wlData, b.wlMeta, b.wlPrev]);
         this._phase4BindGroups.clocksG0 = bg('clocks_g0', p4.advanceClocks.bindGroupLayouts[0],
-            [this.uniformBuffer, b.particleState, b.derived, b.allForces, b.clocks]);
+            [this.uniformBuffer, b.particleState, b.derived, b.allForces, b.clocks, b.potentials]);
         this._phase4BindGroups.prescribedG0 = bg('prescribed_g0', p4.applyPrescribed.bindGroupLayouts[0],
             [this.uniformBuffer, b.particleState, b.allForces, b.clocks, b.derived, b.wlMeta,
              b.curves, b.prescribedList, b.agentAccum]);
-
-        // ── 1PN (compute1PN + vvKick1PN share bind groups) ──
-        this._phase4BindGroups.onePNG0 = bg('onePN_g0', p4.compute1PN.bindGroupLayouts[0],
-            [this.uniformBuffer]);
-        this._phase4BindGroups.onePNG1 = bg('onePN_g1', p4.compute1PN.bindGroupLayouts[1],
-            [b.particleState, b.derived]);
-        this._phase4BindGroups.onePNG2 = bg('onePN_g2', p4.compute1PN.bindGroupLayouts[2],
-            [b.allForces, b.f1pnOld]);
-        this._phase4BindGroups.onePNG3 = bg('onePN_g3', p4.compute1PN.bindGroupLayouts[3],
-            [b.wlData, b.wlMeta]);
-
-        // ── 1PN Tree Walk (compute1PNTree — shares G0, G2 with pairwise) ──
-        this._phase4BindGroups.onePNTreeG1 = bg('onePNTree_g1', p4.compute1PNTree.bindGroupLayouts[1],
-            [b.particleState, b.derived]);
-        this._phase4BindGroups.onePNTreeG3 = bg('onePNTree_g3', p4.compute1PNTree.bindGroupLayouts[3],
-            [b.wlData, b.wlMeta, b.qtNodeBuffer]);
 
         // ── Radiation (larmorRadiation, hawkingRadiation, pionEmission share bind groups) ──
         this._phase4BindGroups.radG0 = bg('radiation_g0', p4.larmorRadiation.bindGroupLayouts[0],
@@ -1502,53 +1489,6 @@ export default class GPUPhysics {
         pass.end();
     }
 
-    /**
-     * Dispatch 1PN velocity-Verlet correction (Phase 4, Pass 14).
-     * After drift: recompute 1PN at the new positions, the way the force pass took it (a tree
-     * walk over a rebuilt tree, or O(N²) pairwise), and apply the VV kick.
-     */
-    _dispatch1PNVV(encoder) {
-        if (!this._onePNEnabled) return;
-
-        const workgroups = Math.ceil(this.aliveCount / 64);
-        const bgs = this._phase4BindGroups;
-        const p4 = this._phase4;
-
-        // Step 1: Recompute 1PN forces at post-drift positions, the way the force pass took them
-        if (this.forceSum.tree) {
-            // Rebuild tree at post-drift positions for VV correction
-            this._dispatchGhostGen(encoder);
-            this._dispatchTreeBuild(encoder);
-
-            const passCompute = encoder.beginComputePass({ label: 'compute1PNTree' });
-            passCompute.setPipeline(p4.compute1PNTree.pipeline);
-            passCompute.setBindGroup(0, bgs.onePNG0);
-            passCompute.setBindGroup(1, bgs.onePNTreeG1);
-            passCompute.setBindGroup(2, bgs.onePNG2);
-            passCompute.setBindGroup(3, bgs.onePNTreeG3);
-            passCompute.dispatchWorkgroups(workgroups);
-            passCompute.end();
-        } else {
-            const passCompute = encoder.beginComputePass({ label: 'compute1PN' });
-            passCompute.setPipeline(p4.compute1PN.pipeline);
-            passCompute.setBindGroup(0, bgs.onePNG0);
-            passCompute.setBindGroup(1, bgs.onePNG1);
-            passCompute.setBindGroup(2, bgs.onePNG2);
-            passCompute.setBindGroup(3, bgs.onePNG3);
-            passCompute.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
-            passCompute.end();
-        }
-
-        // Step 2: Apply VV correction kick
-        const passKick = encoder.beginComputePass({ label: 'vvKick1PN' });
-        passKick.setPipeline(p4.vvKick1PN.pipeline);
-        passKick.setBindGroup(0, bgs.onePNG0);
-        passKick.setBindGroup(1, bgs.onePNG1);
-        passKick.setBindGroup(2, bgs.onePNG2);
-        passKick.setBindGroup(3, bgs.onePNG3);
-        passKick.dispatchWorkgroups(workgroups);
-        passKick.end();
-    }
 
     /**
      * Dispatch quantum update passes (Phase 4, Pass 21): photon and pion drift, then absorption.
@@ -1903,8 +1843,8 @@ export default class GPUPhysics {
 
     /**
      * Build a quadtree over `slots` item slots (tree-build.wgsl): the bodies, or the quanta.
-     * The bounds reset is an encoder op, not queue.writeBuffer, because the bodies' tree is
-     * built twice in a substep with 1PN's velocity-Verlet correction under Barnes–Hut.
+     * The bounds reset is an encoder op, not queue.writeBuffer, so each build in an encoder
+     * starts from empty bounds whatever was written to the queue for it.
      */
     _buildTree(encoder, label, t, groups, bounds, plan, slots) {
         encoder.copyBufferToBuffer(this._qtBoundsSrc, 0, bounds, 0, 16);
@@ -2190,7 +2130,6 @@ export default class GPUPhysics {
         const sectors = relativitySectors(physics);
         if (sectors.magnetic) t0 |= MAGNETIC_BIT;
         if (sectors.gravitomag) t0 |= GRAVITOMAG_BIT;
-        if (physics.onePNEnabled) t0 |= ONE_PN_BIT;
         if (physics.relativityEnabled) t0 |= RELATIVITY_BIT;
         if (sectors.spinOrbit) t0 |= SPIN_ORBIT_BIT;
         if (physics.radiationEnabled) t0 |= RADIATION_BIT;
@@ -2215,7 +2154,6 @@ export default class GPUPhysics {
         this._blackHoleEnabled = physics.blackHoleEnabled;
         this._relativityEnabled = physics.relativityEnabled;
         this._chooseForceSum();
-        this._onePNEnabled = physics.onePNEnabled;
         this._radiationEnabled = physics.radiationEnabled;
         this._yukawaEnabled = physics.yukawaEnabled;
         this._quantaInterEnabled = physics.quantaInterEnabled;
@@ -3163,12 +3101,28 @@ export default class GPUPhysics {
         // Pass 0c: tree build (Phase 3 — after ghost gen, before force computation)
         this._dispatchTreeBuild(encoder);
 
+        // Pass 0d: the potentials, under Relativity (potentials.wgsl): each body's Φ and Ψ, the
+        // static force's weights, and the velocity at the force's time, into derived.vel; then,
+        // with gravity, the pairs' share of the weights, from those velocities
+        if (this._relativityEnabled) {
+            const passPot = encoder.beginComputePass({ label: 'potentials' });
+            passPot.setPipeline(p2.potentials.pipeline);
+            passPot.setBindGroup(0, this._bg_potentials0);
+            passPot.setBindGroup(1, this._bg_potentials1);
+            passPot.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
+            if (this._gravityEnabled) {
+                passPot.setPipeline(p2.potentials.weights);
+                passPot.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
+            }
+            passPot.end();
+        }
+
         // Pass 1: resetForces (DMA clear is faster than compute dispatch for zeroing)
         encoder.clearBuffer(this.buffers.allForces, 0, this.aliveCount * 160);
 
 
         // Pass 5: force computation — the Barnes–Hut group walk, or O(N^2) pairwise (always
-        // with Relativity: every force acts from the sources' world lines)
+        // with Relativity: the near zone's gate and the charges' world lines)
         if (!this.forceSum.tree) {
             const pass5 = encoder.beginComputePass({ label: 'pairForce' });
             pass5.setPipeline(p2.pairForce.pipeline);
@@ -3213,15 +3167,6 @@ export default class GPUPhysics {
         // Uses Φ_F from the previous substep's field step.
         this._dispatchFieldParticleGrav(encoder);
 
-        // Pass 5d: save 1PN forces for velocity-Verlet correction (before Boris)
-        if (this._onePNEnabled) {
-            const passSave = encoder.beginComputePass({ label: 'saveF1pn' });
-            passSave.setPipeline(p2.saveF1pn.pipeline);
-            passSave.setBindGroup(0, this._bg_saveF1pn);
-            passSave.dispatchWorkgroups(workgroups);
-            passSave.end();
-        }
-
         // Pass 6-8 fused: halfKick1 + borisRotate + halfKick2 in one dispatch.
         // Eliminates 2 barrier syncs + 4 redundant global memory loads/stores per particle.
         const passFused = encoder.beginComputePass({ label: 'borisFused' });
@@ -3253,6 +3198,18 @@ export default class GPUPhysics {
         // Pass 11: radiation reaction (Larmor, Hawking, pion emission) — BEFORE drift
         this._dispatchRadiation(encoder, plan);
 
+        // Pass 11b: the drift's midpoint under Relativity (potentials.wgsl's midpoint entry), from
+        // the momenta as kicked: Φ, Ψ and the pairs' share D, which the drift, the world lines and
+        // the clocks read
+        if (this._relativityEnabled) {
+            const passMid = encoder.beginComputePass({ label: 'potentialsMidpoint' });
+            passMid.setPipeline(p2.potentials.midpoint);
+            passMid.setBindGroup(0, this._bg_potentials0);
+            passMid.setBindGroup(1, this._bg_potentials1);
+            passMid.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
+            passMid.end();
+        }
+
         // Pass 12: borisDrift
         const pass12 = encoder.beginComputePass({ label: 'borisDrift' });
         pass12.setPipeline(p2.borisDrift.pipeline);
@@ -3264,9 +3221,6 @@ export default class GPUPhysics {
         this._dispatchClocks(encoder);
 
         // Pass 13: cosmological expansion is split around a step's substeps (update())
-
-        // Pass 14: 1PN velocity-Verlet correction
-        this._dispatch1PNVV(encoder);
     }
 
     /** Store camera state for heatmap viewport calculation */
@@ -3363,7 +3317,6 @@ export default class GPUPhysics {
         const t1 = this._toggles1;
         state.toggles.gravityEnabled = !!(t0 & GRAVITY_BIT);
         state.toggles.coulombEnabled = !!(t0 & COULOMB_BIT);
-        state.toggles.onePNEnabled = !!(t0 & ONE_PN_BIT);
         state.toggles.relativityEnabled = !!(t0 & RELATIVITY_BIT);
         state.toggles.radiationEnabled = !!(t0 & RADIATION_BIT);
         state.toggles.blackHoleEnabled = !!(t0 & BLACK_HOLE_BIT);
@@ -3793,6 +3746,15 @@ export default class GPUPhysics {
             p.dispatchWorkgroups(workgroups);
             p.end();
         };
+        if (n > 0 && this._relativityEnabled) {
+            // Φ and Ψ where the bodies are now (potentials.wgsl's ledger entry), for their energies
+            const p = encoder.beginComputePass({ label: 'ledgerPotentials' });
+            p.setPipeline(this._phase2.potentials.ledger);
+            p.setBindGroup(0, this._bg_potentials0);
+            p.setBindGroup(1, this._bg_potentials1);
+            p.dispatchWorkgroups(Math.ceil(n / OBSERVERS_PER_GROUP));
+            p.end();
+        }
         if (n > 0) {
             // KE, momentum, mass moments, angular momentum, the particle-field interaction,
             // the reference body: 64 bodies a workgroup
@@ -3904,7 +3866,7 @@ export default class GPUPhysics {
                 forceCoulomb:    { x: d[50], y: d[51] },
                 forceMagnetic:   { x: d[52], y: d[53] },
                 forceGravitomag: { x: d[54], y: d[55] },
-                force1PN:        { x: d[56], y: d[57] },
+                forcePN:        { x: d[56], y: d[57] },
                 forceSpinCurv:   { x: d[58], y: d[59] },
                 forceRadiation:  { x: d[60], y: d[61] },
                 forceYukawa:     { x: d[62], y: d[63] },
