@@ -223,9 +223,22 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
         before (bodies in walls are light and fast), at 9–16 time units a second against 15; the
         cosmos opens without bodies, so its opening is unchanged.
       - Open (MODEL.md, Known faults): a contact pass is first order; a mass that moves past
-        ∂E/∂m < 0 is unpaid; scalar Breit's φ-derivatives, the shared well's and the EIH velocity
-        terms' mass slopes, field gravity's one-way Φ_F, merges in a gradient and the pion's
-        mass aren't derived.
+        ∂E/∂m < 0 is unpaid; scalar Breit's φ-derivatives and the pion's mass aren't derived.
+      - The couplings it left (2026-12-31, DERIVATIONS §5 and §7):
+        - Field gravity from one energy, h = ½e^{4Φ}π² + ½|∇φ|² + e^{−2Φ}V in the bodies' Φ: the
+          bodies feel Φ_F = G * (2e^{−4Φ}φ̇² − 2e^{−2Φ}V), ρ + 3p where the source was ρ, so walls
+          push bodies off; the field's φ̇ is carried at fixed π; Φ_F at a body joins ∂E/∂m. The
+          field's self-gravity went (its linear form turns over at Φ = ¼, past the cosmos's
+          0.5). Ĝ drops k = 0 everywhere, and a world without bodies writes the grid's uniforms:
+          the cosmos had run its field gravity at Φ ≡ 0, and with a body at Φ ≈ −30.
+        - Under Relativity with gravity, every term of the booked energy's ∂E/∂m (the shared
+          well's mass factor and background, the velocity terms, Coulomb, Darwin, the dipoles,
+          contact): the old slope was 15–60% off in a shared well.
+        - A merge takes its baseMass from φ where it lands.
+        - Oracles: field gravity closes to 0.055% of its coupling's swing (ρ fails at 3.1%); the
+          Higgs closure's gravity run 0.084%; the slopes match finite differences of the booked
+          energy to 6·10⁻¹⁰ on the CPU and the CPU to 1.7·10⁻⁶ on the GPU; a merge's
+          baseMass·ratio(φ) is its mass to 2·10⁻⁷.
    7. **The dilaton's action.** Its clamp, deposit and viscosity are the Higgs's before part 6.
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
       with energy closed at capture once (Paczyński–Wiita already went with part 4), which can

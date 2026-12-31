@@ -111,7 +111,7 @@ The Higgs and dilaton fields live on 128 × 128 grids with cubic B-spline deposi
 
 Both fields carry an ether damping, on by default (2m_H and g·m_χ). It is a friction relative to a preferred frame, and it dissolves self-bound lumps; with it comes a numerical viscosity that damps modes near the grid scale. The dilaton is clamped to ±2.
 
-With Gravity on, the fields evolve in the metric ds² = −e^(2Φ)dt² + e^(−2Φ)dx², whose Klein–Gordon equation is φ̈ = e^(4Φ)∇²φ − e^(2Φ)V′ + 4Φ̇φ̇. Φ comes from the fields' energy and the bodies' rest mass, convolved by FFT with −1/√(r² + ℓ²), ℓ = 8: a Plummer kernel standing in for a slab, with periodic boundaries. The fields' share of Φ also pulls on the bodies, and oscillations near a mass slow by e^Φ.
+With Gravity on, the fields and the bodies share one energy. The bodies' rest mass, convolved by FFT with −1/√(r² + ℓ²), ℓ = 8 (a Plummer kernel standing in for a slab, with periodic boundaries), sets a metric ds² = −e^(2Φ)dt² + e^(−2Φ)dx², in which a cell of field holds ½e^(−4Φ)φ̇² + ½|∇φ|² + e^(−2Φ)V. The field moves as φ̈ = e^(4Φ)∇²φ − e^(2Φ)V′, so oscillations near a mass slow, and the bodies feel the derivative of that energy in Φ, 2e^(−4Φ)φ̇² − 2e^(−2Φ)V, convolved the same way. In a weak field it is ρ + 3p, the active mass of general relativity: the vacuum doesn't gravitate, and a domain wall's is negative, so walls push bodies off while the Higgs draws them in. The field's own pull on itself is left out, and on the torus the mean density has no potential.
 
 A quench ramps the Higgs mass term through the transition over a quench time τ_Q, crossing it τ_Q after the start, with a Langevin heat bath. The cosmos opens on one at τ_Q = 120; the Higgs's quench time sets τ_Q from 10 to 1000, and releasing it runs the quench again from the symmetric phase, in either world. The field freezes into ±v domains, and a slower quench leaves fewer walls, as a power of τ_Q (Kibble, 1976; Zurek, 1985): mean-field theory predicts a wall density ∝ τ_Q^(−1/4), and the analytic checks measure an exponent near 0.22.
 
@@ -186,7 +186,6 @@ So the drift is not just numerical error. Newtonian gravity, Coulomb and near-zo
 - merger losses with no scalar field on;
 - the kinetic energy of Schwinger and shedding leptons;
 - field damping, grid viscosity, and the work of the quench and heat bath;
-- flat-space field energy, with no field–body gravitational term;
 - the expansion ledger's first-order, lagging terms;
 - black-hole captures, which keep the infall's kinetic energy without its potential;
 - the Barnes–Hut approximation.

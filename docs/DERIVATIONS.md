@@ -8,7 +8,7 @@ or by how a residual scales with the expansion parameter, so what they establish
 not whether a regime applies. Gemini checked the whole document independently on 2026-12-30,
 re-deriving it with its own code and opening the sources. Its corrections are folded in: the
 boost condition in §2, the Hamiltonian's momenta and signs and the charged capture radius in §4,
-two more Higgs faults in §5, and the dilaton's inertial mass in §7. Its reports are not kept in the
+two more Higgs faults in §5, and the dilaton's inertial mass in §8. Its reports are not kept in the
 repository.
 
 Units are G = c = 1, with r_ab = |x_a − x_b| and n_ab = (x_a − x_b)/r_ab. Sums over b leave out a,
@@ -420,12 +420,51 @@ the discrete system asked for:
 - **No other floor.** The mass update's clamp at `MIN_MASS` made the mass something other than
   m(φ) for a light body, and created the difference's energy.
 
-Measured (oracle §8, part 6): from the vacuum, a Yukawa orbit that radiates into the field (swing
+Measured (oracle §9, part 6): from the vacuum, a Yukawa orbit that radiates into the field (swing
 0.44), an opposite-charge pass through contact (0.78) and six spinning bodies under Relativity
 (2.6) hold E to 0.08%, 0.01% and 0.03% of the swing at 8 substeps a grid unit; the orbit's error
 goes 4.2·10⁻⁴ → 7·10⁻⁵ from 8 to 32. A contact pass on the automatic step is first order (the
 pairs' share is the substep's start): 0.026 for charges ±0.4 starting 8 apart. The
-reciprocity check of §8 isn't a case of its own: the closure tests the same derivatives.
+reciprocity check of §9 isn't a case of its own: the closure tests the same derivatives.
+
+**Under Relativity with gravity (2026-12-31).** The pairs' share is ∂E/∂m_a of the booked energy
+at fixed P and J_a, with R_a = R(m_a), term by term (`pairMassSlope` in `src/metric.js`, the pair
+pass's `dVdm` in `accumulateNear`). Beyond −λ_c K and the contact term above:
+- the shared well's mass factor, K·∂χ/∂m_a = K(m_c A + q_c C), the largest (−0.2 to −0.3 on slopes
+  near 0.6 at Φ ≈ 1.3), and its background's −½K²χ_Φ: λ_c carries ξ_c, which assumes each pair's
+  background moves with Φ_c, but the pair's own ½[(Φ_a − m_c K) + (Φ_c − m_a K)] doesn't move as
+  m_a does (+0.05 to +0.13 there);
+- the pairs' velocity terms, −(1 − 1/G_a²)u_a·D_a, from the factor m_a and from u_a moving as
+  −u/(mG²) at fixed P, third order in v;
+- in contact, the velocity terms' own ∂/∂h, through ∂g₃/∂h = −(3g₃ − r²g₅)/h;
+- Coulomb's q_a q_c ∂K/∂h·R′ under Relativity, and Darwin's through u_a and h;
+- the magnetic dipole through μ at fixed J, ∂μ/∂m = (μ/m)(−1 + (4/3)ω²R²), and h; the
+  gravitomagnetic dipole through h alone;
+- a removed source, only its share of the observer's Φ, −(λ_o m_s + κ_o q_s)∂K/∂h·R′, since the
+  ledger books no pair with it.
+Each is linear in what a near-tree node already sums, so the tree needs no new word. The κ terms
+need nothing: Ψ doesn't move with the mass at fixed K, and the dressing's Φ-dependence is in λ.
+Under the Higgs the ledger's Darwin and Breit read the flat velocity w/√(1 + w²) (the derived
+state is recached after the mass pass), so Darwin's slope is taken there; at the metric velocity,
+which moves with every other body's Φ, it missed by 10⁻⁴. If the ledger's Darwin reads another
+velocity, this slope moves with it.
+
+Measured: `tests/metric.test.mjs` takes finite differences of the booked energy in each mass
+(charged spinning bodies with a pair in contact, four in a well at Φ ≈ 1.3, four fast past the
+floor, each with and without Coulomb), within 6·10⁻¹⁰; the GPU's torques.y matches the CPU to
+1.7·10⁻⁶ of the largest pairs' share, pairwise and through the near tree, where the old pass is
+0.69 off (a body in the well read 0.612 against 0.379). No closure checks the Coulomb terms end to
+end: without the Higgs, a pass through contact under Relativity already drifts 0.02, since the
+delayed-state force doesn't conserve the booked qqK + Darwin there.
+
+**Merges (2026-12-31).** A merge makes one body of the merge's mass, which m(φ) keeps only if
+baseMass = m/ratio(φ) where it lands. A hole stays where its capturer was, so the capturer's own
+m/baseMass is that ratio, and the hole keeps it (`collision.wgsl`, `capture.wgsl`). An ordinary
+merge lands at the centre of mass, whose ratio is φ's there; the collision pass has no binding left
+for the field, so the next mass pass keeps the mass and sets baseMass from φ (`FLAG_REBASE`). The
+parents' mean ratio, kept before, had that pass move the merged mass by the ratios' difference:
+1.5% for a 1 + 3 merge on a ramp from φ ≈ 0.54 to 0.76. Oracle: after the pass, baseMass·ratio(φ)
+on the deposit's stencil is the merge's mass to 2·10⁻⁷.
 
 ## 6. Yukawa with the Higgs's range
 
@@ -470,7 +509,67 @@ Breit's φ-derivatives aren't in, so Relativity with Yukawa and the Higgs leaves
 1PN. The pion's mass in `radiation.wgsl` stays μ₀. Oracle: in a uniform φ₀ = 0.36 each mass and
 the next substep's pair force agree with m(φ₀) and μ₀√(m/baseMass) to 3·10⁻⁴ and 5·10⁻⁵.
 
-## 7. The dilaton's action
+## 7. Field gravity
+
+**Before.** The fields evolved in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱² with Φ = Φ_F + Φ_P, both through the
+sheet kernel G(r) = −1/√(r² + ℓ²): Φ_P from the bodies' rest mass, Φ_F from the fields' energy
+density ρ = ½φ̇² + ½|∇φ|² + V. The bodies felt −m∇Φ_F. But the field's action couples it to Φ
+through −∂L/∂Φ, which at Φ = 0 is 2φ̇² − 2V: with the isotropic pressure p = ½φ̇² − ⅙|∇φ|² − V
+that is ρ + 3p, the active mass of general relativity, not ρ. So the field felt the bodies through
+one source and pulled them through another, and no energy held both directions.
+
+**One energy (derived).** A cell's energy in the bodies' metric, with momentum π = e^{−4Φ}φ̇, is
+
+    h = ½e^{4Φ}π² + ½|∇φ|² + e^{−2Φ}V,
+
+where Φ = G * ρ_m is the bodies' rest mass on the grid, and √−g g^{ij} = 1 in the isotropic
+metric, so the gradient term doesn't see Φ. Its derivatives:
+- the field: φ̇ = e^{4Φ}π, π̇ = ∇²φ − e^{−2Φ}V′ − (the Higgs's source), so at fixed Φ φ̈ =
+  e^{4Φ}(∇²φ + source) − e^{2Φ}V′, and when the bodies move Φ, φ̇ follows at fixed π:
+  φ̇ ← e^{4ΔΦ}φ̇, the equation of motion's 4Φ̇φ̇ exactly (it was a backward difference);
+- the bodies: H meets x_a and m_a only through Φ, with ∂h/∂Φ at fixed π equal to
+  σ = 2e^{−4Φ}φ̇² − 2e^{−2Φ}V, so F_a = −m_a∇Φ_F(x_a) and ∂H/∂m_a = Φ_F(x_a), Φ_F = G * σ. On the
+  grid both go through the deposit's stencil, Σ_I Φ_F,I∇w_I(x_a) and Σ_I Φ_F,I w_I(x_a), the
+  discrete energy's own derivatives;
+- the Higgs: its charge m′(φ)·∂E/∂m now holds Φ_F(x_a) as well (added to the pairs' share before
+  the Higgs's force pass), so its source carries the e^{4Φ} of φ̈ = e^{4Φ}π̇ and not the proper-time
+  e^{5Φ} it had, whose extra lapse ∂E/∂m already counts;
+- the energy: Σ h·dA, which the ledger books in place of the flat field energy.
+
+σ is ρ + 3p in the weak field. A static kink has ½|∇φ|² = V, so ρ = 2V and σ = −2V = −ρ: walls
+have negative active mass, and Φ_F reaches +0.9 near the quenched cosmos's walls, pushing bodies off them
+while the Higgs draws them in. The vacuum (V = 0) gravitates not at all, and the false vacuum
+before the quench repels uniformly, which the next paragraph's mean removes.
+
+**The mean.** The FFT's convolution is circular, so it solves on the torus, where the mean density
+has no potential (the Jeans swindle): Ĝ drops k = 0 on every domain, as it did under expansion.
+Kept, the cosmos's false vacuum put Φ near −30 everywhere, past the metric's clamp at ±8, so the
+field's restoring terms fell to e^{−16} of themselves and the Langevin bath walked φ to ±1.9. It
+went unseen because a world without bodies never wrote the grid's uniforms: the cosmos ran field
+gravity at Φ ≡ 0 until a body arrived.
+
+**Left out.** The field doesn't gravitate on itself. The linear completion, the field in Φ + Φ_F′
+with Φ_F′ = G * (2φ̇² − 2V), has the kinetic factor 1 − 4Φ, which turns over at Φ = ¼, and after the
+quench the cosmos's |Φ_F| reaches 0.5 with the mean removed; the exact one, the field in its own
+exponential metric, is an implicit equation for Φ. The bodies' Φ is their rest mass, without their
+motion's share. Body–body gravity stays in the force shaders. Under expansion the slab's factors
+of a are kept as they were, with no closure claimed.
+
+**The step.** The grid's solve runs at the end of the substep, after the Higgs sets the masses, so
+each state between substeps is one energy's: Φ from (x, m), φ̇ carried with it, then Φ_F for the
+next substep's bodies. Solved before the field step it lagged the masses the Higgs had just set,
+and the ledger booked the field against the previous Φ (a written bump that moved two masses 16%
+showed as a jump of 0.034). Each side steps with the other's state at the substep's start, which is
+first order and bounded; solving Φ again before the field step (Gauss–Seidel in x) changed the
+closure by under 1%, so it isn't done.
+
+Measured (oracle §9): a binary of 2 and 1.5 at r = 8 orbiting through a bump of 0.5 in φ, with the
+Higgs's mass coupling off, holds E to 0.055% of the coupling's swing, Σ[½(e^{−4Φ} − 1)φ̇² +
+(e^{−2Φ} − 1)V]·dA = 0.39, at 8 substeps a grid unit, and 0.03% at 32. With ρ as the source it fails
+at 3.1%. With the Higgs as well, the same binary from the vacuum holds 0.084% of the Higgs's swing
+(0.019% at 32: first order, from the Higgs's own split), and through the bump 0.21%.
+
+## 8. The dilaton's action
 
 **Derived.** With −¼(1 + gχ)F², a charge sits in a medium of permittivity 1 + gχ, and its
 self-energy is κq²/(1 + gχ). With κ = 1, as the code's source g·q² implies, the body's energy
@@ -493,7 +592,7 @@ super-extremal body isn't, so the mass function needs a floor like the Higgs's.
 ruled the pair coupling out (2026-12-30), so it is a cross term for the info tip to name. Under
 Relativity it would need Liénard–Wiechert in a medium.
 
-## 8. Oracles by part
+## 9. Oracles by part
 
 - **3, the compact kernel:** the force is −K′; a softened two-body orbit through contact conserves
   its energy; K is exactly 1/r beyond h; and once Liénard–Wiechert shares K, MP holds at rest at
@@ -514,6 +613,9 @@ Relativity it would need Liénard–Wiechert in a medium.
 - **6, the Higgs:** two bodies at rest in a relaxed field feel equal and opposite field forces,
   which holds only when force and source come from one m(φ). With damping, the bath and the quench
   off, the ledger closes. In uniform φ, Yukawa's range is 1/(μ₀√φ).
+- **Field gravity:** a binary orbiting through a bump in φ, the Higgs's mass coupling off, keeps
+  one energy with the field, measured against the coupling's own swing; with the Higgs, the
+  closure's gravity run. The grid's Φ is the direct sheet convolution less its mean.
 - **7, the dilaton:** the same reciprocity and closure. In a static gradient, a charge at rest
   accelerates at g q²∇χ/[(m + U(χ))(1 + gχ)²].
 - **8, holes:** a test body's ISCO at isotropic (5 + 2√6)M/2, and Schwarzschild's periapsis
@@ -528,7 +630,7 @@ Relativity it would need Liénard–Wiechert in a medium.
 | `derivations/two_pass.py` | §1–2: the two-pass force against direct Euler–Lagrange (three charged bodies); K from the spline; the lab-frame W's tail (D = 3h²/80, ⟨s²⟩ = 9h²/40); a co-moving pair fixes W′ = rK for any K |
 | `derivations/resummed.py` | §4: 1PN agreement by ε⁸ scaling (three charged bodies); MP to all orders; RN's ISCO; Schwarzschild's photon sphere and marginally bound orbit |
 | `derivations/binding.py` | §4: the binary's circular-orbit c₂ for the resummed form and for EIH under exact kinetics against GR's 2PN, from ν = 10⁻⁴ to ¼ |
-| `derivations/triangle.py` | §8: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
+| `derivations/triangle.py` | §9: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
 
 Run each with `python3 derivations/<script>` from `docs/`, against the shared venv's sympy and
 mpmath.

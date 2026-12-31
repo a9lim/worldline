@@ -253,7 +253,10 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   - the charge c = m′(φ)·∂E/∂m, ∂E/∂m the energy's change with the mass at fixed momentum and
     spin: 1 − ½w² − (5/6)k s² Newtonian, the metric's lapse + ½Φ plus the spin's term under
     Relativity, and the pairs' Σ∂V/∂m, which the pair pass leaves in `torques.y` (gravity's
-    −m_b K, Yukawa's strength and range, and the kernel's h moving with the radius in contact);
+    −m_b K, under Relativity every term of the booked energy that moves with the mass, the shared
+    well's included, Yukawa's strength and range, and the kernel's h moving with the radius in
+    contact), and field gravity's Φ_F at the body, which `field-particle-grav.wgsl` adds there
+    before the Higgs's pass;
   - the force −c∇φ, ∇φ the derivative of the deposit's own stencil, so it is the discrete
     energy's gradient: bodies are drawn toward lower |φ|, into domain walls, where they are
     lightest;
@@ -261,7 +264,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
     half-kick and after the drift, each with m′ at the field as it stands. At the drift's end
     the dip led a moving body by ½v·dt and pulled it on (an O(dt) gain); m′ frozen at the step's
     start made a heavy body's dip ring up without limit near φ = 0;
-  - the mass m(φ) after the field step, at fixed p and J, with no other floor or rate limit;
+  - the mass m(φ) after the field step, at fixed p and J, with no other floor or rate limit; a
+    merge's body lands at its parents' centre of mass with the merge's mass, and the next mass
+    pass sets its baseMass from φ there (a hole keeps its capturer's ratio, having stayed put);
   - the ledger's share, m − baseMass, beside the field's energy.
 
   Where ∂E/∂m < 0 the charge would reverse. A binding past the rest energy (Newtonian gravity at
@@ -274,10 +279,18 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - **The dilaton** is sourced by g·q² and pushes with g·q²∇χ, matter and antimatter alike; its
   Peccei–Quinn channel (±g·m, through Yukawa) went with the axion's name (2026-12-30). It no longer
   scales the pair laws: that coupling ran opposite to its Lagrangian.
-- **In gravity** the fields evolve in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱², where Klein–Gordon is exactly
-  φ̈ = e^{4Φ}∇²φ − e^{2Φ}V′ + 4Φ̇φ̇. Φ comes from both fields' energy and the bodies' rest mass,
-  each convolved with the sheet kernel −1/√(r² + ℓ²). The source is ρ where the action gives ρ + 3p,
-  so false vacuum attracts, and the bodies feel the fields' Φ but not reciprocally.
+- **In gravity** (DERIVATIONS §7) a cell's energy is h = ½e^{4Φ}π² + ½|∇φ|² + e^{−2Φ}V,
+  π = e^{−4Φ}φ̇, in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱², Φ the bodies' rest mass convolved with the sheet
+  kernel −1/√(r² + ℓ²), less its mean (the torus has no potential for a mean density). Both
+  directions are its derivatives:
+  - the field moves as φ̈ = e^{4Φ}(∇²φ + source) − e^{2Φ}V′, and as the bodies move Φ its φ̇ is
+    carried at fixed π, φ̇ ← e^{4ΔΦ}φ̇;
+  - the bodies feel −m∇Φ_F through the deposit stencil's derivative, Φ_F = G * σ with
+    σ = 2e^{−4Φ}φ̇² − 2e^{−2Φ}V, the fields' active mass (ρ + 3p): a wall's is −ρ, so walls push
+    bodies away while the Higgs draws them in, and the vacuum's is zero;
+  - Φ_F at a body joins the Higgs's ∂E/∂m, and the ledger books Σh·dA.
+  The grid is solved at the end of the substep, after the Higgs sets the masses. The field doesn't
+  gravitate on itself (Known faults).
 - The field energy sums ½(Δφ)²/h² over cell edges, so its derivative is the evolution's 5-point
   Laplacian and it sees every mode, the checkerboard included.
 - The ether damping (Higgs 2m_H, dilaton g·m_χ), the Kibble–Zurek quench's ramp of the mass term and
@@ -419,8 +432,8 @@ drift there means nothing.
   the readback's lag, is integrated at the level chosen before it until the rate arrives.
 - A pool full of live quanta drops a multi-product event's products.
 - **The Higgs's ledger** closes to 0.1% of what the field moves for a Yukawa orbit, an opposite-charge
-  pass through contact and spinning bodies under Relativity, at second order in the step away from
-  contact. What stays open:
+  pass through contact, a binary under gravity and spinning bodies under Relativity, at second order
+  in the step away from contact and gravity. What stays open:
   - a contact pass is first order: the pairs' share of ∂E/∂m is the substep's start, while the
     source sits at the drift's midpoint, so a pass at the automatic step moves the ledger by a few
     hundredths (0.026 for charges ±0.4 starting 8 apart; extrapolating the charge to the
@@ -431,10 +444,16 @@ drift there means nothing.
     cosmos, on the old tree as on this one);
   - a bounce off a wall moves it by a few hundredths whatever the step: the Hertz wall's energy
     isn't booked and its radius moves with the mass;
-  - terms not derived, which a combination with them leaves out: under Relativity with gravity,
-    the shared well's pair term, the EIH velocity terms' mass slopes and the dipoles'; scalar
-    Breit's φ-derivatives; field gravity's Φ_F, which acts one way; a merge in a φ gradient; and
-    the pion's mass, which stays μ₀.
+  - terms not derived, which a combination with them leaves out: scalar Breit's φ-derivatives
+    and mass slope; and the pion's mass, which stays μ₀;
+  - with gravity, the step's split between the bodies and the field is first order: each steps
+    with the other's state at the substep's start, 0.08% of the Higgs's swing for a binary at
+    8 substeps a grid unit.
+- **The fields don't gravitate on themselves.** Their energy pulls the bodies and the bodies' mass
+  bends their metric, from one energy (DERIVATIONS §7), but a field's own Φ_F doesn't enter its
+  motion: the linear completion's kinetic factor 1 − 4Φ turns over at Φ = ¼, past which the
+  quenched cosmos's |Φ_F| reaches 0.5, and the exact one is an implicit equation for Φ. The bodies'
+  Φ is their rest mass, without their motion's share, and under expansion no closure is claimed.
 
 ## Aims for new work
 

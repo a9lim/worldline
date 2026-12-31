@@ -671,28 +671,14 @@ export const REFERENCE_STRINGS = {
 <p>The coupling constant $\\lambda = 0.01$ is fixed. The portal energy contributes to total energy conservation.</p>
 
 <h3>Field gravity</h3>
-<p>When gravity is enabled, the scalar field's energy density gravitates — just as all forms of energy curve spacetime in general relativity.</p>
-
-<h4>Energy density</h4>
-<p>Each grid cell carries energy density from kinetic, gradient, and potential contributions:</p>
-<p>$$\\rho = \\frac{1}{2}\\dot{\\phi}^2 + \\frac{1}{2}|\\nabla\\phi|^2 + V(\\phi)$$</p>
-<p>At vacuum ($\\phi = v$), all three terms vanish — only field excitations gravitate.</p>
-
-<h4>Particle–field gravity</h4>
-<p>Each grid cell acts as a point mass $\\rho\\,dA$ that attracts particles via Newtonian gravity:</p>
-<p>$$\\mathbf{F} = m\\sum_j \\frac{\\rho_j\\,dA}{r_j^2}\\,\\hat{r}_j$$</p>
-<p>This is a direct $O(N \\times G^2)$ summation over all grid cells ($G$ = 64 on CPU, 128 on GPU), using the same Plummer softening as particle–particle gravity. Topology-aware for periodic boundaries.</p>
-
-<h4>Field self-gravity</h4>
-<p>The field's own energy density curves the local geometry, modifying its wave equation. In the weak-field limit ($|\\Phi| \\ll 1$), the Klein-Gordon equation gains GR corrections:</p>
-<p>$$\\ddot{\\phi} = (1 + 4\\Phi)\\,\\nabla^2\\phi + 2\\,\\nabla\\Phi \\cdot \\nabla\\phi - (1 + 2\\Phi)\\,V'(\\phi)$$</p>
-<p>where $\\Phi$ is the Newtonian gravitational potential sourced by $\\rho$. The three correction terms represent:</p>
+<p>With gravity on, the fields and the bodies share one energy. The bodies' rest mass, convolved with the sheet kernel $G(r) = -1/\\sqrt{r^2 + \\ell^2}$ by FFT, sets a metric $ds^2 = -e^{2\\Phi}dt^2 + e^{-2\\Phi}d\\mathbf{x}^2$, and each cell of field holds</p>
+<p>$$h = \\tfrac{1}{2}e^{4\\Phi}\\pi^2 + \\tfrac{1}{2}|\\nabla\\phi|^2 + e^{-2\\Phi}V(\\phi), \\qquad \\pi = e^{-4\\Phi}\\dot{\\phi}.$$</p>
+<p>Both directions of the coupling are derivatives of $h$:</p>
 <ul>
-<li>$4\\Phi\\,\\nabla^2\\phi$ — spatial curvature modifying wave propagation speed</li>
-<li>$2\\,\\nabla\\Phi \\cdot \\nabla\\phi$ — gravitational lensing of the field gradient</li>
-<li>$2\\Phi\\,V'(\\phi)$ — redshift of the potential's restoring force</li>
+<li><b>The field in the bodies' metric</b>: $\\ddot{\\phi} = e^{4\\Phi}\\nabla^2\\phi - e^{2\\Phi}V'(\\phi)$. Waves slow and the restoring force redshifts in a well; as the bodies move, $\\dot{\\phi}$ is carried at fixed $\\pi$.</li>
+<li><b>The bodies in the fields' pull</b>: $\\mathbf{F} = -m\\nabla\\Phi_F$, with $\\Phi_F = G * \\sigma$ and $\\sigma = \\partial h/\\partial\\Phi = 2e^{-4\\Phi}\\dot{\\phi}^2 - 2e^{-2\\Phi}V$.</li>
 </ul>
-<p>The potential $\\Phi$ is computed via FFT convolution with the Green's function $G(r) = -1/\\sqrt{r^2 + \\varepsilon^2}$ on the full field grid — $O(N^2 \\log N)$ via forward FFT, pointwise multiply in Fourier space, inverse FFT.</p>
+<p>In a weak field $\\sigma$ is $\\rho + 3p$, the active mass of general relativity, rather than the energy density $\\rho$. A static domain wall has $\\sigma = -\\rho$, so walls push bodies away, the vacuum doesn't gravitate, and a false vacuum repels. On the torus the mean density has no potential, so the convolution drops it. The field's own pull on itself is left out.</p>
 `,
 
     'ref.conserved.title': 'Conserved quantities',

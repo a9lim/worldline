@@ -148,8 +148,16 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - **The Higgs's charge is m′(φ)·∂E/∂m** (`field-forces.wgsl`), so every term of the energy that
   depends on a body's mass enters it: the body's own in `bodyMassSlope`, each pair's ∂V/∂m in the
   pair pass's `torques.y` (`pair-force` and `forces-tree` alike, the contact terms through the
-  kernel's h included). A mass-dependent term left out there lets the field move that energy
-  with nothing to pay, which the closure oracle shows as a drift.
+  kernel's h included, and under Relativity `src/metric.js`'s `pairMassSlope` term for term), and
+  field gravity's Φ_F at the body, which `field-particle-grav.wgsl` adds to `torques.y` before the
+  Higgs's pass. A mass-dependent term left out there lets the field move that energy with nothing
+  to pay, which the closure oracle shows as a drift.
+- **Field gravity is one energy's** (`field-gravity.wgsl`): the fields' h in the bodies' metric Φ,
+  so the bodies' pull (σ = ∂h/∂Φ, convolved) and the field's metric are its two derivatives, and
+  the ledger books h. The grid is solved at the end of the substep, after the Higgs's mass pass:
+  solved earlier, Φ lags the masses and the ledger books the field against the wrong Φ. When Φ
+  changes, φ̇ is carried at fixed π (`rescaleFieldDot`); a pass that writes the metric without it
+  makes the field's kinetic energy from nothing. Ĝ drops k = 0 on every domain.
 
 ## Conventions
 
