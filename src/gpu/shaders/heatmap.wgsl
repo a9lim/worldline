@@ -20,7 +20,7 @@ struct HeatmapUniforms {
     cellW: f32,
     cellH: f32,
     // Physics params
-    _pad0: f32,
+    higgsOn: u32,   // Yukawa's μ follows each body's mass (yukawaMuOf)
     yukawaCoupling: f32,
     yukawaMu: f32,
     simTime: f32,
@@ -62,12 +62,6 @@ struct HeatmapUniforms {
 // Constants provided by generated wgslConstants block.
 // Node accessors from shared-tree-nodes.wgsl (prepended).
 
-// Yukawa cutoff: exp(-mu*r) < 0.002 when mu*r > 6
-fn yukawaCutoffSq(mu: f32) -> f32 {
-    let cutoff = 6.0 / mu;
-    return cutoff * cutoff;
-}
-
 // ─── Helper: accumulate potential from one source at displacement (dx, dy) ───
 // The cell is a point, so a source's kernel has h = its radius (shared-kernel.wgsl)
 fn accumulatePotential(
@@ -76,7 +70,6 @@ fn accumulatePotential(
     radius: f32,
     kappa: f32,
     doG: bool, doC: bool, doY: bool,
-    yCutSq: f32,
     yukCoupling: f32, yukMu: f32,
     gPhi: ptr<function, f32>,
     ePhi: ptr<function, f32>,
@@ -87,7 +80,7 @@ fn accumulatePotential(
 
     if (doG) { *gPhi -= mass * kr.x; }
     if (doC) { *ePhi += charge * kr.x / kappa; }
-    if (doY && rawRSq < yCutSq) {
+    if (doY && yukMu * yukMu * rawRSq < 36.0) {   // the range cutoff μr < 6
         *yPhi -= yukCoupling * mass * kernelYukawa(kr, yukMu).x;
     }
 }
@@ -190,7 +183,7 @@ fn computeHeatmap(@builtin(global_invocation_id) gid: vec3<u32>,
     let doM = hu.doMagnetic != 0u;
     let useDelay = hu.useDelay != 0u;
     let isPeriodic = hu.periodic != 0u;
-    let yCutSq = select(1e30, yukawaCutoffSq(hu.yukawaMu), doY);
+    let higgs = hu.higgsOn != 0u;
     let n = hu.particleCount;
 
     for (var base = 0u; base < n; base += HM_TILE) {
@@ -249,7 +242,8 @@ fn computeHeatmap(@builtin(global_invocation_id) gid: vec3<u32>,
                 let radius = select(kernelRadius(ret.mass, ret.charge, 0.0, hu.blackHole != 0u),
                                     particleAux[i].radius, alive);
                 accumulatePotential(ret.rel.x, ret.rel.y, ret.mass, ret.charge, radius,
-                    lwKappa(ret), doG, doC, doY, yCutSq, hu.yukawaCoupling, hu.yukawaMu,
+                    lwKappa(ret), doG, doC, doY, hu.yukawaCoupling,
+                    yukawaMuOf(ret.mass, p.baseMass, hu.yukawaMu, higgs),
                     &gPhi, &ePhi, &yPhi);
                 if (doM) { accumulateBz(ret.rel, ret.vel, ret.acc, ret.charge, ret.mass, ret.angw, radius, true, &bz); }
                 if (doC) { eF += lwField(ret.rel, ret.vel, ret.acc, ret.charge, radius); }
@@ -259,7 +253,7 @@ fn computeHeatmap(@builtin(global_invocation_id) gid: vec3<u32>,
                 if (isPeriodic) { d = fullMinImageP(wx, wy, p.posX, p.posY, hu.domainW, hu.domainH, hu.topologyMode); }
                 let radius = particleAux[i].radius;
                 accumulatePotential(d.x, d.y, p.mass, p.charge, radius, 1.0,
-                    doG, doC, doY, yCutSq, hu.yukawaCoupling, hu.yukawaMu,
+                    doG, doC, doY, hu.yukawaCoupling, yukawaMuOf(p.mass, p.baseMass, hu.yukawaMu, higgs),
                     &gPhi, &ePhi, &yPhi);
                 if (doM) { accumulateBz(d, coordVelOf(vec2(p.velWX, p.velWY)), vec2(0.0), p.charge, p.mass, p.angW, radius, false, &bz); }
                 if (doC) { eF += coulombField(d, p.charge, radius); }
@@ -300,9 +294,8 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
     let doG = hu.doGravity != 0u;
     let doC = hu.doCoulomb != 0u;
     let doY = hu.doYukawa != 0u;
-    let yCutSq = select(1e30, yukawaCutoffSq(hu.yukawaMu), doY);
     let yukCoupling = hu.yukawaCoupling;
-    let yukMu = hu.yukawaMu;
+    let higgs = hu.higgsOn != 0u;
 
     // Stack-based BH tree traversal
     var stack: array<u32, HM_MAX_STACK>;
@@ -325,7 +318,8 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
             if ((pj.flags & FLAG_ALIVE) == 0u) { continue; }
 
             accumulatePotential(pj.posX - wx, pj.posY - wy, pj.mass, pj.charge, particleAux[j].radius, 1.0,
-                doG, doC, doY, yCutSq, yukCoupling, yukMu, &gPhi, &ePhi, &yPhi);
+                doG, doC, doY, yukCoupling, yukawaMuOf(pj.mass, pj.baseMass, hu.yukawaMu, higgs),
+                &gPhi, &ePhi, &yPhi);
         } else {
             // Internal node: check theta criterion
             let comX = getComX(nIdx);
@@ -339,12 +333,13 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
             let sizeSq = max(sizeX * sizeX, sizeY * sizeY);
 
             if (sizeSq < hu.theta * hu.theta * distSq) {
-                // Use aggregate: mass and charge from tree node
+                // Use aggregate: mass and charge from tree node, at the vacuum's μ (the tree
+                // carries no range; with the Higgs a node's bodies are near the vacuum's mass)
                 let aggMass = getTotalMass(nIdx);
                 let aggCharge = getTotalCharge(nIdx);
                 accumulatePotential(dx, dy, aggMass, aggCharge,
                     kernelRadius(aggMass, aggCharge, 0.0, hu.blackHole != 0u), 1.0,
-                    doG, doC, doY, yCutSq, yukCoupling, yukMu, &gPhi, &ePhi, &yPhi);
+                    doG, doC, doY, yukCoupling, hu.yukawaMu, &gPhi, &ePhi, &yPhi);
             } else if (top + 4 <= i32(HM_MAX_STACK)) {
                 // Open node: push children
                 let nw = getNW(nIdx); let ne = getNE(nIdx);

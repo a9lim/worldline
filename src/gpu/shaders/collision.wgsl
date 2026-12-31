@@ -261,9 +261,11 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
                 vicAux.deathMass = vicMass;
                 vicAux.deathAngVel = select(vic.angW, vic.angW / sqrt(1.0 + vicSr * vicSr), relOn);
 
+                // baseMass keeps the parents' m/baseMass (the Higgs's mass ratio), so the merged
+                // hole's invariant mass isn't undone at the next substep's m(φ)
+                cap.baseMass = (cap.baseMass + vic.baseMass) * newMass / (cap.mass + vic.mass);
                 cap.mass = newMass;
                 cap.charge += vic.charge;
-                cap.baseMass += vic.baseMass;
                 cap.velWX = newWx;
                 cap.velWY = newWy;
                 cap.angW = newAngW;

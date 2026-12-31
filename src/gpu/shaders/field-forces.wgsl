@@ -1,26 +1,34 @@
 // ─── Scalar Field → Particle Forces ───
-// One thread per particle. PQS-interpolated gradient forces + Higgs mass modulation.
+// One thread per body. The Higgs (docs/MODEL.md, Scalar fields) acts through each body's mass
+// m(φ) (higgsMassOf), so its force, its source and the mass are one function's derivatives:
+//   applyHiggsForces (before the kick): the body's Higgs charge c = m′(φ)·∂E/∂m, ∂E/∂m the
+//     energy's whole change with the mass at fixed momentum and spin (its own kinetic and spin
+//     energy's, and the pairs' Σ∂V/∂m, which the pair pass leaves in torques.y), and the force
+//     −c∇φ, ∇φ the derivative of the deposit's own stencil, Σ φ_I ∇w_I(x), so the force is the
+//     discrete energy's gradient. ∂E/∂m goes back into torques.y for the source, −c, which the
+//     field step deposits with m′ at its own φ (field-deposit.wgsl depositHiggsSource);
+//   higgsMass (after the field step): m = m(φ) at the body, at fixed momentum p = m·w and spin
+//     J = I·angW (I ∝ m^{5/3}); cacheDerived follows, so the state between substeps is always
+//     m(φ) at its own position.
+// The dilaton's force reads its central-difference gradient grids (its action is part 7's).
 
-// Struct definitions (ParticleState, ParticleAux, ParticleDerived, AllForces) provided by shared-structs.wgsl.
+// Struct definitions (ParticleState, Potentials, AllForces) provided by shared-structs.wgsl.
 
-// Group 0: particleState (rw) + derived (rw)
-// NOTE: particleAux.radius NOT updated here (would exceed 10 storage buffer limit).
-// cacheDerived at start of next substep recomputes radius from updated mass.
+// Group 0: particleState (rw), and the potentials under Relativity (the lapse in ∂E/∂m)
 @group(0) @binding(0) var<storage, read_write> particles: array<ParticleState>;
-@group(0) @binding(1) var<storage, read_write> derived: array<ParticleDerived>;
+@group(0) @binding(1) var<storage, read_write> potentials: array<Potentials>;
 
-// Higgs field arrays (read_write for encoder compat)
+// The fields (read_write for encoder compat)
 @group(1) @binding(0) var<storage, read_write> higgsField: array<f32>;
-@group(1) @binding(1) var<storage, read_write> higgsGradX: array<f32>;
-@group(1) @binding(2) var<storage, read_write> higgsGradY: array<f32>;
-// Dilaton field arrays (read_write for encoder compat)
-@group(1) @binding(3) var<storage, read_write> dilatonField: array<f32>;
-@group(1) @binding(4) var<storage, read_write> dilatonGradX: array<f32>;
-@group(1) @binding(5) var<storage, read_write> dilatonGradY: array<f32>;
+@group(1) @binding(1) var<storage, read_write> dilatonField: array<f32>;
+@group(1) @binding(2) var<storage, read_write> dilatonGradX: array<f32>;
+@group(1) @binding(3) var<storage, read_write> dilatonGradY: array<f32>;
+@group(1) @binding(4) var<storage, read_write> higgsFieldDot: array<f32>;  // the step rate's lookahead
 
-// Packed force accumulators + χ² at each hole
+// Packed force accumulators + χ² at each hole, and the step's rate (boris-fused.wgsl reduces it)
 @group(2) @binding(0) var<storage, read_write> allForces: array<AllForces>;
 @group(2) @binding(1) var<storage, read_write> dilatonSq: array<f32>; // χ² at a hole, for superradiance
+@group(2) @binding(2) var<storage, read_write> stepRate: array<atomic<u32>>;
 
 @group(3) @binding(0) var<uniform> uniforms: FieldUniforms;
 
@@ -87,103 +95,138 @@ fn pqsGradient(gradXArr: ptr<storage, array<f32>, read_write>,
     return vec2<f32>(gx * invCellW, gy * invCellH);
 }
 
-// ─── Apply Higgs Forces + Mass Modulation ───
+/** The field's stencil value and gradient at (px, py): (φ, ∂φ/∂x, ∂φ/∂y), world units. */
+fn pqsValueGrad(fieldArr: ptr<storage, array<f32>, read_write>,
+                px: f32, py: f32, invCellW: f32, invCellH: f32,
+                bcMode: u32, topoMode: u32, vacValue: f32) -> vec3<f32> {
+    let pqs = pqsWeights(px, py, invCellW, invCellH);
+    var acc = vec3<f32>(0.0);
+    let interior = isInterior(pqs.ix, pqs.iy);
+    for (var jy = 0u; jy < 4u; jy++) {
+        for (var jx = 0u; jx < 4u; jx++) {
+            var fv: f32;
+            if (interior) {
+                fv = (*fieldArr)[u32(pqs.iy + i32(jy) - 1) * GRID + u32(pqs.ix + i32(jx) - 1)];
+            } else {
+                let idx = nbIndex(pqs.ix + i32(jx) - 1, pqs.iy + i32(jy) - 1, bcMode, topoMode);
+                fv = select(vacValue, (*fieldArr)[max(idx, 0)], idx >= 0);
+            }
+            acc += fv * vec3(pqs.wx[jx] * pqs.wy[jy], pqs.dwx[jx] * pqs.wy[jy], pqs.wx[jx] * pqs.dwy[jy]);
+        }
+    }
+    return vec3(acc.x, acc.y * invCellW, acc.z * invCellH);
+}
+
+/**
+ * ∂E/∂m of the body itself at fixed momentum and spin: the lapse (1/γ in flat space) and ½Φ of
+ * the metric's h under Relativity (shared-metric.wgsl), 1 − ½v² without it, and the spin's
+ * energy at fixed J (none for a hole, whose mass is its whole energy).
+ */
+fn bodyMassSlope(p: ParticleState, pot: Potentials) -> f32 {
+    let w = vec2(p.velWX, p.velWY);
+    let relOn = uniforms.relativityEnabled != 0u;
+    var slope: f32;
+    if (relOn) {
+        slope = metricLapse(w, metricSN(pot.phi, pot.psi)) + 0.5 * pot.phi;
+    } else {
+        slope = 1.0 - 0.5 * dot(w, w);
+    }
+    if (uniforms.blackHoleEnabled == 0u) {
+        // E_spin = k m(√(1 + s²) − 1) with s = angW·R, R = m^⅓, so s ∝ m^{−4/3} at fixed J;
+        // without Relativity ½k m s², whose slope is −(5/6)k s²
+        let s = p.angW * pow(p.mass, 1.0 / 3.0);
+        let s2 = s * s;
+        if (relOn) {
+            let g = sqrt(1.0 + s2);
+            slope += INERTIA_K * ((g - 1.0) - (4.0 / 3.0) * s2 / g);
+        } else {
+            slope -= (5.0 / 6.0) * INERTIA_K * s2;
+        }
+    }
+    return slope;
+}
+
+// ─── The Higgs's force, before the kick ───
 @compute @workgroup_size(256)
 fn applyHiggsForces(@builtin(global_invocation_id) gid: vec3<u32>) {
     let pid = gid.x;
     if (pid >= uniforms.particleCount) { return; }
-    var p = particles[pid];
-    let flag = p.flags;
-    if ((flag & 1u) == 0u) { return; }
-
+    let p = particles[pid];
+    if ((p.flags & FLAG_ALIVE) == 0u) { return; }
     let bm = p.baseMass;
     if (bm < EPSILON) { return; }
-
-    let px = p.posX;
-    let py = p.posY;
     let cellW = uniforms.domainW / f32(GRID);
     let cellH = uniforms.domainH / f32(GRID);
     if (cellW < EPSILON || cellH < EPSILON) { return; }
-    let invCellW = 1.0 / cellW;
-    let invCellH = 1.0 / cellH;
-    let bcMode = uniforms.boundaryMode;
-    let topoMode = uniforms.topologyMode;
 
-    // Interpolate field value
-    let phiLocal = pqsInterpolate(&higgsField, px, py, invCellW, invCellH, bcMode, topoMode, 1.0);
+    let fg = pqsValueGrad(&higgsField, p.posX, p.posY, 1.0 / cellW, 1.0 / cellH,
+                          uniforms.boundaryMode, uniforms.topologyMode, 1.0);
+    let dm = higgsMassOf(bm, fg.x, uniforms.higgsCoupling, uniforms.higgsMassFloor).y;
+    let pqs = pqsWeights(p.posX, p.posY, 1.0 / cellW, 1.0 / cellH);
 
-    // ── Mass modulation ──
-    let floor = uniforms.higgsMassFloor;
-    let targetMass = max(bm * abs(phiLocal), floor * bm);
-    let maxDelta = uniforms.higgsMassMaxDelta * uniforms.dt;
-    let currentMass = p.mass;
-    let diff = targetMass - currentMass;
-    let clampedDiff = clamp(diff, -maxDelta, maxDelta);
-    // Guard: never modulate below MIN_MASS to prevent div-by-zero
-    let newMass = max(currentMass + clampedDiff, MIN_MASS);
-
-    // Conserve momentum: scale proper velocity (newMass guaranteed > 0)
-    let massRatio = currentMass / newMass;
-    p.velWX *= massRatio;
-    p.velWY *= massRatio;
-    // and spin: J = I·angW is kept as the moment of inertia (∝ m^{5/3}) changes
-    p.angW *= pow(massRatio, 5.0 / 3.0);
-
-    p.mass = newMass;
-    particles[pid] = p;
-
-    // Update derived quantities after mass change
-    let bodyR = pow(newMass, 1.0 / 3.0);  // cbrt
-    let bodyRSq = bodyR * bodyR;
-    var d = derived[pid];
-    d.invMass = select(0.0, 1.0 / newMass, newMass > EPSILON);
-    d.bodyRSq = bodyRSq;
-
-    // Recompute coordinate velocity from scaled proper velocity
-    let wSq = p.velWX * p.velWX + p.velWY * p.velWY;
-    if (uniforms.relativityEnabled != 0u) {
-        let gamma = sqrt(1.0 + wSq);
-        d.velX = p.velWX / gamma;
-        d.velY = p.velWY / gamma;
-    } else {
-        d.velX = p.velWX;
-        d.velY = p.velWY;
-    }
-
-    // Recompute angular velocity from angW
-    let sr = p.angW * bodyR;
-    if (uniforms.relativityEnabled != 0u) {
-        d.angVel = p.angW / sqrt(1.0 + sr * sr);
-    } else {
-        d.angVel = p.angW;
-    }
-    var activeR = bodyR;
-    if (uniforms.blackHoleEnabled != 0u) {
-        let a = INERTIA_K * bodyRSq * abs(p.angW);   // a = J/M
-        let disc = newMass * newMass - a * a - p.charge * p.charge;
-        activeR = select(newMass, newMass + sqrt(max(0.0, disc)), disc >= 0.0);
-    }
-    d.radiusSq = activeR * activeR;
-
-    // Recompute cached dipole moments
-    d.magMoment = MAG_MOMENT_K * p.charge * d.angVel * bodyRSq;
-    d.angMomentum = INERTIA_K * newMass * bodyRSq * p.angW;
-    derived[pid] = d;
-
-    // ── Gradient force: F = +g * baseMass * sign(phi) * grad(phi) ──
-    let grad = pqsGradient(&higgsGradX, &higgsGradY, px, py, invCellW, invCellH, bcMode, topoMode);
-    let signPhi = select(-1.0, 1.0, phiLocal >= 0.0);
-    let g = uniforms.higgsCoupling;
-    let fx = g * bm * signPhi * grad.x;
-    let fy = g * bm * signPhi * grad.y;
-
-    // Accumulate into higgs force slot (allForces.f4.zw) and totalForce
+    // c = m′·∂E/∂m. Where ∂E/∂m < 0 the charge would reverse: a binding that outweighs the
+    // rest energy (Newtonian gravity at Φ > 1, a Yukawa pair in contact) makes the body raise φ
+    // under itself, which deepens the binding without limit, and a Newtonian body past w = √2
+    // or a spin past s ≈ 1.7 (tidal locking spins crowds up to hundreds) would draw a coupling
+    // of order w² or s², which a crowd of them doesn't survive. Each is an approximation past
+    // its validity (under Relativity the lapse keeps the motion's share positive and gravity's
+    // ≥ 0 down to the horizon), so ∂E/∂m is held at 0 there and the field lets go of the body;
+    // its mass still follows φ, and what that changes is the ledger's to show
     var af = allForces[pid];
-    af.f4.z += fx;
-    af.f4.w += fy;
-    af.totalForce.x += fx;
-    af.totalForce.y += fy;
+    var pot: Potentials;
+    if (uniforms.relativityEnabled != 0u) { pot = potentials[pid]; }
+    var slope = max(bodyMassSlope(p, pot) + af.torques.y, 0.0);
+    if (slope != slope) { slope = 0.0; }
+    let force = -dm * slope * fg.yz;
+    af.f4.z += force.x;
+    af.f4.w += force.y;
+    af.totalForce += force;
+    af.torques.y = slope;
     allForces[pid] = af;
+
+    // The rate the body's coupling asks of the step. Its source moves with φ through m″, a mode
+    // of the stencil at ω² = m″·∂E/∂m·Σw²/A, and near φ = 0, where m″ peaks at g·baseMass/f,
+    // that outruns the lattice's own modes for a heavy body, whose own dip reaches the tip. The
+    // rate is read a readback late, so m″ is taken at the nearest |φ| comes within the lookahead
+    // at its present φ̇, and the allowance is the bodies' (leapfrog's error through the tip goes
+    // as (ω·dt)², and ω·dt ≈ 0.5 already pumped a body sitting there)
+    let fdot = pqsInterpolate(&higgsFieldDot, p.posX, p.posY, 1.0 / cellW, 1.0 / cellH,
+                              uniforms.boundaryMode, uniforms.topologyMode, 0.0);
+    let f = uniforms.higgsMassFloor;
+    let near = max(abs(fg.x) - abs(fdot) * uniforms.rateLookahead, 0.0);
+    let r = sqrt(near * near + f * f);
+    let m2 = uniforms.higgsCoupling * bm * inverseSqrt(1.0 + f * f) * f * f / (r * r * r);
+    var sw = vec2(0.0);
+    for (var j = 0u; j < 4u; j++) { sw += vec2(pqs.wx[j] * pqs.wx[j], pqs.wy[j] * pqs.wy[j]); }
+    let rate = sqrt(m2 * slope * sw.x * sw.y / (cellW * cellH)) * STEP_RATE_ACCEL;
+    if (rate == rate && rate < 1e20) { atomicMax(&stepRate[0], bitcast<u32>(rate)); }
+}
+
+// ─── The Higgs's mass, after the field step: m(φ) at fixed p and J ───
+@compute @workgroup_size(256)
+fn higgsMass(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let pid = gid.x;
+    if (pid >= uniforms.particleCount) { return; }
+    var p = particles[pid];
+    if ((p.flags & FLAG_ALIVE) == 0u) { return; }
+    let bm = p.baseMass;
+    if (bm < EPSILON) { return; }
+    let cellW = uniforms.domainW / f32(GRID);
+    let cellH = uniforms.domainH / f32(GRID);
+    if (cellW < EPSILON || cellH < EPSILON) { return; }
+
+    let phi = pqsInterpolate(&higgsField, p.posX, p.posY, 1.0 / cellW, 1.0 / cellH,
+                             uniforms.boundaryMode, uniforms.topologyMode, 1.0);
+    // No clamp beyond the function's own floor: a clamp at MIN_MASS made the mass something
+    // other than m(φ), and lifting a light body to it created the difference's energy
+    let m = higgsMassOf(bm, phi, uniforms.higgsCoupling, uniforms.higgsMassFloor).x;
+    if (!(m > 0.0) || m == p.mass) { return; }
+    let ratio = p.mass / m;
+    p.velWX *= ratio;
+    p.velWY *= ratio;
+    p.angW *= pow(ratio, 5.0 / 3.0);
+    p.mass = m;
+    particles[pid] = p;
 }
 
 // ─── Apply Dilaton Forces + Modulation ───

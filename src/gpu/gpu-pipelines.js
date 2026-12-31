@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 273;
+const SHADER_VERSION = 289;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -998,16 +998,20 @@ export async function createFieldDepositPipelines(device, wgslConstants = '') {
     const bindGroupLayouts = [group0Layout, group1Layout];
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts });
 
-    // Superradiance needs dilatonSq (group 2) for stimulated amplification (φ²)
+    // Superradiance reads dilatonSq (group 2) for stimulated amplification (φ²), the Higgs's
+    // source each body's ∂E/∂m (allForces torques.y), the drift's velocity and the field
     const group2Layout = device.createBindGroupLayout({
         label: 'fieldDeposit_group2',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // dilatonSq
+            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // allForces
+            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // derived
+            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // the field
         ],
     });
     const srLayout = device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout, group2Layout] });
 
-    const baseEntryPoints = ['depositHiggsSource', 'depositDilatonSource', 'depositThermal', 'depositMass', 'finalizeDeposit', 'finalizeDepositAdd'];
+    const baseEntryPoints = ['depositDilatonSource', 'depositMass', 'finalizeDeposit', 'finalizeDepositAdd'];
     const pipelines = {};
     for (const entry of baseEntryPoints) {
         pipelines[entry] = device.createComputePipeline({
@@ -1015,10 +1019,12 @@ export async function createFieldDepositPipelines(device, wgslConstants = '') {
             compute: { module, entryPoint: entry },
         });
     }
-    pipelines.depositSuperradiance = device.createComputePipeline({
-        label: 'depositSuperradiance', layout: srLayout,
-        compute: { module, entryPoint: 'depositSuperradiance' },
-    });
+    for (const entry of ['depositHiggsSource', 'depositSuperradiance']) {
+        pipelines[entry] = device.createComputePipeline({
+            label: entry, layout: srLayout,
+            compute: { module, entryPoint: entry },
+        });
+    }
 
     return { ...pipelines, bindGroupLayouts: [...bindGroupLayouts, group2Layout] };
 }
@@ -1041,13 +1047,12 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
         { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // fieldDot
         { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // otherField (portal coupling)
         { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // source (rw for encoder compat)
-        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // thermal (rw for encoder compat)
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhi (rw for encoder compat)
-        { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhiDot (rw for encoder compat)
-        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradX
-        { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradY
-        { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-        { binding: 10, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },  // fieldDotPrev
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhi (rw for encoder compat)
+        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhiDot (rw for encoder compat)
+        { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradX
+        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradY
+        { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },  // fieldDotPrev
     ];
     const evolveGroup0Layout = device.createBindGroupLayout({ label: 'fieldEvolve_group0', entries: entries('storage') });
     const evolveBindGroupLayouts = [evolveGroup0Layout];
@@ -1077,11 +1082,11 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
 /**
  * Create field force application pipelines (Phase 5: field → particle forces).
  * Bind groups:
- *   Group 0: particleState (rw) + particleAux (ro) + derived (rw) = 3
- *   Group 1: field arrays (6 ro)
- *   Group 2: allForces (rw) + dilatonSq (rw) = 2
+ *   Group 0: particleState (rw) + potentials (rw) = 2
+ *   Group 1: the Higgs field, the dilaton field and its gradients (4 ro)
+ *   Group 2: allForces (rw) + dilatonSq (rw) + stepRate (rw) = 3
  *   Group 3: fieldUniforms = uniform
- *   Total: 9 storage buffers per stage
+ *   Total: 10 storage buffers per stage, the limit
  */
 export async function createFieldForcesPipelines(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
@@ -1090,34 +1095,11 @@ export async function createFieldForcesPipelines(device, wgslConstants = '') {
     const code = fieldCommonWGSL + '\n' + forcesWGSL;
     const module = device.createShaderModule({ label: 'fieldForces', code });
 
-    const group0Layout = device.createBindGroupLayout({
-        label: 'fieldForces_group0',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // particleState (rw)
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // derived (rw)
-        ],
+    const storage = (n, label) => device.createBindGroupLayout({
+        label,
+        entries: Array.from({ length: n }, (_, binding) => (
+            { binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } })),
     });
-
-    const group1Layout = device.createBindGroupLayout({
-        label: 'fieldForces_group1',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // higgsField (rw for encoder compat)
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // higgsGradX (rw for encoder compat)
-            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // higgsGradY (rw for encoder compat)
-            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // dilatonField (rw for encoder compat)
-            { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // dilatonGradX (rw for encoder compat)
-            { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // dilatonGradY (rw for encoder compat)
-        ],
-    });
-
-    const group2Layout = device.createBindGroupLayout({
-        label: 'fieldForces_group2',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        ],
-    });
-
     const group3Layout = device.createBindGroupLayout({
         label: 'fieldForces_group3',
         entries: [
@@ -1125,19 +1107,22 @@ export async function createFieldForcesPipelines(device, wgslConstants = '') {
         ],
     });
 
-    const bindGroupLayouts = [group0Layout, group1Layout, group2Layout, group3Layout];
+    const bindGroupLayouts = [
+        storage(2, 'fieldForces_group0'),   // particleState, potentials
+        storage(5, 'fieldForces_group1'),   // higgsField, dilatonField, dilatonGradX, dilatonGradY, higgsFieldDot
+        storage(3, 'fieldForces_group2'),   // allForces, dilatonSq, stepRate
+        group3Layout,
+    ];
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts });
 
-    const applyHiggsForces = device.createComputePipeline({
-        label: 'applyHiggsForces', layout: pipelineLayout,
-        compute: { module, entryPoint: 'applyHiggsForces' },
+    const make = (entryPoint) => device.createComputePipeline({
+        label: entryPoint, layout: pipelineLayout, compute: { module, entryPoint },
     });
-    const applyDilatonForces = device.createComputePipeline({
-        label: 'applyDilatonForces', layout: pipelineLayout,
-        compute: { module, entryPoint: 'applyDilatonForces' },
-    });
+    const applyHiggsForces = make('applyHiggsForces');
+    const applyDilatonForces = make('applyDilatonForces');
+    const higgsMass = make('higgsMass');
 
-    return { applyHiggsForces, applyDilatonForces, bindGroupLayouts };
+    return { applyHiggsForces, applyDilatonForces, higgsMass, bindGroupLayouts };
 }
 
 /**

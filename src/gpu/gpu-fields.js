@@ -8,7 +8,7 @@
  * its prototype, so a call reads the same either side of the file boundary.
  */
 import { createExcitationBuffers, FIELD_GRID_RES } from './gpu-buffers.js';
-import { SHEET_THICKNESS_SQ, HIGGS_MASS_FLOOR, HIGGS_MASS_MAX_DELTA } from '../config.js';
+import { SHEET_THICKNESS_SQ, HIGGS_MASS_FLOOR } from '../config.js';
 import { fft2d } from '../fft.js';
 
 const _fieldUniformData = new ArrayBuffer(256);
@@ -44,7 +44,6 @@ const FieldMethods = {
         enc.clearBuffer(fb.gradX);
         enc.clearBuffer(fb.gradY);
         enc.clearBuffer(fb.source);
-        enc.clearBuffer(fb.thermal);
         this.device.queue.submit([enc.finish()]);
         this._resetGravityGrid();
 
@@ -96,7 +95,8 @@ const FieldMethods = {
         f[5] = this._higgsMass;
         f[6] = this._higgsCoupling;
         f[7] = HIGGS_MASS_FLOOR;
-        f[8] = HIGGS_MASS_MAX_DELTA;
+        // How far ahead a body's coupling looks for its stiffness: the readback's lag, two steps
+        f[8] = 2 * (this._stepSpan || 0);
         f[9] = this._dilatonMass;
         f[10] = this._dilatonCoupling;
         u[11] = this._higgsEnabled ? 1 : 0;
@@ -163,17 +163,6 @@ const FieldMethods = {
             ],
         });
 
-        // Group 1 for thermal (Higgs only, but create for both for simplicity)
-        const g1Thermal = this.device.createBindGroup({
-            label: `fieldDeposit_g1_thermal_${which}`,
-            layout: dep.bindGroupLayouts[1],
-            entries: [
-                { binding: 0, resource: { buffer: this._atomicGrid } },
-                { binding: 1, resource: { buffer: fb.thermal } },
-                { binding: 2, resource: { buffer: uBuf } },
-            ],
-        });
-
         // Group 1 for superradiance fieldDot impulse (dilaton only)
         const g1FieldDot = this.device.createBindGroup({
             label: `fieldDeposit_g1_fieldDot_${which}`,
@@ -185,16 +174,21 @@ const FieldMethods = {
             ],
         });
 
-        // Group 2: dilatonSq (read-only, for superradiance stimulated amplification)
+        // Group 2: dilatonSq (superradiance's stimulated amplification), and for the Higgs's
+        // source allForces (each body's ∂E/∂m), derived (the drift's velocity, for its midpoint)
+        // and the field itself (m′(φ) as it stands); the dilaton's group binds its own field there
         const g2 = this.device.createBindGroup({
             label: `fieldDeposit_g2_${which}`,
             layout: dep.bindGroupLayouts[2],
             entries: [
                 { binding: 0, resource: { buffer: b.dilatonSq } },
+                { binding: 1, resource: { buffer: b.allForces } },
+                { binding: 2, resource: { buffer: b.derived } },
+                { binding: 3, resource: { buffer: fb.field } },
             ],
         });
 
-        this._fieldDepositBGs[which] = { g0, g1Source, g1Thermal, g1FieldDot, g2 };
+        this._fieldDepositBGs[which] = { g0, g1Source, g1FieldDot, g2 };
     },
 
     /**
@@ -214,7 +208,7 @@ const FieldMethods = {
 
         const g = this._gravGrid;
         const entries = [
-            fb.field, fb.fieldDot, otherFieldBuf, fb.source, fb.thermal,
+            fb.field, fb.fieldDot, otherFieldBuf, fb.source,
             g.metricPhi, g.metricPhiDot, fb.gradX, fb.gradY, uBuf, fb.fieldDotPrev,
         ].map((buffer, binding) => ({ binding, resource: { buffer } }));
         this._fieldEvolveBGs[which] = this.device.createBindGroup({
@@ -454,7 +448,7 @@ const FieldMethods = {
             layout: ff.bindGroupLayouts[0],
             entries: [
                 { binding: 0, resource: { buffer: b.particleState } },
-                { binding: 1, resource: { buffer: b.derived } },
+                { binding: 1, resource: { buffer: b.potentials } },
             ],
         });
 
@@ -463,11 +457,10 @@ const FieldMethods = {
             layout: ff.bindGroupLayouts[1],
             entries: [
                 { binding: 0, resource: { buffer: hb.field } },
-                { binding: 1, resource: { buffer: hb.gradX } },
-                { binding: 2, resource: { buffer: hb.gradY } },
-                { binding: 3, resource: { buffer: ab.field } },
-                { binding: 4, resource: { buffer: ab.gradX } },
-                { binding: 5, resource: { buffer: ab.gradY } },
+                { binding: 1, resource: { buffer: ab.field } },
+                { binding: 2, resource: { buffer: ab.gradX } },
+                { binding: 3, resource: { buffer: ab.gradY } },
+                { binding: 4, resource: { buffer: hb.fieldDot } },
             ],
         });
 
@@ -477,6 +470,7 @@ const FieldMethods = {
             entries: [
                 { binding: 0, resource: { buffer: b.allForces } },
                 { binding: 1, resource: { buffer: b.dilatonSq } },
+                { binding: 2, resource: { buffer: b.stepRateBuffer } },
             ],
         });
 
@@ -524,8 +518,8 @@ const FieldMethods = {
 
             // Atomic source deposit, then finalize (atomic i32 → f32, clears the atomic grid)
             if (this.aliveCount > 0) {
-                pass(`deposit_${which}`, which === 'dilaton' ? dep.depositDilatonSource : dep.depositHiggsSource,
-                    [depBGs.g0, depBGs.g1Source], particleWG);
+                if (which === 'dilaton') pass('deposit_dilaton', dep.depositDilatonSource, [depBGs.g0, depBGs.g1Source], particleWG);
+                else pass('deposit_higgs', dep.depositHiggsSource, [depBGs.g0, depBGs.g1Source, depBGs.g2], particleWG);
             }
             pass(`finalizeSource_${which}`, dep.finalizeDeposit, [depBGs.g0, depBGs.g1Source], gridWG, gridWG);
 
@@ -533,12 +527,6 @@ const FieldMethods = {
             if (which === 'dilaton' && this._blackHoleEnabled && this.aliveCount > 0) {
                 pass('depositSuperradiance', dep.depositSuperradiance, [depBGs.g0, depBGs.g1FieldDot, depBGs.g2], particleWG);
                 pass('finalizeSuperradiance', dep.finalizeDepositAdd, [depBGs.g0, depBGs.g1FieldDot], gridWG, gridWG);
-            }
-
-            // Higgs thermal deposition
-            if (which === 'higgs') {
-                if (this.aliveCount > 0) pass('depositThermal', dep.depositThermal, [depBGs.g0, depBGs.g1Thermal], particleWG);
-                pass('finalizeThermal', dep.finalizeDeposit, [depBGs.g0, depBGs.g1Thermal], gridWG, gridWG);
             }
         }
 
@@ -564,14 +552,21 @@ const FieldMethods = {
             for (const which of active) gradients(which, 'Mid');
             this._dispatchGridPotential(encoder, 'mid');
         }
+        // The Higgs's source again, at the drifted φ: its charge is m′(φ)·∂E/∂m, so the second
+        // half-kick takes it where the field now is (stiff near φ = 0, where m′ turns over)
+        if (active.includes('higgs') && this.aliveCount > 0) {
+            const depBGs = this._fieldDepositBGs.higgs;
+            pass('deposit_higgs2', dep.depositHiggsSource, [depBGs.g0, depBGs.g1Source, depBGs.g2], particleWG);
+            pass('finalizeSource_higgs2', dep.finalizeDeposit, [depBGs.g0, depBGs.g1Source], gridWG, gridWG);
+        }
         for (const which of active) kick(which, 2);
         for (const which of active) gradients(which, '');
     },
 
     /**
-     * Dispatch scalar field force application (Pass 16).
-     * Applies the Higgs mass modulation and gradient force, the dilaton gradient force, and
-     * stores χ² at each hole (dilatonSq) for superradiance.
+     * Dispatch scalar field force application (Pass 5c): the Higgs's force and charge (each
+     * body's c into torques.y, for its source), the dilaton gradient force, and χ² at each hole
+     * (dilatonSq) for superradiance.
      */
     _dispatchFieldForces(encoder) {
         if (!this._fieldForces || this.aliveCount === 0) return;
@@ -613,6 +608,23 @@ const FieldMethods = {
             p.dispatchWorkgroups(workgroups);
             p.end();
         }
+    },
+
+    /**
+     * The Higgs's mass after the field step (field-forces.wgsl higgsMass): m(φ) at each body, at
+     * fixed momentum and spin. The caller re-runs cacheDerived after it.
+     */
+    _dispatchHiggsMass(encoder) {
+        if (!this._fieldForces || this.aliveCount === 0 || !this._higgsEnabled) return;
+        this._ensureFieldForcesBGs();
+        const fg = this._fieldForcesBGs;
+        if (!fg) return;
+        const p = encoder.beginComputePass({ label: 'higgsMass' });
+        p.setPipeline(this._fieldForces.higgsMass);
+        [fg.g0, fg.g1, fg.g2, fg.g3].forEach((g, i) => p.setBindGroup(i, g));
+        p.dispatchWorkgroups(Math.ceil(this.aliveCount / 256));
+        p.end();
+        return true;
     },
 
     /**

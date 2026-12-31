@@ -6,7 +6,7 @@
 // Fed from the GPU stats readback; draws curve + current-position marker on a sidebar canvas.
 
 import { TWO_PI, YUKAWA_COUPLING, BOUND_LOOP } from './config.js';
-import { kernel, kernelYukawa, bodyRadius } from './kernel.js';
+import { kernel, kernelYukawa, bodyRadius, yukawaMuOf } from './kernel.js';
 import { bodyMetric, metricW } from './metric.js';
 import { minImage } from './topology.js';
 import { drawPlotLabels } from './plot-labels.js';
@@ -59,7 +59,7 @@ export default class EffectivePotentialPlot {
         const physics = settings;
 
         // R12: Build toggle key and check if curve needs recomputation
-        const toggleKey = `${physics.gravityEnabled}${physics.coulombEnabled}${physics.relativityEnabled}${physics.yukawaEnabled}${physics.blackHoleEnabled}${Math.round(ref.mass * 100)}${Math.round(ref.charge * 100)}${Math.round(ref.angVel * 100)}`;
+        const toggleKey = `${physics.gravityEnabled}${physics.coulombEnabled}${physics.relativityEnabled}${physics.yukawaEnabled}${physics.higgsEnabled}${physics.blackHoleEnabled}${Math.round(ref.mass * 100)}${Math.round(ref.charge * 100)}${Math.round(ref.angVel * 100)}`;
 
         // Relative state (minimum-image for periodic boundaries)
         let dx, dy;
@@ -166,7 +166,12 @@ export default class EffectivePotentialPlot {
         if (gm) v -= selL * refL * invR3;
 
         // Yukawa: -g m₁m₂ e^{−μr}/r on the kernel, as the force is
-        if (yuk) v -= YUKAWA_COUPLING * sel.mass * ref.mass * kernelYukawa(k, physics.yukawaMu)[0];
+        if (yuk) {
+            const higgs = physics.higgsEnabled;
+            const yMu = 0.5 * (yukawaMuOf(sel.mass, sel.baseMass, physics.yukawaMu, higgs)
+                + yukawaMuOf(ref.mass, ref.baseMass, physics.yukawaMu, higgs));
+            v -= YUKAWA_COUPLING * sel.mass * ref.mass * kernelYukawa(k, yMu)[0];
+        }
 
         return v;
     }

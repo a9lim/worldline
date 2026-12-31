@@ -201,7 +201,32 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
       - Open: periodic domains, where the walk has to open every node past half the domain.
    6. **The Higgs action,** its force the derivative of the discrete energy, with Yukawa's μ set
       from the local φ.
-   7. **The dilaton's action.**
+      - Landed 2026-12-31 (MODEL.md, Scalar fields; DERIVATIONS §5–6, As built). The charge is
+        m′(φ)·∂E/∂m at fixed p and J, the body's own share (1 − ½w² − (5/6)k s², or the lapse
+        + ½Φ under Relativity) plus each pair's ∂V/∂m from the pair pass; the force is −c∇φ on
+        the deposit's own stencil; the source −c sits at the drift's midpoint and is deposited
+        before the first half-kick and after the drift; the mass is m(φ) after the field step.
+        Bodies are drawn into domain walls. Yukawa's μ follows each mass, the pair the mean. The
+        rate limit, the thermal deposit, the Higgs's clamp at |φ| ≤ 2 and the `MIN_MASS` floor
+        went; the mass function's tip is rounded; the fields' viscosity goes off with damping.
+      - Found on the way: each of those had broken the ledger on its own (the viscosity bled a
+        dip at rest; the end-of-drift source pulled a moving body on; the kink at the floor
+        pumped a heavy body sitting on it; the clamp lifted light bodies for free), and a spawn
+        into a coarsely stepped scene ran its first frames at the old level, so a spawn now
+        makes the step's rate unknown until the next readback. Charges past ∂E/∂m < 0 are held
+        at zero: allowing the body's own share to reverse took a cosmos crowd to NaN.
+      - Oracles: from the vacuum, a Yukawa orbit radiating into the field, an opposite-charge pass
+        through contact and six spinning bodies under Relativity hold E to 0.08%, 0.01% and 0.03%
+        of the field's swing at fixed steps; a uniform φ sets each mass and Yukawa's range to
+        3·10⁻⁴ and 5·10⁻⁵.
+      - Cost: 300 bodies dropped into the cosmos's walls run near 1/256 substeps against 1/64
+        before (bodies in walls are light and fast), at 9–16 time units a second against 15; the
+        cosmos opens without bodies, so its opening is unchanged.
+      - Open (MODEL.md, Known faults): a contact pass is first order; a mass that moves past
+        ∂E/∂m < 0 is unpaid; scalar Breit's φ-derivatives, the shared well's and the EIH velocity
+        terms' mass slopes, field gravity's one-way Φ_F, merges in a gradient and the pion's
+        mass aren't derived.
+   7. **The dilaton's action.** Its clamp, deposit and viscosity are the Higgs's before part 6.
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
       with energy closed at capture once (Paczyński–Wiita already went with part 4), which can
       reuse the floor's global closure (`capture.wgsl`).

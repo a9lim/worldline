@@ -8,11 +8,12 @@ struct FieldUniforms {
     domainH: f32,
     boundaryMode: u32,
     topologyMode: u32,
-    // Higgs params
+    // Higgs params: m_H, and the mass function's slope g and floor f (higgsMassOf); the time a
+    // body's step rate looks ahead (applyHiggsForces), the readback's lag
     higgsMass: f32,
     higgsCoupling: f32,
     higgsMassFloor: f32,
-    higgsMassMaxDelta: f32,
+    rateLookahead: f32,
     // Dilaton params
     dilatonMass: f32,
     dilatonCoupling: f32,
@@ -57,7 +58,23 @@ struct PQSResult {
     iy: i32,
     wx: array<f32, 4>,
     wy: array<f32, 4>,
+    dwx: array<f32, 4>,   // the weights' slopes along x and y, per cell (× 1/cellW, 1/cellH for
+    dwy: array<f32, 4>,   // world units): Σ φ_I ∇w_I(x) is the gradient of the deposit's own stencil
 };
+
+// ─── The Higgs's mass function (docs/MODEL.md, Scalar fields) ───
+// m(φ) = baseMass·[1 + g(s − 1)], s = √(φ² + f²)/√(1 + f²): |φ| with its tip rounded at the floor
+// f, so baseMass in the vacuum |φ| = 1 with slope g/(1 + f²) there, and f·baseMass at φ = 0 (with
+// g = 1). A hard floor was a kink, which a heavy body, whose own dip reaches it, crossed every
+// substep, each crossing an O(dt) error in the energy, and a body sat there pumping it. Returns
+// (m, dm/dφ).
+fn higgsMassOf(bm: f32, phi: f32, g: f32, floor: f32) -> vec2<f32> {
+    let k = inverseSqrt(1.0 + floor * floor);
+    let r = sqrt(phi * phi + floor * floor);
+    let ratio = 1.0 + g * (r * k - 1.0);
+    if (ratio <= 1e-3) { return vec2(bm * 1e-3, 0.0); }   // g > 1 only
+    return vec2(bm * ratio, g * bm * k * phi / r);
+}
 
 fn pqsWeights(x: f32, y: f32, invCellW: f32, invCellH: f32) -> PQSResult {
     var result: PQSResult;
@@ -75,6 +92,10 @@ fn pqsWeights(x: f32, y: f32, invCellW: f32, invCellH: f32) -> PQSResult {
     result.wx[1] = (4.0 - 6.0 * dx2 + 3.0 * dx3) / 6.0;
     result.wx[2] = (1.0 + 3.0 * dx + 3.0 * dx2 - 3.0 * dx3) / 6.0;
     result.wx[3] = dx3 / 6.0;
+    result.dwx[0] = -0.5 * tx * tx;
+    result.dwx[1] = -2.0 * dx + 1.5 * dx2;
+    result.dwx[2] = 0.5 + dx - 1.5 * dx2;
+    result.dwx[3] = 0.5 * dx2;
 
     let dy = gy - f32(result.iy);
     let ty = 1.0 - dy;
@@ -84,6 +105,10 @@ fn pqsWeights(x: f32, y: f32, invCellW: f32, invCellH: f32) -> PQSResult {
     result.wy[1] = (4.0 - 6.0 * dy2 + 3.0 * dy3) / 6.0;
     result.wy[2] = (1.0 + 3.0 * dy + 3.0 * dy2 - 3.0 * dy3) / 6.0;
     result.wy[3] = dy3 / 6.0;
+    result.dwy[0] = -0.5 * ty * ty;
+    result.dwy[1] = -2.0 * dy + 1.5 * dy2;
+    result.dwy[2] = 0.5 + dy - 1.5 * dy2;
+    result.dwy[3] = 0.5 * dy2;
 
     return result;
 }

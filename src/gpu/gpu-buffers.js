@@ -410,7 +410,6 @@ export function createFieldBuffers(device, label, maxParticles) {
         gradX:         device.createBuffer({ label: `${label}-gradX`,         size: gridBytes, usage }),
         gradY:         device.createBuffer({ label: `${label}-gradY`,         size: gridBytes, usage }),
         // Thermal grid (Higgs only, but allocated for both to keep layout uniform)
-        thermal:       device.createBuffer({ label: `${label}-thermal`,       size: gridBytes, usage }),
     };
 }
 

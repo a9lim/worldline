@@ -395,6 +395,38 @@ acts there. In gravity's metric the body's dτ carries the lapse, which enters s
 alike. For the discrete ledger to close, the force's ∇φ is the derivative of the same PQS stencil
 that deposits the source, Σ_I φ_I∇w_I(x), rather than PQS-interpolated central differences.
 
+**As built (part 6, 2026-12-31; MODEL.md, Scalar fields).** The action above, with five changes
+the discrete system asked for:
+- **m′/γ became m′·∂E/∂m.** With p and J held as the mass moves, the body's share of the charge is
+  ∂E/∂m at fixed p and J: 1 − ½w² − (5/6)k s² Newtonian (s = angW·m^⅓, so s ∝ m^{−4/3} at fixed
+  J), and under Relativity ∂h/∂m at fixed P, which is (N/S)/G, the lapse, plus ½Φ (from
+  h = m(N/S)G + qΨ(1/S − 1) + ½mΦ), with k[(√(1 + s²) − 1) − (4/3)s²/√(1 + s²)] for the spin. To
+  it the pair pass adds each pair's ∂V/∂m_a: gravity's −m_b K (−λ_b K under Relativity, zero from a
+  removed source), Yukawa's −g m_b(K_Y − ¼μ_a e^{−μ̄ρ}), and in contact the kernel's h = R_a + R_b
+  moving with R_a: −w_static·∂K/∂h·dR/dm for gravity, +q_a q_b·∂K/∂h·dR/dm for Newtonian Coulomb,
+  −g m_a m_b e(1 + μ̄ρ)·∂K/∂h·dR/dm for Yukawa. dR/dm is R/3m, or a hole's horizon slope.
+- **The charge is held at ∂E/∂m ≥ 0.** Below zero the field would push the body toward larger |φ|
+  and the body raise φ under itself; for a binding past the rest energy that deepens without
+  limit (at g = 14 a Yukawa pair's binding outweighs the rest masses in contact), and for a fast
+  Newtonian body or spin it draws a coupling of order w² or s² (a cosmos crowd went to NaN). A
+  ceiling m ≤ 2·baseMass was tried first: it bounded the pair but didn't close the ledger.
+- **The tip is rounded.** |φ| becomes √(φ² + f²)/√(1 + f²), which equals 1 at the vacuum and
+  leaves m(0) ≈ f·baseMass. The kink of max(|φ|, f) sat where a heavy body's own dip lands, and
+  each crossing was an O(dt) error: a body of mass 5 at rest gained energy without limit there.
+- **The source is deposited at the drift's midpoint, twice.** Both half-kicks read it, so it sits
+  at x − ½v·dt (at the end it led a moving body by ½v·dt: anti-drag, an energy error ∝ v²·dt),
+  and the second deposit, after the drift, takes m′ at the
+  drifted φ, the Störmer–Verlet split of the field's own stiffness through m″.
+- **No other floor.** The mass update's clamp at `MIN_MASS` made the mass something other than
+  m(φ) for a light body, and created the difference's energy.
+
+Measured (oracle §8, part 6): from the vacuum, a Yukawa orbit that radiates into the field (swing
+0.44), an opposite-charge pass through contact (0.78) and six spinning bodies under Relativity
+(2.6) hold E to 0.08%, 0.01% and 0.03% of the swing at 8 substeps a grid unit; the orbit's error
+goes 4.2·10⁻⁴ → 7·10⁻⁵ from 8 to 32. A contact pass on the automatic step is first order (the
+pairs' share is the substep's start): 0.026 for charges ±0.4 starting 8 apart. The
+reciprocity check of §8 isn't a case of its own: the closure tests the same derivatives.
+
 ## 6. Yukawa with the Higgs's range
 
 **In print:** Gell-Mann, Oakes and Renner (Phys. Rev. 175, 2195, 1968) give m_π² ∝ m_q⟨q̄q⟩. The
@@ -427,6 +459,16 @@ through the Higgs masses, so:
 Scalar Breit takes μ̄ the same way, and its φ-derivatives join the source and the force, which
 closes the ledger at 1PN. Breit enters L with its own sign, opposite to −V_ab, and while φ changes
 in time d/dt of ∂L_Breit/∂v_a also carries φ̇ terms.
+
+**As built (part 6, 2026-12-31).** μ_a = μ₀√(m_a/baseMass_a), which is μ₀√s under the rounded tip
+of §5 and needs no floor of its own (s ≥ f/√(1 + f²)); the pair takes the arithmetic mean and the
+cutoff μ̄r < 6, in `pair-force`, `forces-tree`, `compute-stats`, `heatmap.wgsl` and
+`effective-potential.js`. The near tree sums Σmμ per node (word 4 of `shared-near.wgsl`), a
+Newtonian tree node takes the observer's μ, and the heatmap's nodes μ₀. ∂V_ab/∂φ_a enters through
+the mass alone: the range term is ∂V/∂m_a's −¼μ_a e^{−μ̄ρ}, since dμ_a/dm_a = μ_a/2m_a. Scalar
+Breit's φ-derivatives aren't in, so Relativity with Yukawa and the Higgs leaves the ledger open at
+1PN. The pion's mass in `radiation.wgsl` stays μ₀. Oracle: in a uniform φ₀ = 0.36 each mass and
+the next substep's pair force agree with m(φ₀) and μ₀√(m/baseMass) to 3·10⁻⁴ and 5·10⁻⁵.
 
 ## 7. The dilaton's action
 

@@ -397,23 +397,24 @@ export const REFERENCE_STRINGS = {
 <p>Small excitations around the VEV ($\\phi = v + h$) propagate as the Higgs boson, with mass $m_H = \\mu\\sqrt{2}$.</p>
 
 <h3>Mass generation</h3>
-<p>Particles couple to the field via Yukawa-type terms. Their effective mass depends on the local field value:</p>
-<p>$$m_{\\text{eff}} = m_0\\cdot|\\phi(\\mathbf{x})|$$</p>
-<p>where $m_0$ is the bare coupling strength. When $\\phi = v = 1$ (the vacuum), particles have their full mass. When $\\phi \\to 0$ (symmetry restored), particles become effectively massless — they lose all inertia.</p>
+<p>A body couples to the field through its mass alone. Its mass is its base mass $m_0$ times $|\\phi|$ where it sits, with the tip rounded off at $f = 0.05$:</p>
+<p>$$m(\\phi) = m_0\\,\\frac{\\sqrt{\\phi^2 + f^2}}{\\sqrt{1 + f^2}}$$</p>
+<p>so a body has its full mass in either vacuum, $\\phi = \\pm 1$, and about $0.05\\,m_0$ where the symmetry is restored. The mass follows the field at fixed momentum and spin, so a body that lightens speeds up.</p>
 
-<h3>Gradient force</h3>
-<p>Particles feel a force toward regions of higher field:</p>
-<p>$$\\mathbf{F} = +g\\,m_0\\,\\nabla\\phi$$</p>
-<p>This is the classical analog of the Higgs mechanism: particles are attracted toward regions of enhanced $\\phi$ sourced by other particles, producing an attractive scalar Yukawa interaction.</p>
+<h3>One action</h3>
+<p>The body's action is $-\\int m(\\phi)\\,d\\tau$, so the field's pull, the body's source and its energy are all derivatives of $m(\\phi)$. Each body carries a charge</p>
+<p>$$c = m'(\\phi)\\,\\frac{\\partial E}{\\partial m}$$</p>
+<p>where $\\partial E/\\partial m$ is how the body's energy changes with its mass at fixed momentum and spin: $1 - \\tfrac{1}{2}v^2$ less a spin term without Relativity, the lapse under it, plus each pair's $\\partial V/\\partial m$ (gravity and Yukawa both scale with the masses). The force is $\\mathbf{F} = -c\\,\\nabla\\phi$: bodies are drawn toward lower $|\\phi|$, into domain walls, where they are lightest. Two bodies attract through the field, as scalar exchange always does. Where $\\partial E/\\partial m$ would turn negative (a Newtonian body past $\\sqrt{2}\\,c$, a binding deeper than the rest mass) it is held at zero, and the field lets go of the body.</p>
 
 <h3>Field equation</h3>
-<p>$$\\ddot{\\phi} = \\nabla^2\\phi + \\mu^2\\phi - \\lambda\\phi^3 + \\rho_{\\text{source}} - 2m_H\\dot{\\phi}$$</p>
-<p>The source term $\\rho$ comes from particle deposition (cubic B-spline interpolation), and the damping term $2m_H\\dot{\\phi}$ provides critical damping. The field is evolved via Störmer-Verlet (kick-drift-kick).</p>
+<p>$$\\ddot{\\phi} = \\nabla^2\\phi + \\mu^2\\phi - \\lambda\\phi^3 - \\sum_a c_a\\,\\delta(\\mathbf{x} - \\mathbf{x}_a) - 2m_H\\dot{\\phi}$$</p>
+<p>Each body lowers $|\\phi|$ around itself. The source is deposited with the same cubic B-spline the force reads, so the force is the gradient of the discrete energy, and the damping term $2m_H\\dot{\\phi}$, on by default, is the only work the ledger doesn't book. The field is evolved via Störmer–Verlet (kick–drift–kick).</p>
 
-<h3>Electroweak phase transition</h3>
-<p>At high temperatures, thermal corrections modify the effective potential:</p>
-<p>$$\\mu^2_{\\text{eff}} = \\mu^2 - T^2_{\\text{local}}$$</p>
-<p>When $T^2 > \\mu^2$, the minimum at $\\phi = v$ disappears — the only equilibrium is $\\phi = 0$. The symmetry is restored and particles lose their mass. This models the electroweak phase transition that occurred $\\sim 10^{-12}$ seconds after the Big Bang, when the universe cooled below $\\sim 160$ GeV.</p>
+<h3>Yukawa's range</h3>
+<p>The pion's mass squared goes as the quark masses (Gell-Mann, Oakes and Renner, 1968), which go as the body's, so each body's Yukawa range follows its mass, $\\mu = \\mu_0\\sqrt{m/m_0}$, and a pair takes the mean of its two. A body in a wall reaches about four and a half times as far.</p>
+
+<h3>The quench</h3>
+<p>The quench ramps the mass term through zero, $\\mu^2 \\to \\varepsilon\\mu^2$ with $\\varepsilon$ rising from $-1$, under a Langevin heat bath. Above the transition the only equilibrium is $\\phi = 0$ and bodies are light; as it passes, the field falls into $+v$ and $-v$ domains with walls between them, fewer the slower the quench (Kibble, 1976; Zurek, 1985).</p>
 
 <h3>Field energy</h3>
 <p>$$E = \\int\\!\\left(\\frac{1}{2}\\dot{\\phi}^2 + \\frac{1}{2}|\\nabla\\phi|^2 + V(\\phi) - V(v)\\right)dA$$</p>

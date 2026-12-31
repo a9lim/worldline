@@ -45,5 +45,14 @@ export function kernelYukawa(k, mu) {
     return [k[0] * e, k[1] * (1 + muRho) * e, k[2] * (1 + muRho) * e + mu * mu * rho ** 3 * k[1] * k[1] * e];
 }
 
+/**
+ * Yukawa's μ at a body: μ₀√(m/baseMass) under the Higgs (m_π² ∝ the quark masses, which scale as
+ * the body's mass), μ₀ without it; a pair takes the two bodies' mean (shared-kernel.wgsl).
+ */
+export function yukawaMuOf(m, baseMass, mu0, higgsOn) {
+    if (!higgsOn || !(baseMass > 0)) return mu0;
+    return mu0 * Math.sqrt(Math.max(m / baseMass, 0));
+}
+
 /** A body's radius, the kernel's half-width: ∛m. */
 export const bodyRadius = (m) => Math.cbrt(Math.max(m, 0));

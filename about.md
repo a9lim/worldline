@@ -104,12 +104,12 @@ Charge comes in quanta of 0.1. Charges are rounded on creation, and emission, ab
 
 ## Scalar fields
 
-The Higgs and dilaton fields live on 128 × 128 grids with cubic B-spline deposition and interpolation, clamped to ±2. They step together, one Störmer–Verlet kick–drift–kick per substep, and their sources couple through proper time.
+The Higgs and dilaton fields live on 128 × 128 grids with cubic B-spline deposition and interpolation. They step together, one Störmer–Verlet kick–drift–kick per substep.
 
-- **Higgs**: a Mexican-hat potential. A body's mass is its base mass times max(|φ|, 0.05), and the field scales the Yukawa range. Its Z₂ symmetry is biased toward the positive vacuum: the field resets there, and its source is positive.
+- **Higgs**: a Mexican-hat potential, coupled through each body's mass alone. A body's mass is its base mass times |φ|, rounded off at 0.05 near φ = 0, and the field's pull, the body's source and its energy are all derivatives of that one function, so bodies, their pairs and the field keep one energy. A body lowers |φ| around itself and is drawn toward lower |φ|, so bodies gather in domain walls, where they are lightest. The coupling is the mass's slope times how the body's energy changes with its mass at fixed momentum and spin: under Relativity that is its lapse, and without it 1 − ½v² less a spin term, held at zero where it would turn negative (a Newtonian body past √2 c, a binding deeper than the rest mass), where the field lets go of the body. Each body's Yukawa range follows its mass, μ = μ₀√(m/m₀), and a pair takes the mean of its two. The field resets to the positive vacuum.
 - **Dilaton**: a quadratic potential, coupled as −¼(1 + gχ)F², so the electromagnetic coupling is α/(1 + gχ). A charge's self-energy is what feels it: charges source it by g·q² and are pushed toward larger χ, matter and antimatter alike. The forces between charges aren't scaled yet.
 
-Both fields carry an ether damping, on by default (2m_H and g·m_χ). It is a friction relative to a preferred frame, and it dissolves self-bound lumps. A numerical viscosity damps modes near the grid scale.
+Both fields carry an ether damping, on by default (2m_H and g·m_χ). It is a friction relative to a preferred frame, and it dissolves self-bound lumps; with it comes a numerical viscosity that damps modes near the grid scale. The dilaton is clamped to ±2.
 
 With Gravity on, the fields evolve in the metric ds² = −e^(2Φ)dt² + e^(−2Φ)dx², whose Klein–Gordon equation is φ̈ = e^(4Φ)∇²φ − e^(2Φ)V′ + 4Φ̇φ̇. Φ comes from the fields' energy and the bodies' rest mass, convolved by FFT with −1/√(r² + ℓ²), ℓ = 8: a Plummer kernel standing in for a slab, with periodic boundaries. The fields' share of Φ also pulls on the bodies, and oscillations near a mass slow by e^Φ.
 

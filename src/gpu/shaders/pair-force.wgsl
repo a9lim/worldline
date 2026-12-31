@@ -53,6 +53,7 @@ struct TileParticle {
     kind: u32,
     wellM: f32,               // its share of a partner's potentials, per body (wellChiBar)
     wellQ: f32,
+    yukMu: f32,               // Yukawa's μ at the source (yukawaMuOf; a node's mass-weighted mean)
 };
 const SRC_NONE: u32 = 0u;
 const SRC_ALIVE: u32 = 1u;
@@ -102,12 +103,14 @@ struct Observer {
     kappa: f32,
     phi: f32,
     psi: f32,
+    yukMu: f32,
+    dRdm: f32,         // its radius's slope against its mass (kernelRadiusSlope), for ∂V/∂m in contact
 };
 
 struct Laws {
     gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool,
     relOn: bool, yukawaOn: bool, radOn: bool,
-    yukMu: f32, yukCutoffSq: f32,
+    higgsOn: bool,     // the pairs' ∂V/∂m, the Higgs's share of each body's charge (field-forces.wgsl)
 };
 
 // A near-zone source, at equal time
@@ -126,7 +129,9 @@ struct NearSource {
     radius: f32,
     wellM: f32,        // a body's mass and charge, a node's mean body's (wellChiBar)
     wellQ: f32,
+    yukMu: f32,
     spin: bool,        // its spin acts (a live source, a node)
+    removed: bool,     // a removed body, acting from its death state
 };
 
 // ── Force accumulator struct (passed by pointer to helper) ──
@@ -143,6 +148,7 @@ struct ForceAccum {
     bz: f32, bgz: f32,
     dbzdx: f32, dbzdy: f32,
     dbgzdx: f32, dbgzdy: f32,
+    dVdm: f32,                 // Σ ∂V/∂m over the pairs, the mass's share through them (with the Higgs)
     tidal: f32,
 };
 
@@ -167,6 +173,9 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
     let rDotVr = dot(r, vr);
     let ahead = g3Ahead(rLen, rDotVr, h);
 
+    // ∂K/∂h inside contact, where a pair's energy moves with the radii (with the Higgs)
+    let dKdh = select(0.0, kernelDh(rLen, h, kr), L.higgsOn);
+
     // -- Gravity: Newton, and under Relativity the resummed Lagrangian's excess over it --
     if (L.gravOn) {
         let mm = o.mass * s.mass;
@@ -174,6 +183,7 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         (*accum).gravX += r.x * fDir;
         (*accum).gravY += r.y * fDir;
         (*accum).tide += mm * ahead;
+        var wStatic = mm;   // the static pair energy's −w·K
         if (L.relOn) {
             let chi = wellChiBar(o.mass, o.charge, s.mass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x,
                                  s.wellM, s.wellQ, L.coulOn);
@@ -182,6 +192,15 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             let pv = pairPositionForce(-r, o.u, s.u, mm, kr);
             (*accum).pnX += r.x * g3 * (w - mm) + pv.x;
             (*accum).pnY += r.y * g3 * (w - mm) + pv.y;
+            wStatic = w;
+        }
+        if (L.higgsOn) {
+            // ∂V/∂m_o: Newton's −m_s K; under Relativity the source's energy in the metric moves
+            // with the Φ the observer's mass makes, ∂h_s/∂Φ_s·K = −λ_s K (a removed body has none)
+            // (the observer's own ∂h/∂m, its lapse and ½Φ, is field-forces.wgsl's)
+            var dV = -s.mass * kr.x;
+            if (L.relOn) { dV = select(-s.lambda * kr.x, 0.0, s.removed); }
+            (*accum).dVdm += dV - wStatic * dKdh * o.dRdm;
         }
         if (L.radOn) {
             let jRadial = -mm * g5 * rDotVr;
@@ -210,6 +229,7 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         (*accum).coulX += r.x * fDir;
         (*accum).coulY += r.y * fDir;
         (*accum).tide += abs(kq) * ahead;
+        (*accum).dVdm -= kq * dKdh * o.dRdm;
         if (L.radOn) {
             let jRadial = -kq * g5 * rDotVr;
             (*accum).jerkX += vr.x * fDir + r.x * jRadial;
@@ -217,14 +237,24 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         }
     }
 
-    // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact, and scalar Breit under Relativity --
-    if (L.yukawaOn && rSq < L.yukCutoffSq) {
-        let ky = kernelYukawa(kr, L.yukMu);
+    // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact, and scalar Breit under Relativity, at
+    //    the pair's mean μ and within its range cutoff μr < 6 --
+    let mu = 0.5 * (o.yukMu + s.yukMu);
+    if (L.yukawaOn && mu * mu * rSq < 36.0) {
+        let ky = kernelYukawa(kr, mu);
         let k = uniforms.yukawaCoupling * o.mass * s.mass;
         let fDir = k * ky.y;
         var f = r * fDir;
         if (L.relOn) {
-            f += scalarBreit(r, rLen, kr, o.vel, s.vel, o.mass, s.mass, s.wellM, L.yukMu, uniforms.yukawaCoupling);
+            f += scalarBreit(r, rLen, kr, o.vel, s.vel, o.mass, s.mass, s.wellM, mu, uniforms.yukawaCoupling);
+        }
+        if (L.higgsOn) {
+            // ∂V/∂m_o through the mass and through μ_o = μ₀√(m_o/baseMass_o): ∂K_Y/∂μ = −e^{−μρ}
+            // and ∂μ̄/∂m_o = μ_o/4m_o; inside contact also the radius's, ∂K_Y/∂K = e^{−μρ}(1 + μρ)
+            let e = ky.x * (1.0 / kr.x);
+            let dKy = e * (1.0 + mu / kr.x);
+            (*accum).dVdm -= uniforms.yukawaCoupling * s.mass * (ky.x - 0.25 * o.yukMu * e)
+                           + k * dKy * dKdh * o.dRdm;
         }
         (*accum).yukX += f.x;
         (*accum).yukY += f.y;
@@ -379,6 +409,7 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
         }
         s.wellM = s.mass;
         s.wellQ = s.charge;
+        s.yukMu = yukawaMuOf(s.mass, sp.baseMass, uniforms.yukawaMu, hasToggle0(HIGGS_BIT));
     }
     return s;
 }
@@ -410,6 +441,7 @@ fn nodeTile(node: u32) -> TileParticle {
     s.kind = SRC_NODE;
     s.wellM = M / count;
     s.wellQ = s.charge / count;
+    s.yukMu = nearAgg(node, AG_YMU) / M;
     return s;
 }
 
@@ -417,13 +449,13 @@ fn accumToArray(a: ForceAccum) -> array<f32, 24> {
     return array<f32, 24>(
         a.gravX, a.gravY, a.coulX, a.coulY, a.magX, a.magY, a.gmX, a.gmY,
         a.pnX, a.pnY, a.yukX, a.yukY, a.tide, a.tidalK, a.jerkX, a.jerkY,
-        a.bz, a.bgz, a.dbzdx, a.dbzdy, a.dbgzdx, a.dbgzdy, 0.0, a.tidal);
+        a.bz, a.bgz, a.dbzdx, a.dbzdy, a.dbgzdx, a.dbgzdy, a.dVdm, a.tidal);
 }
 
 fn accumFromArray(v: array<f32, 24>) -> ForceAccum {
     return ForceAccum(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
                       v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
-                      v[16], v[17], v[18], v[19], v[20], v[21], v[23]);
+                      v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23]);
 }
 
 @compute @workgroup_size(WG_SIZE)
@@ -444,9 +476,7 @@ fn main(
     laws.relOn = hasToggle0(RELATIVITY_BIT);
     laws.yukawaOn = hasToggle0(YUKAWA_BIT);
     laws.radOn = hasToggle0(RADIATION_BIT);
-    // Yukawa cutoff: exp(-mu*r) < 0.002 when mu*r > 6
-    laws.yukMu = uniforms.yukawaMu;
-    laws.yukCutoffSq = select(1e30, (6.0 / laws.yukMu) * (6.0 / laws.yukMu), laws.yukawaOn && laws.yukMu > EPSILON);
+    laws.higgsOn = hasToggle0(HIGGS_BIT);
     let relOn = laws.relOn;
     let isPeriodic = uniforms.boundaryMode == BOUND_LOOP;
     let domW = uniforms.domainW;
@@ -490,6 +520,8 @@ fn main(
             o.angMomentum = d.angMomentum;
             o.ri5 = d.bodyRSq * d.bodyRSq * sqrt(d.bodyRSq);
             o.radius = particleAux[idx].radius;
+            o.yukMu = yukawaMuOf(p.mass, p.baseMass, uniforms.yukawaMu, laws.higgsOn);
+            o.dRdm = kernelRadiusSlope(p.mass, p.charge, d.angMomentum, hasToggle0(BLACK_HOLE_BIT));
             if (relOn) {
                 let pot = potentials[idx];
                 o.lambda = pot.lambda;
@@ -546,7 +578,9 @@ fn main(
                     ns.radius = s.radius;
                     ns.wellM = s.wellM;
                     ns.wellQ = s.wellQ;
+                    ns.yukMu = s.yukMu;
                     ns.spin = s.kind == SRC_ALIVE || node;
+                    ns.removed = s.kind == SRC_REMOVED;
 
                     if (relOn) {
                         if (node) {
@@ -614,7 +648,8 @@ fn main(
             // dilaton filled by later passes; .w the local dynamical frequency ω² the step resolves
             let omegaSq = accum.tide / max(o.mass, EPSILON);
             af.f5 = vec4(0.0, 0.0, 0.0, select(omegaSq, 0.0, omegaSq != omegaSq));
-            af.torques = vec4(0.0, 0.0, accum.tidal, 0.0);
+            // .y: the pairs' Σ∂V/∂m, which applyHiggsForces turns into the Higgs charge
+            af.torques = vec4(0.0, select(accum.dVdm, 0.0, accum.dVdm != accum.dVdm), accum.tidal, 0.0);
             // NaN guard on B-field accumulators — corruption here propagates to Boris rotation + spin-orbit
             af.bFields = vec4(
                 select(accum.bz, 0.0, accum.bz != accum.bz),

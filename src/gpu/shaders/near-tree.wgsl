@@ -143,6 +143,7 @@ fn leafSums(j: u32, at: u32) -> array<f32, RED_WORDS> {
         v[1] = m * p.posX;
         v[2] = m * p.posY;
         v[3] = d.angMomentum;
+        v[4] = m * yukawaMuOf(m, p.baseMass, uniforms.yukawaMu, hasToggle0(HIGGS_BIT));
         v[5] = 1.0;
         v[6] = d.magMoment;
         v[7] = p.charge;
@@ -225,6 +226,7 @@ fn reduceNode(i: u32, t: u32, at: u32) {
         stAgg(i, AG_CX, c.x);
         stAgg(i, AG_CY, c.y);
         stAgg(i, AG_J, r[3]);
+        stAgg(i, AG_YMU, r[4]);
         stAgg(i, AG_N, r[5]);
         stAgg(i, AG_MU, r[6]);
         stAgg(i, AG_Q, r[7]);

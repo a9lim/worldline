@@ -141,9 +141,15 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - **One render pass a frame:** on a tiled GPU each pass loads and stores the whole canvas, which
   cost more than the layers did. Light and dark are pipeline pairs over the shared inks; the accent
   marks only the selected body, its world line and cone, and the lens probe's star.
-- **Fields don't modulate the pair laws**, and the quadrupole sink and the bodies' pull from quanta
-  are off, until each has an action (`docs/MODEL.md`): a wiring fix that switches on a defective
-  coupling makes things worse.
+- **Fields reach the pair laws only through the bodies' masses** (the Higgs sets Yukawa's strength
+  and range, from one action), and the quadrupole sink and the bodies' pull from quanta are off,
+  until each has an action (`docs/MODEL.md`): a wiring fix that switches on a defective coupling
+  makes things worse.
+- **The Higgs's charge is m′(φ)·∂E/∂m** (`field-forces.wgsl`), so every term of the energy that
+  depends on a body's mass enters it: the body's own in `bodyMassSlope`, each pair's ∂V/∂m in the
+  pair pass's `torques.y` (`pair-force` and `forces-tree` alike, the contact terms through the
+  kernel's h included). A mass-dependent term left out there lets the field move that energy
+  with nothing to pay, which the closure oracle shows as a drift.
 
 ## Conventions
 
@@ -160,7 +166,8 @@ tools/                   benchmarks, screenshots, colour-vision checks
   `MERGE_RESULT_SIZE`, `collision`, `merge-photons` and the field-excitation upload); the stats
   layout is at the top of `compute-stats.wgsl`.
 - A force-law change touches `pair-force`, `forces-tree`, `compute-stats` (its energy) and
-  `heatmap.wgsl`, and `effective-potential.js`. Near-zone gravity under Relativity lives in
+  `heatmap.wgsl`, and `effective-potential.js`, and if its energy moves with a body's mass, its
+  ∂V/∂m in the pair pass's D. Near-zone gravity under Relativity lives in
   `shared-metric.wgsl` and `potentials.wgsl`, the shared well's χ included, with `src/metric.js`
   its CPU copy: the two agree term for term, and `tests/metric.test.mjs` checks the copy against
   finite differences of H, which is where a sign slip in a derivative shows (the GPU then agrees

@@ -135,7 +135,7 @@ const UI_STRINGS = {
     'info.expansion.title': 'Expansion',
     'info.expansion.body': 'The periodic domain (a torus) expands as a slice of an FRW universe: bodies at rest keep their comoving places, peculiar momenta and photon energies fall as $1/a$, fields feel Hubble friction, and bound systems keep their size. Choose the history, or let the contents set $H$.',
     'info.higgs.title': 'Higgs field',
-    'info.higgs.body': 'Scalar field with Mexican hat potential. Particles acquire mass from local field value ($m = m_0|\\phi|$). High temperature restores symmetry — particles become massless.',
+    'info.higgs.body': 'Scalar field with a Mexican-hat potential. A body\'s mass follows the field where it sits, $m \\approx m_0|\\phi|$ down to $0.05\\,m_0$; it lowers $|\\phi|$ around itself and is drawn toward lower $|\\phi|$, into domain walls. Force, source and mass come from one function, so the energy closes. Each body\'s Yukawa range follows its mass.',
     'info.external.title': 'External fields',
     'info.external.body': '<b>Gravity</b> — uniform $\\mathbf{F}=m\\mathbf{g}$. <b>Electric</b> — uniform $\\mathbf{F}=q\\mathbf{E}$. <b>Magnetic $B_z$</b> — cyclotron motion via Boris rotation.',
     'info.fieldExcitation.title': 'Scalar field dynamics',

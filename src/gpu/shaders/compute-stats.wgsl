@@ -121,9 +121,16 @@ fn reduceHeaviest(lid: u32, v: vec2<f32>, size: u32) -> vec2<f32> {
     return best;
 }
 
-// Particle-field interaction energy of one body (PQS interpolation): Higgs, dilaton
+// Particle-field interaction energy of one body: the Higgs's, in its mass; the dilaton's, at the
+// field PQS-interpolated to the body
 fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, dilatonOn: bool,
                        coulOn: bool) -> vec2<f32> {
+    var e = vec2(0.0);
+    // The Higgs's share sits in the mass, m(φ) − baseMass (field-forces.wgsl keeps m = m(φ) at
+    // the body after each substep), so the kinetic terms at m and this sum to γm(φ) − baseMass
+    if (higgsOn) { e.x = p.mass - p.baseMass; }
+    if (!(dilatonOn && coulOn)) { return e; }
+
     let cellW = params.domainW / f32(FGRID);
     let cellH = params.domainH / f32(FGRID);
     let invCellW = 1.0 / cellW;
@@ -150,30 +157,17 @@ fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, dilatonOn: b
     wy[2] = (1.0 + 3.0*fy + 3.0*fy2 - 3.0*fy3) / 6.0;
     wy[3] = fy3 / 6.0;
 
-    // Interpolate field values
-    var higgsVal: f32 = 0.0;
     var dilatonVal: f32 = 0.0;
     for (var dy = 0; dy < 4; dy++) {
         let ny = clamp(iy0 + dy - 1, 0, i32(FGRID) - 1);
         let wwy = wy[dy];
         for (var dx = 0; dx < 4; dx++) {
             let nx = clamp(ix0 + dx - 1, 0, i32(FGRID) - 1);
-            let w = wx[dx] * wwy;
-            let ci = u32(ny) * FGRID + u32(nx);
-            if (higgsOn) { higgsVal += higgsField[ci] * w; }
-            if (dilatonOn) { dilatonVal += dilatonField[ci] * w; }
+            dilatonVal += dilatonField[u32(ny) * FGRID + u32(nx)] * wx[dx] * wwy;
         }
     }
-
-    var e = vec2(0.0);
-    // Higgs PFI: -baseMass * (|phi| - 1)
-    if (higgsOn) {
-        e.x -= p.baseMass * (abs(higgsVal) - 1.0);
-    }
     // Dilaton PFI: -g*q²*χ, the self-energy's shift
-    if (dilatonOn && coulOn) {
-        e.y -= DILATON_COUPLING * p.charge * p.charge * dilatonVal;
-    }
+    e.y = -DILATON_COUPLING * p.charge * p.charge * dilatonVal;
     return e;
 }
 
@@ -280,6 +274,7 @@ struct PEBody {
     magMoment: f32, radius: f32,
     uX: f32, uY: f32,         // the synced w's velocity in the metric, the gravity pairs' (shared-metric.wgsl)
     phi: f32, psi: f32,       // the ledger's potentials, for the shared well
+    yukMu: f32,               // Yukawa's μ at the body (yukawaMuOf)
     alive: u32,
 };
 
@@ -304,6 +299,7 @@ fn loadPEBody(i: u32, n: u32) -> PEBody {
     let u = select(metricVel(w, metricSN(pot.phi, pot.psi)), flatVel(w), (p.flags & FLAG_PRESCRIBED) != 0u);
     b.uX = u.x;               b.uY = u.y;
     b.phi = pot.phi;          b.psi = pot.psi;
+    b.yukMu = yukawaMuOf(p.mass, p.baseMass, params.yukawaMu, toggle(HIGGS_BIT));
     b.alive = 1u;
     return b;
 }
@@ -316,7 +312,6 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
     let magOn = toggle(MAGNETIC_BIT);
     let gmOn = toggle(GRAVITOMAG_BIT);
     let yukOn = toggle(YUKAWA_BIT);
-    let yukMu = params.yukawaMu;
 
     let relOn = toggle(RELATIVITY_BIT);
     let darwinOn = relOn && coulOn;
@@ -443,7 +438,8 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                 peScale -= chi.x * d2g3 + K * (chi.y * phiBar + chi.z * psiBar);
             }
 
-            // Yukawa PE, −g m₁m₂K_Y within the range cutoff μd < 6
+            // Yukawa PE, −g m₁m₂K_Y at the pair's mean μ, within the range cutoff μd < 6
+            let yukMu = 0.5 * (pi.yukMu + pj.yukMu);
             if (yukOn && yukMu * d < 6.0) {
                 let ky = kernelYukawa(kr, yukMu);
                 let gmm = YUKAWA_COUPLING * pi.mass * pj.mass;
@@ -753,6 +749,7 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
         stats[87] = d.magMoment;
         stats[88] = d.angMomentum;
         stats[89] = sqrt(d.radiusSq);
+        stats[90] = p.baseMass;
         stats[91] = bitcast<f32>(ri);
     } else {
         stats[84] = -1.0; // no reference body

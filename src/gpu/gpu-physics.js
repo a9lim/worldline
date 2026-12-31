@@ -13,7 +13,7 @@
  *                             then, with gravity, the pairs' share of the weights)
  *   5. resetForces (DMA clear), then computeForces (pairwise OR the tree walk)
  *   5b. externalFields
- *   5c. scalarFieldForces      (Phase 5 — gradient forces + Higgs mass modulation, before Boris)
+ *   5c. scalarFieldForces      (Phase 5 — the Higgs's charge and force, the dilaton's force)
  *   6-8. borisFused            (halfKick + rotate + halfKick in one pass)
  *   9. spinOrbit
  *  10. applyTorques
@@ -22,6 +22,7 @@
  *  12. borisDrift
  *  13. (cosmological expansion: split around a step's substeps, on a periodic domain)
  *  15. scalarFieldEvolve      (Phase 5 — deposit → [self-grav] → KDK → gradients)
+ *  16. higgsMass, cacheDerived (the Higgs: m(φ) at fixed momentum and spin)
  *  17-18. collisions          (Phase 3 — detect + resolve)
  *  19. fieldExcitations       (Phase 5 — merge KE → wave packets)
  *  20. shedExtremalCharge     (Phase 5 — black holes past the extremal limit shed leptons)
@@ -217,6 +218,7 @@ export default class GPUPhysics {
         this.ledger = Object.assign({}, EMPTY_LEDGER);
         this.substepsRun = 0;         // substeps since construction (the ?perf profiler reads it)
         this._resetGen = 0;           // reset() count: a frame readback from before one is stale
+        this._rateGen = 0;            // spawn count: a step rate read from before one is stale
         this._frameReadback = Array.from({ length: 3 }, (_, k) => ({
             buf: device.createBuffer({ label: 'frameReadback-' + k, size: RB_SIZE, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }),
             busy: false,
@@ -1936,6 +1938,11 @@ export default class GPUPhysics {
                   tau = 0, theta = 0, bornAt = null, prescribed = false }) {
         this.stateVersion++;
         this._stepsSinceChange = 0;
+        // The new body's rate is unknown until a readback gives it: until then the step is
+        // at most −3, as after a reset, since a scene stepping coarsely (a field alone takes
+        // 0.25) would otherwise run the spawn's first frames at its old level
+        this._stepRate = -1;
+        this._rateGen++;
         let idx;
         if (this._cpuFreeSlots.length > 0) {
             // Reuse a slot freed by dead GC
@@ -2576,7 +2583,7 @@ export default class GPUPhysics {
         _heatmapUniformF32[1] = viewTop;
         _heatmapUniformF32[2] = cellW;
         _heatmapUniformF32[3] = cellH;
-        _heatmapUniformF32[4] = 0;                                       // free
+        _heatmapUniformU32[4] = this._higgsEnabled ? 1 : 0;              // Yukawa's μ per body
         _heatmapUniformF32[5] = this._yukawaCoupling;
         _heatmapUniformF32[6] = this._yukawaMu;
         _heatmapUniformF32[7] = this.gpuTime;
@@ -2807,6 +2814,7 @@ export default class GPUPhysics {
         this._chooseForceSum();
         const dtSub = dt / numSubsteps;
         this._lastSub = dtSub;
+        this._stepSpan = dt;
 
         // Expansion, split symmetrically (Strang): half the stretch before the substeps and
         // half after, with the substeps in the static universe at the midpoint a. A first-order
@@ -2962,6 +2970,7 @@ export default class GPUPhysics {
         if (!slot) return null;
         slot.busy = true;
         slot.gen = this._resetGen;
+        slot.rateGen = this._rateGen;
         // Merge events go only to the fields' excitation (gpu-fields.js), so they are read only
         // while it can consume them, and only after a frame whose collision pass reset the counter
         slot.merges = this._collisionMode === COL_MERGE && this.aliveCount > 0 &&
@@ -2996,7 +3005,7 @@ export default class GPUPhysics {
         const f = new Float32Array(raw), u = new Uint32Array(raw);
         // NaN/Inf guard: a corrupted rate would break the step's schedule
         const r = f[RB_STEP_RATE / 4];
-        this._stepRate = (r === r && r < 1e20) ? r : 0;
+        if (slot.rateGen === this._rateGen) this._stepRate = (r === r && r < 1e20) ? r : 0;
         // The counter keeps counting past the ghost slots (ghost-gen drops the overflow), and a
         // copy sized by it would invalidate every substep's command buffer
         this._ghostCount = this.boundaryMode === BOUND_LOOP ? Math.min(u[RB_GHOSTS / 4], MAX_PARTICLES) : 0;
@@ -3072,7 +3081,16 @@ export default class GPUPhysics {
             if (friction) this._dispatchHubbleFriction(encoder);
         }
 
-        // (Field forces already dispatched at Pass 5c, before Boris)
+        // The Higgs's mass at the field step's φ, at fixed momentum and spin, and the derived
+        // state that follows from it, so what the readbacks, collisions and world lines see is
+        // m(φ) at each body's own position
+        if (bodies && this._dispatchHiggsMass(encoder)) {
+            const p = encoder.beginComputePass({ label: 'cacheDerivedHiggs' });
+            p.setPipeline(this._phase2.cacheDerived.pipeline);
+            p.setBindGroup(0, this._bg_cacheDerived);
+            p.dispatchWorkgroups(workgroups);
+            p.end();
+        }
 
         // Capture past the metric’s floor (Relativity with Gravity), from the potentials
         // the drift read, before the collisions so a captured body is gone when they look
@@ -3223,9 +3241,9 @@ export default class GPUPhysics {
             pass5b.end();
         }
 
-        // Pass 5c: scalar field forces (Higgs gradient + mass mod, dilaton gradient, χ² at holes)
-        // Must run BEFORE Boris so gradient forces are included in totalForce for half-kicks.
-        // Uses previous substep's field gradients (computed at end of field evolve).
+        // Pass 5c: scalar field forces (the Higgs's charge, from the pairs' ∂V/∂m in torques.y,
+        // and its force; the dilaton's gradient force; χ² at holes), before Boris so they are in
+        // totalForce for the kick. They read the field as the last substep's step left it.
         if (this._fieldDeposit && (this._higgsEnabled || this._dilatonEnabled)) {
             this._writeFieldUniforms(dtSub);
         }
@@ -3953,7 +3971,7 @@ export default class GPUPhysics {
                 velX: d[82], velY: d[83],
                 mass: d[84], charge: d[85],
                 angVel: d[86], magMoment: d[87], angMomentum: d[88],
-                radius: d[89],
+                radius: d[89], baseMass: d[90],
             };
         }
         return result;

@@ -79,6 +79,21 @@ fn kernelYukawa(k: vec3<f32>, mu: f32) -> vec3<f32> {
     return vec3(k.x * e, g3, g5);
 }
 
+// Yukawa's range under the Higgs: m_π² ∝ the quark masses (Gell-Mann–Oakes–Renner), which scale
+// as the body's mass does, so μ = μ₀√(m/baseMass); a pair takes its two bodies' mean (docs/MODEL.md,
+// Scalar fields). Without the Higgs every body has μ₀.
+fn yukawaMuOf(m: f32, baseMass: f32, mu0: f32, higgsOn: bool) -> f32 {
+    if (!higgsOn || baseMass <= EPSILON) { return mu0; }
+    return mu0 * sqrt(max(m / baseMass, 0.0));
+}
+
+// ∂K/∂h at r, from kernel(r, h)'s k: −(K − r²g3)/h, zero from contact outward. A pair's energy
+// inside contact moves with the bodies' radii, so with the mass under the Higgs.
+fn kernelDh(r: f32, h: f32, k: vec3<f32>) -> f32 {
+    if (r >= h || h <= 0.0) { return 0.0; }
+    return -(k.x - r * r * k.y) / h;
+}
+
 // A body's half of a pair's h: its radius ∛m, or a hole's Kerr–Newman horizon (cache-derived.wgsl;
 // super-extremal inputs clamp to M). A tree node takes the radius of its total mass.
 fn kernelRadius(m: f32, charge: f32, angMomentum: f32, bhOn: bool) -> f32 {
@@ -87,4 +102,15 @@ fn kernelRadius(m: f32, charge: f32, angMomentum: f32, bhOn: bool) -> f32 {
     let a = abs(angMomentum) / m;
     let disc = m * m - a * a - charge * charge;
     return select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
+}
+
+// kernelRadius's dR/dm at fixed spin and charge: R/3m for ∛m; for a horizon, a = J/m makes it
+// 1 + (m + a²/m)/√disc, and 1 where it clamps to M.
+fn kernelRadiusSlope(m: f32, charge: f32, angMomentum: f32, bhOn: bool) -> f32 {
+    if (m <= EPSILON) { return 0.0; }
+    if (!bhOn) { return pow(m, 1.0 / 3.0) / (3.0 * m); }
+    let a = abs(angMomentum) / m;
+    let disc = m * m - a * a - charge * charge;
+    if (disc <= EPSILON) { return 1.0; }
+    return 1.0 + (m + a * a / m) / sqrt(disc);
 }

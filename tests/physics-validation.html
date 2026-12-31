@@ -37,7 +37,7 @@ import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
     GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
-    GPU_MAX_PHOTONS, PHOTON_CULL_AGE,
+    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, YUKAWA_COUPLING,
 } from './src/config.js';
 import { WL_STRIDE, NEAR_LAYOUT } from './src/gpu/gpu-constants.js';
 import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
@@ -1092,6 +1092,97 @@ cases.push({
         const rel = maxErr / maxPhi;
         return { expected: `max |Φ| ${fmt(maxPhi)}`, measured: `max err ${fmt(maxErr, 3)}`,
                  metric: `rel ${fmt(rel, 2)}`, pass: maxPhi > 0.5 && rel < 1e-3 };
+    },
+});
+
+// The Higgs from one action (docs/DERIVATIONS.md §5): each body's mass is m(φ) at its position, so
+// the field's pull, its source and the pairs' share (Yukawa's strength, range and contact, all
+// moving with the mass) are one energy's derivatives, and the bodies, their pairs and the field
+// keep its sum. Without damping, bath or quench nothing else enters. Three motions, each from the
+// vacuum, so the swing is the field's whole response: a Yukawa orbit that radiates into the field
+// (the pairs' mass and range terms), an opposite-charge pass through contact (the kernel's h moving
+// with the mass), and six spinning bodies under Relativity, the Higgs alone (the lapse and the spin's
+// energy at fixed J; scalar Breit's mass slope is one of the terms not derived). Gravity is off:
+// field gravity's Φ_F acts one way. The steps are fixed, since the closure is the derivation's and
+// not the step rule's; the error converges at second order away from contact, and at 8 substeps a
+// grid unit it is 0.1% of the swing or less. A first step comes before the ledger's start: until a
+// substep has cached each body's derived state, the stats read the previous case's.
+cases.push({
+    name: 'Higgs: bodies, their pairs and the field keep one energy (Yukawa, contact, Relativity)',
+    async run() {
+        const runs = [
+            { label: 'orbit', on: ['higgsEnabled', 'yukawaEnabled'], frames: 160, bodies: (() => {
+                const m = 0.6, r = 8, mu = 0.15;
+                const F = YUKAWA_COUPLING * m * m * (1 + mu * r) * Math.exp(-mu * r) / (r * r), v = Math.sqrt(F * r / 2 / m);
+                return [{ x: 24 - r / 2, y: 24, vy: v, mass: m, angw: 0.3 }, { x: 24 + r / 2, y: 24, vy: -v, mass: m, angw: -0.3 }];
+            })() },
+            { label: 'contact', on: ['higgsEnabled', 'coulombEnabled'], frames: 60, bodies: [
+                { x: 21, y: 24, mass: 0.8, charge: 0.4, angw: 0.3 }, { x: 27, y: 24, mass: 0.6, charge: -0.4, angw: -0.2 }] },
+            { label: 'rel', on: ['higgsEnabled', 'relativityEnabled'], frames: 160, bodies: (() => {
+                const rnd = lcg(11);
+                return Array.from({ length: 6 }, () => {
+                    const a = 2 * Math.PI * rnd();
+                    return { x: 8 + 32 * rnd(), y: 8 + 32 * rnd(), vx: 0.5 * Math.cos(a), vy: 0.5 * Math.sin(a),
+                             mass: 0.5 + rnd(), angw: 1.5 * (rnd() - 0.5) };
+                });
+            })() },
+        ];
+        const rows = [];
+        let pass = true, worst = 0;
+        for (const { label, on, frames, bodies } of runs) {
+            const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+            for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
+            gp.update(1e-4, 1);
+            const parts = (st) => ({ kin: st.linearKE + st.spinKE, pe: st.pe, field: st.higgsFieldEnergy, pfi: st.pfiEnergy });
+            const total = (e) => e.kin + e.pe + e.field + e.pfi;
+            const e0 = parts(await statsNow(gp)), E0 = total(e0);
+            let peak = 0, swing = 0;
+            for (let i = 0; i < frames; i++) {
+                gp.update(0.25, 8);
+                const e = parts(await statsNow(gp));
+                // What the Higgs moved: the field's energy and the masses' share, from the start
+                swing = Math.max(swing, Math.abs(e.field - e0.field) + Math.abs(e.pfi - e0.pfi));
+                peak = Math.max(peak, Math.abs(total(e) - E0));
+            }
+            const rel = peak / swing;
+            worst = Math.max(worst, rel);
+            rows.push(`${label}: swing ${fmt(swing)}, |ΔE| ${fmt(rel * 100, 2)}%`);
+            pass &&= swing > 0.1 && rel < 5e-3;
+        }
+        return { expected: '|ΔE| < 0.5% of what the Higgs moved', measured: rows.join('; '),
+                 metric: `${fmt(worst * 100, 2)}%`, pass };
+    },
+});
+
+// Yukawa's range follows the Higgs: m_π² ∝ the quark masses (Gell-Mann–Oakes–Renner), which go
+// as the body's mass, so μ = μ₀√(m/baseMass). A uniform φ₀ sets each mass to
+// baseMass·[1 + g(s − 1)], s = √(φ₀² + f²)/√(1 + f²), at the end of the substep, and the next
+// one's pair force is −g m₁m₂∂K_Y at μ = μ₀√(m/baseMass).
+cases.push({
+    name: 'Higgs: a uniform φ sets each mass, and Yukawa’s range follows it (μ = μ₀√(m/m₀))',
+    async run() {
+        const phi0 = 0.36, mu0 = 0.15, g = 14, r = 6, bm = [0.8, 1.6];
+        const gp = await makeSim({ on: ['higgsEnabled', 'yukawaEnabled'], domainW: 64, domainH: 64 });
+        gp.addParticle({ x: 32, y: 32, mass: bm[0], bornAt: -Infinity });
+        gp.addParticle({ x: 32 + r, y: 32, mass: bm[1], bornAt: -Infinity });
+        gp.setField('higgs', phi0);
+        gp.update(0.01, 1);
+        gp.update(0.01, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        const ps = await readParticles(gp);
+        const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * 160));
+        const f = HIGGS_MASS_FLOOR, ratio = 1 + HIGGS_COUPLING * (Math.hypot(phi0, f) / Math.hypot(1, f) - 1);
+        const m = bm.map(b => b * ratio);
+        const massErr = Math.max(...ps.map((p, i) => Math.abs(p.mass / m[i] - 1)));
+        // The force read the masses the first substep set; the separation has barely moved
+        const h = bodyRadius(m[0]) + bodyRadius(m[1]);
+        const ky = kernelYukawa(kernel(r, h), mu0 * Math.sqrt(ratio));
+        const want = -g * m[0] * m[1] * ky[1] * r, got = af[54];
+        const atMu0 = -g * m[0] * m[1] * kernelYukawa(kernel(r, h), mu0)[1] * r;
+        const fErr = Math.abs(got / want - 1);
+        return { expected: `m = ${m.map(x => fmt(x)).join(', ')}; F = ${fmt(want)} (μ₀'s ${fmt(atMu0)})`,
+                 measured: `m ${fmt(massErr, 2)} off; F = ${fmt(got)}`, metric: `${fmt(fErr * 100, 3)}%`,
+                 pass: massErr < 2e-3 && fErr < 2e-3 };
     },
 });
 

@@ -6,15 +6,14 @@
 @group(0) @binding(1) var<storage, read_write> fieldDot: array<f32>;
 @group(0) @binding(2) var<storage, read> otherField: array<f32>;       // cross-field for portal coupling (was laplacian)
 @group(0) @binding(3) var<storage, read_write> source: array<f32>;     // rw for encoder compat
-@group(0) @binding(4) var<storage, read_write> thermal: array<f32>;    // rw for encoder compat
-@group(0) @binding(5) var<storage, read_write> metricPhi: array<f32>;     // rw for encoder compat
-@group(0) @binding(6) var<storage, read_write> metricPhiDot: array<f32>;  // rw for encoder compat
-@group(0) @binding(7) var<storage, read_write> fieldGradX: array<f32>;  // field gradients (rw for computeGridGradients)
-@group(0) @binding(8) var<storage, read_write> fieldGradY: array<f32>;
-@group(0) @binding(9) var<uniform> uniforms: FieldUniforms;
+@group(0) @binding(4) var<storage, read_write> metricPhi: array<f32>;     // rw for encoder compat
+@group(0) @binding(5) var<storage, read_write> metricPhiDot: array<f32>;  // rw for encoder compat
+@group(0) @binding(6) var<storage, read_write> fieldGradX: array<f32>;  // field gradients (rw for computeGridGradients)
+@group(0) @binding(7) var<storage, read_write> fieldGradY: array<f32>;
+@group(0) @binding(8) var<uniform> uniforms: FieldUniforms;
 // φ̇ as the half-kick began: neighbours are read here, so the kick never reads a cell another
 // thread of the same dispatch has already kicked (the viscosity term)
-@group(0) @binding(10) var<storage, read> fieldDotPrev: array<f32>;
+@group(0) @binding(9) var<storage, read> fieldDotPrev: array<f32>;
 
 // ─── Metric coefficients ───
 // Fields evolve in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱² (Φ from field-gravity.wgsl),
@@ -64,8 +63,8 @@ fn inlineLaplacian(ix: u32, iy: u32, idx: u32, invCWsq: f32, invCHsq: f32) -> f3
 }
 
 // ─── Higgs KDK Half-Kick (Fused: inline Laplacian + NaN guard) ───
-// V(φ) = -½μ²φ² + ¼λφ⁴, VEV=1, λ=μ²=m_H²/2
-// ddphi = e^{4Φ}∇²φ + e^{2Φ}(μ²_eff·φ - μ²·φ³) + e^{5Φ}·source/cellArea - e^{Φ}·2m_H·φ̇ + 4Φ̇φ̇
+// V(φ) = -½μ²φ² + ¼λφ⁴, VEV=1, λ=μ²=m_H²/2, the mass term ramped by a quench (ε·μ²)
+// ddphi = e^{4Φ}∇²φ + e^{2Φ}(εμ²·φ - μ²·φ³) + e^{5Φ}·source/cellArea - e^{Φ}·2m_H·φ̇ + 4Φ̇φ̇
 @compute @workgroup_size(8, 8)
 fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ix = gid.x;
@@ -88,7 +87,7 @@ fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let phi = field[idx];
     let lapI = inlineLaplacian(ix, iy, idx, invCWsq, invCHsq);
-    let muSqEff = muSq * uniforms.higgsQuench - thermal[idx];  // Phase transition: KE reduces effective μ²
+    let muSqEff = muSq * uniforms.higgsQuench;
     let srcTerm = source[idx] * invCellArea * uniforms.invScaleA;
     let fdC = fieldDot[idx];
 
@@ -114,7 +113,9 @@ fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
         fdB = select(fdC, fieldDotPrev[iB], iB >= 0);
     }
     let fdLap = (fdL + fdR - 2.0 * fdC) * invCWsq + (fdT + fdB - 2.0 * fdC) * invCHsq;
-    let viscosity = 0.5 * inverseSqrt(invCWsq + invCHsq) * fdLap;
+    // A dissipation like the damping, and under its switch: with damping off the field is the
+    // action's, and the bodies, their pairs and the field keep one energy
+    let viscosity = select(0.0, 0.5 * inverseSqrt(invCWsq + invCHsq) * fdLap, uniforms.damping != 0u);
 
     // −V′ (thermally shifted) and the Higgs–dilaton portal −λa²φ
     var force = muSqEff * phi - muSq * phi * phi * phi;
@@ -185,7 +186,9 @@ fn dilatonHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
         fdB = select(fdC, fieldDotPrev[iB], iB >= 0);
     }
     let fdLap = (fdL + fdR - 2.0 * fdC) * invCWsq + (fdT + fdB - 2.0 * fdC) * invCHsq;
-    let viscosity = 0.5 * inverseSqrt(invCWsq + invCHsq) * fdLap;
+    // A dissipation like the damping, and under its switch: with damping off the field is the
+    // action's, and the bodies, their pairs and the field keep one energy
+    let viscosity = select(0.0, 0.5 * inverseSqrt(invCWsq + invCHsq) * fdLap, uniforms.damping != 0u);
 
     // −V′ and the Higgs–dilaton portal −λφ²a
     var force = -mASq * aVal;
@@ -229,7 +232,9 @@ fn higgsLangevin(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // ─── Field Drift (with NaN/Inf fixup) ───
-// field += fieldDot * dt, clamped to [-SCALAR_FIELD_MAX, SCALAR_FIELD_MAX]
+// field += fieldDot * dt. The dilaton is clamped to [-SCALAR_FIELD_MAX, SCALAR_FIELD_MAX]; the Higgs
+// is not, since a clamp holds φ while φ̇ grows (a body pressing on it pumped φ̇ without limit), and
+// its quartic holds it instead
 @compute @workgroup_size(8, 8)
 fn fieldDrift(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.y * GRID + gid.x;
@@ -244,7 +249,8 @@ fn fieldDrift(@builtin(global_invocation_id) gid: vec3<u32>) {
         fieldDot[idx] = 0.0;
     }
 
-    field[idx] = clamp(newField, -SCALAR_FIELD_MAX, SCALAR_FIELD_MAX);
+    if (uniforms.currentFieldType != 0u) { newField = clamp(newField, -SCALAR_FIELD_MAX, SCALAR_FIELD_MAX); }
+    field[idx] = newField;
 }
 
 // ─── Grid Gradients (central differences) ───

@@ -116,6 +116,10 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   F = μ∇Bz and F = +2L∇Bgz from the moving sources' gradients only, since the dipole–dipole terms
   already carry spin–spin.
 - **Yukawa:** V = −g·m₁m₂ K e^{−μρ} with ρ = 1/K (r outside contact), the pion mass μ its range.
+  With the Higgs on, a body's μ follows its mass, μ_a = μ₀√(m_a/baseMass_a) (Gell-Mann–Oakes–Renner),
+  a pair takes the mean (μ_a + μ_b)/2, symmetric and exact on a linear profile (DERIVATIONS §6),
+  and the cutoff μ̄r < 6 is the pair's; a tree node carries Σmμ (near-zone) or takes the
+  observer's μ (Newtonian), and the heatmap's nodes μ₀. The pion's own mass stays μ₀.
   Under Relativity it adds scalar Breit, the O(v²) terms of massive scalar exchange with the scalar
   sourced by m/γ (Chen, Tu and Wang 2021), its acceleration terms order-reduced with the two-body
   Yukawa accelerations: a direct force beside the Hamiltonian, which breaks Newton's third law at
@@ -242,10 +246,31 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - Two fields on 128² slab grids, stepped by one joint Störmer–Verlet step. The grid holds the
   dimensionally reduced ψ = √ℓ·φ_3D, so the slab's energy is ℓ·Σ(…)dA and ℓ is absorbed into ψ and
   the couplings.
-- **The Higgs** sets each body's mass, baseMass·max(|φ|, `HIGGS_MASS_FLOOR`), at fixed momentum and
-  spin, and bodies source it with `HIGGS_COUPLING`·baseMass. Force, source and mass don't come
-  from one action, and the ledger books mass plus interaction as baseMass, hiding the field energy
-  the coupling makes.
+- **The Higgs** acts through each body's mass alone (DERIVATIONS §5): m(φ) = baseMass·[1 + g(s − 1)],
+  s = √(φ² + f²)/√(1 + f²), |φ| with its tip rounded at f = `HIGGS_MASS_FLOOR` = 0.05 and
+  g = `HIGGS_COUPLING` = 1, so baseMass in either vacuum and 0.05·baseMass at φ = 0. Force, source
+  and mass are that function's derivatives:
+  - the charge c = m′(φ)·∂E/∂m, ∂E/∂m the energy's change with the mass at fixed momentum and
+    spin: 1 − ½w² − (5/6)k s² Newtonian, the metric's lapse + ½Φ plus the spin's term under
+    Relativity, and the pairs' Σ∂V/∂m, which the pair pass leaves in `torques.y` (gravity's
+    −m_b K, Yukawa's strength and range, and the kernel's h moving with the radius in contact);
+  - the force −c∇φ, ∇φ the derivative of the deposit's own stencil, so it is the discrete
+    energy's gradient: bodies are drawn toward lower |φ|, into domain walls, where they are
+    lightest;
+  - the source −c at the drift's midpoint, deposited twice a field step, before the first
+    half-kick and after the drift, each with m′ at the field as it stands. At the drift's end
+    the dip led a moving body by ½v·dt and pulled it on (an O(dt) gain); m′ frozen at the step's
+    start made a heavy body's dip ring up without limit near φ = 0;
+  - the mass m(φ) after the field step, at fixed p and J, with no other floor or rate limit;
+  - the ledger's share, m − baseMass, beside the field's energy.
+
+  Where ∂E/∂m < 0 the charge would reverse. A binding past the rest energy (Newtonian gravity at
+  Φ > 1, a Yukawa pair in contact) then deepens itself without limit, and a Newtonian body past
+  w = √2 or a spin past s ≈ 1.7 (tidal locking spins crowds to hundreds) draws a coupling of order
+  w² or s², which a cosmos crowd didn't survive; so ∂E/∂m is held at 0 and the field lets go of
+  the body, while its mass still follows φ (Known faults). The Higgs field has no clamp; its
+  quartic holds it. The thermal deposit (bodies heating the field toward its symmetric phase)
+  went, having no action.
 - **The dilaton** is sourced by g·q² and pushes with g·q²∇χ, matter and antimatter alike; its
   Peccei–Quinn channel (±g·m, through Yukawa) went with the axion's name (2026-12-30). It no longer
   scales the pair laws: that coupling ran opposite to its Lagrangian.
@@ -256,8 +281,12 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - The field energy sums ½(Δφ)²/h² over cell edges, so its derivative is the evolution's 5-point
   Laplacian and it sees every mode, the checkerboard included.
 - The ether damping (Higgs 2m_H, dilaton g·m_χ), the Kibble–Zurek quench's ramp of the mass term and
-  its Langevin bath (⟨ξ²⟩ = 2γT·dt/cellArea) do work the ledger doesn't book. Every open boundary
-  reflects, and damping singles out the grid frame.
+  its Langevin bath (⟨ξ²⟩ = 2γT·dt/cellArea) do work the ledger doesn't book. The numerical
+  viscosity that damps modes near the grid scale is part of the damping and goes off with it:
+  left on, it bled a body's dip at rest. Every open boundary reflects, and damping singles out
+  the grid frame.
+- The dilaton is clamped to |χ| ≤ 2 (`SCALAR_FIELD_MAX`), and its source and force aren't yet
+  one action's (part 7).
 
 ## Expansion
 
@@ -312,6 +341,15 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   τ = 2q²/3m, reduced on the GPU (`boris-fused.wgsl`); the fields' is their grid's fastest mode,
   √(4/Δx² + 4/Δy² + m²)/η. η is 1/4 for bodies, 1/10 for the dynamical frequency and 1 for the
   fields, and prescribed bodies don't vote. The level refines at once and coarsens one level a step.
+- With the Higgs on, each body's coupling votes too (`applyHiggsForces`): its source moves with φ
+  through m″, a mode of the stencil at ω² = m″·∂E/∂m·Σw²/A, which near φ = 0, where m″ peaks at
+  g·baseMass/f, outruns the lattice for a heavy body whose own dip reaches the tip. m″ is read at
+  the nearest |φ| comes within the readback's lag at its present φ̇, over the bodies' η = 1/4.
+  With the rounded tip and the second deposit, it stopped a body of mass 5 at rest on the tip
+  gaining energy without limit.
+- A spawn makes the rate unknown again, as a reset does: until a readback taken after it, a grid
+  unit takes at least eight substeps, since a scene stepping coarsely (a field alone takes 0.25)
+  ran a spawn's first frames at its old level.
 - The dynamical frequency is an orbit's ω far out and a core's oscillation inside contact, where
   the force, and with it the acceleration term, falls to zero just as the speed peaks. Leapfrog's
   energy swing through a pass goes as (ω·dt)²: at η_tide = 1/10 a head-on pass through a core holds
@@ -380,6 +418,23 @@ drift there means nothing.
 - An encounter that stiffens faster than its linear lookahead, a pair accelerating hard during
   the readback's lag, is integrated at the level chosen before it until the rate arrives.
 - A pool full of live quanta drops a multi-product event's products.
+- **The Higgs's ledger** closes to 0.1% of what the field moves for a Yukawa orbit, an opposite-charge
+  pass through contact and spinning bodies under Relativity, at second order in the step away from
+  contact. What stays open:
+  - a contact pass is first order: the pairs' share of ∂E/∂m is the substep's start, while the
+    source sits at the drift's midpoint, so a pass at the automatic step moves the ledger by a few
+    hundredths (0.026 for charges ±0.4 starting 8 apart; extrapolating the charge to the
+    midpoint made it worse);
+  - where ∂E/∂m is held at 0, the body's mass still follows φ at fixed p and J with nothing to
+    pay, so a Newtonian crowd fast enough to pass that point, falling into domain walls, heats
+    as the old coupling's did (median w ≈ 3 a few hundred time units after 300 bodies land in the
+    cosmos, on the old tree as on this one);
+  - a bounce off a wall moves it by a few hundredths whatever the step: the Hertz wall's energy
+    isn't booked and its radius moves with the mass;
+  - terms not derived, which a combination with them leaves out: under Relativity with gravity,
+    the shared well's pair term, the EIH velocity terms' mass slopes and the dipoles'; scalar
+    Breit's φ-derivatives; field gravity's Φ_F, which acts one way; a merge in a φ gradient; and
+    the pion's mass, which stays μ₀.
 
 ## Aims for new work
 
