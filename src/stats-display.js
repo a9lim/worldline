@@ -141,11 +141,11 @@ export default class StatsDisplay {
         _set(this.dom.angMomDrift, fmtDrift(aDrift));
         if (this.initialEnergy !== null) this._spark([eDrift, pDrift, aDrift]);
 
-        // How the forces are summed (GPUPhysics._chooseForceSum: pairwise, or the tree past a count)
+        // How the forces are summed (GPUPhysics._chooseForceSum: pairwise, or a tree past a count)
         const fs = sim._gpuPhysics?.forceSum, el = this.dom.forceSum;
         if (fs && el) {
             const t = (k, fb) => (window._i18n ? window._i18n.t(k, fb) : fb);
-            _set(el, fs.tree ? t('stats.byTree', 'by tree, θ {t}').replace('{t}', fs.theta.toFixed(2)) : t('stats.pairwise', 'pairwise'));
+            _set(el, fs.tree || fs.nearTree ? t('stats.byTree', 'by tree, θ {t}').replace('{t}', fs.theta.toFixed(2)) : t('stats.pairwise', 'pairwise'));
         }
     }
 

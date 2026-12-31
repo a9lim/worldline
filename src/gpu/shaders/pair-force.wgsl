@@ -20,6 +20,11 @@
 // The gravity slot holds Newton's part, the PN slot everything gravity adds beyond it, so the
 // force readout and the arrows separate the two.
 //
+// While the near zone's tree runs (near-tree.wgsl), the observers come in the tree's sorted order
+// and the sources from their group's list and then the pairwise list: a far node is one source of
+// its tree sources' aggregates, near-zone laws only (a tree source is neutral where Coulomb acts,
+// so it has no field to search for).
+//
 // Uses packed ParticleState + ParticleDerived + ParticleAux structs. Jerk written to AllForces.
 // Requires shared-worldline.wgsl and shared-breit.wgsl prepended.
 
@@ -40,22 +45,25 @@ struct TileParticle {
     phi: f32,                 // its potentials at the force's time, for the shared well
     psi: f32,
     angW: f32,
-    angVel: f32,
     magMoment: f32,
     angMomentum: f32,
     radius: f32,              // the kernel's half-width: the body's radius, a hole's horizon
     tMark: f32,               // creation time, or a removed body's death time
-    srcIdx: u32,              // global index for the world-line search
+    srcIdx: u32,              // global index for the world-line search (NEAR_NO_SLOT for a node)
     kind: u32,
+    wellM: f32,               // its share of a partner's potentials, per body (wellChiBar)
+    wellQ: f32,
 };
 const SRC_NONE: u32 = 0u;
 const SRC_ALIVE: u32 = 1u;
 const SRC_REMOVED: u32 = 2u;    // acts from its death state, and as a charge from its world line
 const SRC_ABSORBED: u32 = 3u;   // a merge took its mass in: only its world line's charge acts on
+const SRC_NODE: u32 = 4u;       // a far node of the near zone's tree
 
 var<workgroup> tile: array<TileParticle, TILE_SIZE>;
 // The lanes' partial sums, a third of ForceAccum at a time (8 KB)
 var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
+var<workgroup> wgHeader: array<u32, 3>;   // the tree runs, the bodies, the sources this group sums
 
 // Bind group 0: uniforms
 @group(0) @binding(0) var<uniform> uniforms: SimUniforms;
@@ -68,6 +76,7 @@ var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
 // Bind group 2: force accumulators, and the potentials pass's per-body values
 @group(2) @binding(0) var<storage, read_write> allForces: array<AllForces>;
 @group(2) @binding(1) var<storage, read_write> potentials: array<Potentials>;
+@group(2) @binding(2) var<storage, read_write> near: array<u32>;
 
 // Bind group 3: world lines (shared-worldline.wgsl) and the per-pair light-cone hints, each
 // pair's bracket kept for its next call (in a crowded scene the paths curve too much over a
@@ -112,11 +121,12 @@ struct NearSource {
     kappa: f32,
     phi: f32,
     psi: f32,
-    angVel: f32,
     magMoment: f32,
     angMomentum: f32,
     radius: f32,
-    spin: bool,        // its spin acts (a live source)
+    wellM: f32,        // a body's mass and charge, a node's mean body's (wellChiBar)
+    wellQ: f32,
+    spin: bool,        // its spin acts (a live source, a node)
 };
 
 // ── Force accumulator struct (passed by pointer to helper) ──
@@ -133,7 +143,7 @@ struct ForceAccum {
     bz: f32, bgz: f32,
     dbzdx: f32, dbzdy: f32,
     dbgzdx: f32, dbgzdy: f32,
-    frameDrag: f32, tidal: f32,
+    tidal: f32,
 };
 
 /** The step rate's g3, at the separation the pair will have when the rate's readback lands
@@ -165,9 +175,10 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         (*accum).gravY += r.y * fDir;
         (*accum).tide += mm * ahead;
         if (L.relOn) {
-            let chi = wellChi(o.mass, o.charge, s.mass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x, L.coulOn);
+            let chi = wellChiBar(o.mass, o.charge, s.mass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x,
+                                 s.wellM, s.wellQ, L.coulOn);
             let w = o.lambda * s.mass + o.kappa * s.charge + s.lambda * o.mass + s.kappa * o.charge
-                  + wellPairCoefficient(o.mass, o.charge, s.mass, s.charge, chi, kr.x);
+                  + wellPairCoefficient(o.mass, o.charge, s.wellM, s.wellQ, chi, kr.x);
             let pv = pairPositionForce(-r, o.u, s.u, mm, kr);
             (*accum).pnX += r.x * g3 * (w - mm) + pv.x;
             (*accum).pnY += r.y * g3 * (w - mm) + pv.y;
@@ -177,12 +188,17 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             (*accum).jerkX += vr.x * fDir + r.x * jRadial;
             (*accum).jerkY += vr.y * fDir + r.y * jRadial;
         }
-        // Tidal locking torque: the orbit's rate (r × v)/r² and the tide's 1/r⁶ on the kernel
+        // Tidal locking torque: the orbit's rate (r × v)/r² and the tide's 1/r⁶ on the kernel,
+        // quadratic in the source's coupling (a node's Σ of its square from its mean body)
         let wOrbit = (r.x * vr.y - r.y * vr.x) * rLen * g3;
         let dw = o.angVel - wOrbit;
         var coupling = s.mass;
-        if (L.coulOn && o.mass > EPSILON) { coupling += o.charge * s.charge / o.mass; }
-        let kTide = TIDAL_STRENGTH * coupling * coupling * o.ri5 * g3 * g3;
+        var couplingBar = s.wellM;
+        if (L.coulOn && o.mass > EPSILON) {
+            coupling += o.charge * s.charge / o.mass;
+            couplingBar += o.charge * s.wellQ / o.mass;
+        }
+        let kTide = TIDAL_STRENGTH * coupling * couplingBar * o.ri5 * g3 * g3;
         (*accum).tidal -= kTide * dw;
         (*accum).tidalK += kTide;
     }
@@ -208,7 +224,7 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         let fDir = k * ky.y;
         var f = r * fDir;
         if (L.relOn) {
-            f += scalarBreit(r, rLen, kr, o.vel, s.vel, o.mass, s.mass, L.yukMu, uniforms.yukawaCoupling);
+            f += scalarBreit(r, rLen, kr, o.vel, s.vel, o.mass, s.mass, s.wellM, L.yukMu, uniforms.yukawaCoupling);
         }
         (*accum).yukX += f.x;
         (*accum).yukY += f.y;
@@ -260,8 +276,6 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             // +J/(2r³) in the plane (prograde orbits feel the repulsion that gives
             // Ω_pro = Ω_K − J/r³), the Boris rotation's 4m v × Bg; no gradient, as for the EM dipole
             (*accum).bgz += 0.5 * s.angMomentum * g3;
-            // Frame-dragging torque: aligns spins toward co-rotation
-            (*accum).frameDrag += 2.0 * s.angMomentum * (s.angVel - o.angVel) * g3;
         }
     }
 }
@@ -321,17 +335,95 @@ fn accumulateLW(o: Observer, ret: DelayedState, L: Laws, accum: ptr<function, Fo
     }
 }
 
+/** Body j as a source (SRC_NONE if it acts on nothing). */
+fn bodyTile(j: u32, relOn: bool) -> TileParticle {
+    var s: TileParticle;
+    s.kind = SRC_NONE;
+    let sp = particles[j];
+    let live = (sp.flags & FLAG_ALIVE) != 0u;
+    // With Relativity a removed body acts on until its last light has passed
+    let retired = relOn && !live && (sp.flags & FLAG_RETIRED) != 0u;
+    if ((live && sp.mass >= EPSILON) || retired) {
+        let sd = derived[j];
+        let aux = particleAux[j];
+        s.posX = sp.posX;
+        s.posY = sp.posY;
+        s.velX = sd.velX;
+        s.velY = sd.velY;
+        s.uX = sd.velX;
+        s.uY = sd.velY;
+        s.charge = sp.charge;
+        s.radius = aux.radius;
+        s.srcIdx = j;
+        if (relOn) {
+            let pot = potentials[j];
+            s.lambda = pot.lambda;
+            s.kappa = pot.kappa;
+            s.phi = pot.phi;
+            s.psi = pot.psi;
+        }
+        if (live) {
+            s.mass = sp.mass;
+            s.angW = sp.angW;
+            s.magMoment = sd.magMoment;
+            s.angMomentum = sd.angMomentum;
+            if (relOn) {
+                s.tMark = bitcast<f32>(wlMeta[j * WL_META_STRIDE + 2u]);
+            }
+            s.kind = SRC_ALIVE;
+        } else {
+            s.mass = aux.deathMass;
+            s.tMark = aux.deathTime;
+            let acts = (sp.flags & FLAG_ABSORBED) == 0u && aux.deathMass > EPSILON;
+            s.kind = select(SRC_ABSORBED, SRC_REMOVED, acts);
+        }
+        s.wellM = s.mass;
+        s.wellQ = s.charge;
+    }
+    return s;
+}
+
+/** A far node of the near zone's tree as one source of its aggregates (near-tree.wgsl). */
+fn nodeTile(node: u32) -> TileParticle {
+    var s: TileParticle;
+    s.kind = SRC_NONE;
+    let M = nearAgg(node, AG_M);
+    if (!(M >= EPSILON)) { return s; }
+    let count = max(nearAgg(node, AG_N), 1.0);
+    let u = vec2(nearAgg(node, AG_PX), nearAgg(node, AG_PY)) / M;
+    s.posX = nearAgg(node, AG_CX);
+    s.posY = nearAgg(node, AG_CY);
+    s.velX = u.x;
+    s.velY = u.y;
+    s.uX = u.x;
+    s.uY = u.y;
+    s.mass = M;
+    s.charge = nearAgg(node, AG_Q);
+    s.lambda = nearAgg(node, AG_LAM);
+    s.kappa = nearAgg(node, AG_KAP);
+    s.phi = nearAgg(node, AG_PHI);
+    s.psi = nearAgg(node, AG_PSI);
+    s.magMoment = nearAgg(node, AG_MU);
+    s.angMomentum = nearAgg(node, AG_J);
+    s.radius = nearAgg(node, AG_R);
+    s.srcIdx = NEAR_NO_SLOT;
+    s.kind = SRC_NODE;
+    s.wellM = M / count;
+    s.wellQ = s.charge / count;
+    return s;
+}
+
 fn accumToArray(a: ForceAccum) -> array<f32, 24> {
     return array<f32, 24>(
         a.gravX, a.gravY, a.coulX, a.coulY, a.magX, a.magY, a.gmX, a.gmY,
         a.pnX, a.pnY, a.yukX, a.yukY, a.tide, a.tidalK, a.jerkX, a.jerkY,
-        a.bz, a.bgz, a.dbzdx, a.dbzdy, a.dbgzdx, a.dbgzdy, a.frameDrag, a.tidal);
+        a.bz, a.bgz, a.dbzdx, a.dbzdy, a.dbgzdx, a.dbgzdy, 0.0, a.tidal);
 }
 
 fn accumFromArray(v: array<f32, 24>) -> ForceAccum {
     return ForceAccum(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
                       v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
-                      v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23]);
+                      v[16], v[17], v[18], v[19], v[20], v[21], v[23]);
 }
 
 @compute @workgroup_size(WG_SIZE)
@@ -365,13 +457,26 @@ fn main(
     // on the world-line clock: dη = dt/a
     let sdTime = uniforms.simTime - uniforms.dt / uniforms.scaleA;
 
+    // The near zone's tree (shared-near.wgsl): the observers in its sorted order
+    if (lid.x == 0u) {
+        wgHeader[0] = select(0u, near[NEAR_MODE], relOn);
+        wgHeader[1] = select(N, near[NEAR_ITEMS], wgHeader[0] != 0u);
+    }
+    let tree = workgroupUniformLoad(&wgHeader[0]) != 0u;
+    let bodies = workgroupUniformLoad(&wgHeader[1]);
+
     // Each workgroup strides over groups of OBSERVERS observers, so any dispatch size is
     // correct; ceil(N / OBSERVERS) gives each group its own workgroup
-    for (var groupBase = wid.x * OBSERVERS; groupBase < N; groupBase += nwg.x * OBSERVERS) {
-        let idx = groupBase + localIdx;
+    for (var groupBase = wid.x * OBSERVERS; groupBase < bodies; groupBase += nwg.x * OBSERVERS) {
+        let k = groupBase + localIdx;
+        let grp = groupBase / NEAR_GROUP;
+        var idx = k;
+        if (tree) { idx = near[NEAR_ORDER_AT + min(k, bodies - 1u)]; }
+        if (lid.x == 0u) { wgHeader[2] = select(N, nearListLen(grp) + near[NEAR_PAIRS], tree); }
+        let count = workgroupUniformLoad(&wgHeader[2]);
 
         // Load this thread's particle (observer)
-        let alive = idx < N && (particles[min(idx, N - 1u)].flags & FLAG_ALIVE) != 0u;
+        let alive = k < bodies && (particles[min(idx, N - 1u)].flags & (FLAG_ALIVE | FLAG_GHOST)) == FLAG_ALIVE;
         var o: Observer;
         if (alive) {
             let p = particles[idx];
@@ -398,57 +503,20 @@ fn main(
         // Per-thread force accumulator (zero-initialized)
         var accum: ForceAccum;
 
-        // Number of tiles needed to cover all particles
-        let numTiles = (N + TILE_SIZE - 1u) / TILE_SIZE;
+        // Sources: every slot, or the group's list and then the pairwise list
+        let numTiles = (count + TILE_SIZE - 1u) / TILE_SIZE;
 
         for (var t: u32 = 0u; t < numTiles; t++) {
             // Collaborative tile load: each of the first TILE_SIZE threads loads one source
             let tileIdx = lid.x;
-            let tileSrcIdx = t * TILE_SIZE + tileIdx;
+            let e = t * TILE_SIZE + tileIdx;
             if (tileIdx < TILE_SIZE) {
                 var s: TileParticle;
                 s.kind = SRC_NONE;
-                if (tileSrcIdx < N) {
-                    let sp = particles[tileSrcIdx];
-                    let live = (sp.flags & FLAG_ALIVE) != 0u;
-                    // With Relativity a removed body acts on until its last light has passed
-                    let retired = relOn && !live && (sp.flags & FLAG_RETIRED) != 0u;
-                    if ((live && sp.mass >= EPSILON) || retired) {
-                        let sd = derived[tileSrcIdx];
-                        let aux = particleAux[tileSrcIdx];
-                        s.posX = sp.posX;
-                        s.posY = sp.posY;
-                        s.velX = sd.velX;
-                        s.velY = sd.velY;
-                        s.uX = sd.velX;
-                        s.uY = sd.velY;
-                        s.charge = sp.charge;
-                        s.radius = aux.radius;
-                        s.srcIdx = tileSrcIdx;
-                        if (relOn) {
-                            let pot = potentials[tileSrcIdx];
-                            s.lambda = pot.lambda;
-                            s.kappa = pot.kappa;
-                            s.phi = pot.phi;
-                            s.psi = pot.psi;
-                        }
-                        if (live) {
-                            s.mass = sp.mass;
-                            s.angW = sp.angW;
-                            s.angVel = sd.angVel;
-                            s.magMoment = sd.magMoment;
-                            s.angMomentum = sd.angMomentum;
-                            if (relOn) {
-                                s.tMark = bitcast<f32>(wlMeta[tileSrcIdx * WL_META_STRIDE + 2u]);
-                            }
-                            s.kind = SRC_ALIVE;
-                        } else {
-                            s.mass = aux.deathMass;
-                            s.tMark = aux.deathTime;
-                            let near = (sp.flags & FLAG_ABSORBED) == 0u && aux.deathMass > EPSILON;
-                            s.kind = select(SRC_ABSORBED, SRC_REMOVED, near);
-                        }
-                    }
+                if (e < count) {
+                    var src = vec2(e, NEAR_NO_SLOT);
+                    if (tree) { src = nearSourceAt(grp, e); }
+                    if (src.y != NEAR_NO_SLOT) { s = nodeTile(src.y); } else if (src.x < N) { s = bodyTile(src.x, relOn); }
                 }
                 tile[tileIdx] = s;
             }
@@ -458,38 +526,41 @@ fn main(
             // Each thread accumulates forces from all sources in this tile
             if (alive) {
                 for (var j: u32 = lane; j < TILE_SIZE; j += LANES) {
-                    let sIdx = t * TILE_SIZE + j;
-                    if (sIdx >= N || sIdx == idx) { continue; }
                     let s = tile[j];
-                    if (s.kind == SRC_NONE) { continue; }
+                    if (s.kind == SRC_NONE || s.srcIdx == idx) { continue; }
                     let sPos = vec2(s.posX, s.posY);
                     let sVel = vec2(s.velX, s.velY);
+                    let node = s.kind == SRC_NODE;
 
-                    var near: NearSource;
-                    near.vel = sVel;
-                    near.u = vec2(s.uX, s.uY);
-                    near.mass = s.mass;
-                    near.charge = s.charge;
-                    near.lambda = s.lambda;
-                    near.kappa = s.kappa;
-                    near.phi = s.phi;
-                    near.psi = s.psi;
-                    near.angVel = s.angVel;
-                    near.magMoment = s.magMoment;
-                    near.angMomentum = s.angMomentum;
-                    near.radius = s.radius;
-                    near.spin = s.kind == SRC_ALIVE;
+                    var ns: NearSource;
+                    ns.vel = sVel;
+                    ns.u = vec2(s.uX, s.uY);
+                    ns.mass = s.mass;
+                    ns.charge = s.charge;
+                    ns.lambda = s.lambda;
+                    ns.kappa = s.kappa;
+                    ns.phi = s.phi;
+                    ns.psi = s.psi;
+                    ns.magMoment = s.magMoment;
+                    ns.angMomentum = s.angMomentum;
+                    ns.radius = s.radius;
+                    ns.wellM = s.wellM;
+                    ns.wellQ = s.wellQ;
+                    ns.spin = s.kind == SRC_ALIVE || node;
 
                     if (relOn) {
-                        if (s.kind == SRC_ALIVE || s.kind == SRC_REMOVED) {
+                        if (node) {
+                            ns.r = sPos - o.pos;
+                            accumulateNear(o, ns, laws, &accum);
+                        } else if (s.kind == SRC_ALIVE || s.kind == SRC_REMOVED) {
                             let g = nearSource(o.pos, sPos, sVel, s.tMark, s.kind == SRC_REMOVED, sdTime,
                                                isPeriodic, domW, domH, topo, uniforms.scaleA);
                             if (g.z > 0.5) {
-                                near.r = g.xy;
-                                accumulateNear(o, near, laws, &accum);
+                                ns.r = g.xy;
+                                accumulateNear(o, ns, laws, &accum);
                             }
                         }
-                        if (laws.coulOn && s.charge != 0.0) {
+                        if (laws.coulOn && s.charge != 0.0 && !node) {
                             let hIdx = s.srcIdx * uniforms.maxParticles + idx;
                             // 0: none yet (a new slot, a grown table), and the search guesses
                             let hintIn = wlHints[hIdx];
@@ -507,8 +578,8 @@ fn main(
                     } else if (s.kind == SRC_ALIVE) {
                         var d = sPos - o.pos;
                         if (isPeriodic) { d = fullMinImage(o.pos.x, o.pos.y, s.posX, s.posY); }
-                        near.r = d;
-                        accumulateNear(o, near, laws, &accum);
+                        ns.r = d;
+                        accumulateNear(o, ns, laws, &accum);
                     }
                 }
             }
@@ -543,7 +614,7 @@ fn main(
             // dilaton filled by later passes; .w the local dynamical frequency ω² the step resolves
             let omegaSq = accum.tide / max(o.mass, EPSILON);
             af.f5 = vec4(0.0, 0.0, 0.0, select(omegaSq, 0.0, omegaSq != omegaSq));
-            af.torques = vec4(0.0, accum.frameDrag, accum.tidal, 0.0);
+            af.torques = vec4(0.0, 0.0, accum.tidal, 0.0);
             // NaN guard on B-field accumulators — corruption here propagates to Boris rotation + spin-orbit
             af.bFields = vec4(
                 select(accum.bz, 0.0, accum.bz != accum.bz),

@@ -62,6 +62,23 @@ export const STATS_LAYOUT = (() => {
     return { ledgerGroups, bodyGroups, peGroups, fieldGroups, ledger, body, pe, field, words: field + fieldGroups * 4 };
 })();
 
+/**
+ * The near zone's tree buffer (near-tree.wgsl, read by potentials.wgsl and pair-force.wgsl), in
+ * u32 words: a header (the mode gpu-physics.js writes, the pairwise list's length, the tree's
+ * item count), then each slot's class, the pairwise list, the items in sorted order, each
+ * group's list length, every internal node's aggregates (AGG f32 words) and each group's list,
+ * room for every item since a list holds at most one entry per tree source. Bodies walk in
+ * groups of GROUP consecutive in sorted order; the tree runs only on open domains, where the
+ * items are the bodies' slots, so CAP bounds them.
+ */
+export const NEAR_LAYOUT = (() => {
+    const cap = GPU_MAX_PARTICLES, group = 32, groups = Math.ceil(cap / group), agg = 16;
+    const classAt = 4, pairAt = classAt + cap, orderAt = pairAt + cap, lenAt = orderAt + cap;
+    const aggAt = lenAt + groups, listAt = aggAt + cap * agg;
+    return { cap, group, groups, agg, mode: 0, classAt, pairAt, orderAt, lenAt, aggAt, listAt,
+             words: listAt + groups * cap };
+})();
+
 /** Format a float for WGSL (always includes decimal point). */
 function wf(v) {
     const s = String(v);
@@ -148,6 +165,16 @@ const VELOCITY_VECTOR_SCALE: f32 = ${wf(VELOCITY_VECTOR_SCALE)};
 
 // Capacity constants
 const MAX_PARTICLES: u32 = ${GPU_MAX_PARTICLES}u;
+// The near zone's tree buffer (NEAR_LAYOUT in gpu-constants.js; shared-near.wgsl)
+const NEAR_CAP: u32 = ${NEAR_LAYOUT.cap}u;
+const NEAR_GROUP: u32 = ${NEAR_LAYOUT.group}u;
+const NEAR_AGG: u32 = ${NEAR_LAYOUT.agg}u;
+const NEAR_CLASS_AT: u32 = ${NEAR_LAYOUT.classAt}u;
+const NEAR_PAIR_AT: u32 = ${NEAR_LAYOUT.pairAt}u;
+const NEAR_ORDER_AT: u32 = ${NEAR_LAYOUT.orderAt}u;
+const NEAR_LEN_AT: u32 = ${NEAR_LAYOUT.lenAt}u;
+const NEAR_AGG_AT: u32 = ${NEAR_LAYOUT.aggAt}u;
+const NEAR_LIST_AT: u32 = ${NEAR_LAYOUT.listAt}u;
 const MAX_PHOTONS: u32 = ${GPU_MAX_PHOTONS}u;
 const MAX_PIONS: u32 = ${GPU_MAX_PIONS}u;
 const MAX_LEPTONS: u32 = ${GPU_MAX_LEPTONS}u;

@@ -20,13 +20,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (idx >= uniforms.aliveCount) { return; }
     if ((particles[idx].flags & FLAG_ALIVE) == 0u) { return; }
 
-    let hasGM = hasToggle0(GRAVITOMAG_BIT);
     let hasGrav = hasToggle0(GRAVITY_BIT);
     let relOn = hasToggle0(RELATIVITY_BIT);
 
-    let t = allForces[idx].torques; // spinOrbit, frameDrag, tidal, contact
+    let t = allForces[idx].torques; // spinOrbit (spin-orbit.wgsl applies it), free, tidal, contact
     var torque: f32 = 0.0;
-    if (hasGM && relOn) { torque += t.y; }  // frame drag
     if (hasGrav) { torque += t.z; }         // tidal
     torque += t.w;                          // contact (from bounce collisions -- Phase 3)
 

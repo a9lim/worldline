@@ -41,7 +41,7 @@
 import { PERF } from './gpu-profiler.js';
 import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, MERGE_RESULT_SIZE } from './gpu-buffers.js';
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
-import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT } from './gpu-constants.js';
+import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT, NEAR_LAYOUT } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
 import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
@@ -77,6 +77,7 @@ function _inkABGR(charge, dark, hole) {
 // Pre-allocated typed arrays for per-frame writeBuffer calls (avoid GC pressure)
 const _qtBoundsResetData = new Int32Array([2147483647, 2147483647, -2147483647, -2147483647]);
 const _postSubDt = new Float32Array(1); // scratch for writing total dt to uniforms post-substep
+const _nearModeWord = new Uint32Array(1); // the near buffer's mode word (near-tree.wgsl)
 
 // One frame's readback (_encodeFrameReadback), byte offsets: the small counters, then the merge
 // results, the kugelblitz event and the free stack
@@ -286,12 +287,14 @@ export default class GPUPhysics {
         // How the bodies' forces are summed (config.js "Force summation"), chosen each frame from
         // the body count by _chooseForceSum() and read by the dispatches and the UI's readout:
         //   byCount  the rule picks the tree at this count; lensing, absorption and the heatmap follow it
-        //   tree     the force pass walks the tree: byCount, but not with Relativity, where the
-        //            near zone's metric and the charges' world lines are summed pairwise
+        //   tree     the force pass walks the tree: byCount without Relativity
+        //   nearTree the near zone's tree sums the established neutral bodies under Relativity
+        //            (near-tree.wgsl): byCount on an open domain
         //   theta    the opening angle the body tree's walks use at this count
         // treeOverride (null | 'pairwise' | 'tree') and thetaOverride (null | number) pin the rule
         // for oracles and benchmarks; null is the automatic rule.
-        this.forceSum = { byCount: false, tree: false, theta: treeTheta(0) };
+        this.forceSum = { byCount: false, tree: false, nearTree: false, theta: treeTheta(0) };
+        this._nearModeWritten = false;
         this.treeOverride = null;
         this.thetaOverride = null;
         this._treeLatched = false;
@@ -993,7 +996,16 @@ export default class GPUPhysics {
         // potentials (Relativity): Φ, Ψ, their weights and the predicted velocity
         this._bg_potentials0 = bg('potentials_g0', p2.potentials.bindGroupLayouts[0], [this.uniformBuffer]);
         this._bg_potentials1 = bg('potentials_g1', p2.potentials.bindGroupLayouts[1],
-            [b.particleState, b.derived, b.particleAux, b.potentials, b.wlMeta]);
+            [b.particleState, b.derived, b.particleAux, b.potentials, b.wlMeta, b.nearTree]);
+
+        // the near zone's tree (near-tree.wgsl): the bodies' tree and the near buffer
+        this._bg_nearTree = [
+            bg('nearTree_g0', p2.nearTree.bindGroupLayouts[0], [this.uniformBuffer]),
+            bg('nearTree_g1', p2.nearTree.bindGroupLayouts[1],
+                [b.particleState, b.derived, b.particleAux, b.potentials, b.wlMeta]),
+            bg('nearTree_g2', p2.nearTree.bindGroupLayouts[2],
+                [b.qtNodeBuffer, b.treeKeys, b.qtNodeCounter, b.treeRadix, b.nearTree]),
+        ];
 
         // capture at the metric's floor: claims share the collisions' buffer, cleared before each
         this._bg_capture0 = bg('capture_g0', p2.capture.bindGroupLayouts[0], [this.uniformBuffer]);
@@ -1006,7 +1018,7 @@ export default class GPUPhysics {
         this._bg_pairForce1 = bg('pairForce_g1', p2.pairForce.bindGroupLayouts[1],
             [b.particleState, b.derived, b.particleAux]);
         this._bg_pairForce2 = bg('pairForce_g2', p2.pairForce.bindGroupLayouts[2],
-            [b.allForces, b.potentials]);
+            [b.allForces, b.potentials, b.nearTree]);
         // Group 3: world lines (signal delay) and the per-pair light-cone hints
         this._bg_pairForce3 = bg('pairForce_g3', p2.pairForce.bindGroupLayouts[3],
             [b.wlData, b.wlMeta, b.wlHints]);
@@ -1841,6 +1853,21 @@ export default class GPUPhysics {
      *   6. insertParticles: ceil(totalCount / 64) workgroups
      *   7. computeAggregates: ceil(totalCount / 64) workgroups
      */
+    /**
+     * A stage of the near zone's tree (near-tree.wgsl), its own pass so ?perf times it: classify
+     * one workgroup, the lists a workgroup a group of bodies, the reductions a workgroup per
+     * internal node, sized on the GPU by the tree build's plan (its reduceNodes record).
+     */
+    _nearStage(encoder, entry) {
+        const p = encoder.beginComputePass({ label: 'near:' + entry });
+        p.setPipeline(this._phase2.nearTree[entry]);
+        for (let i = 0; i < 3; i++) p.setBindGroup(i, this._bg_nearTree[i]);
+        if (entry === 'classify') p.dispatchWorkgroups(1);
+        else if (entry === 'lists') p.dispatchWorkgroups(Math.ceil(this.aliveCount / NEAR_LAYOUT.group));
+        else p.dispatchWorkgroupsIndirect(this.buffers.treePlan, 12);
+        p.end();
+    }
+
     _dispatchTreeBuild(encoder) {
         const totalCount = this.aliveCount + this._ghostSlots();
         if (totalCount === 0) return;
@@ -2120,10 +2147,19 @@ export default class GPUPhysics {
         }
         const fs = this.forceSum;
         fs.byCount = byCount;
-        // With Relativity every force acts pairwise from the sources' world lines, which a
-        // node's aggregate doesn't have
+        // Without Relativity the group walk sums every law (forces-tree.wgsl); with it the near
+        // zone's tree sums the near-zone laws of the established neutral bodies, on open domains
+        // (near-tree.wgsl), and everything else stays pairwise
         fs.tree = byCount && !this._relativityEnabled;
+        fs.nearTree = byCount && this._relativityEnabled && this.boundaryMode !== BOUND_LOOP;
         fs.theta = this.thetaOverride ?? treeTheta(n);
+        // The summing passes read the mode from the near buffer: a write lands before the next
+        // submit, which is the first to dispatch by the new choice
+        if (fs.nearTree !== this._nearModeWritten) {
+            this._nearModeWritten = fs.nearTree;
+            _nearModeWord[0] = fs.nearTree ? 1 : 0;
+            this.device.queue.writeBuffer(this.buffers.nearTree, NEAR_LAYOUT.mode * 4, _nearModeWord);
+        }
     }
 
     /**
@@ -3121,28 +3157,40 @@ export default class GPUPhysics {
         // Pass 0c: tree build (Phase 3 — after ghost gen, before force computation)
         this._dispatchTreeBuild(encoder);
 
+        // Pass 0c2: the near zone's tree, under Relativity above the tree's count (near-tree.wgsl):
+        // which bodies it carries, their nodes' sums at the force's time, each group's list
+        const nearTree = this.forceSum.nearTree;
+        if (nearTree) {
+            this._nearStage(encoder, 'classify');
+            this._nearStage(encoder, 'reduceForce');
+            this._nearStage(encoder, 'lists');
+        }
+
         // Pass 0d: the potentials, under Relativity (potentials.wgsl): each body's Φ and Ψ, the
         // static force's weights, and the velocity at the force's time, into derived.vel; then,
-        // with gravity, the pairs' share of the weights, from those velocities
+        // with gravity, the pairs' share of the weights, from those velocities. The near zone's
+        // tree takes each one's sums for its nodes after it
         if (this._relativityEnabled) {
-            const passPot = encoder.beginComputePass({ label: 'potentials' });
-            passPot.setPipeline(p2.potentials.pipeline);
-            passPot.setBindGroup(0, this._bg_potentials0);
-            passPot.setBindGroup(1, this._bg_potentials1);
-            passPot.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
-            if (this._gravityEnabled) {
-                passPot.setPipeline(p2.potentials.weights);
-                passPot.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
-            }
-            passPot.end();
+            const potPass = (label, pipeline) => {
+                const p = encoder.beginComputePass({ label });
+                p.setPipeline(pipeline);
+                p.setBindGroup(0, this._bg_potentials0);
+                p.setBindGroup(1, this._bg_potentials1);
+                p.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
+                p.end();
+            };
+            potPass('potentials', p2.potentials.pipeline);
+            if (nearTree) this._nearStage(encoder, 'reducePotentials');
+            if (this._gravityEnabled) potPass('potentialsWeights', p2.potentials.weights);
+            if (nearTree) this._nearStage(encoder, 'reduceWeights');
         }
 
         // Pass 1: resetForces (DMA clear is faster than compute dispatch for zeroing)
         encoder.clearBuffer(this.buffers.allForces, 0, this.aliveCount * 160);
 
 
-        // Pass 5: force computation — the Barnes–Hut group walk, or O(N^2) pairwise (always
-        // with Relativity: the near zone's gate and the charges' world lines)
+        // Pass 5: force computation — the Barnes–Hut group walk, or the pairwise pass (with
+        // Relativity always: over the near zone's tree's lists and the pairwise list when it runs)
         if (!this.forceSum.tree) {
             const pass5 = encoder.beginComputePass({ label: 'pairForce' });
             pass5.setPipeline(p2.pairForce.pipeline);
@@ -3222,6 +3270,7 @@ export default class GPUPhysics {
         // the momenta as kicked: Φ, Ψ and the pairs' share D, which the drift, the world lines and
         // the clocks read
         if (this._relativityEnabled) {
+            if (nearTree) this._nearStage(encoder, 'reduceMidpoint');
             const passMid = encoder.beginComputePass({ label: 'potentialsMidpoint' });
             passMid.setPipeline(p2.potentials.midpoint);
             passMid.setBindGroup(0, this._bg_potentials0);

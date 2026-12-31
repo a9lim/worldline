@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 270;
+const SHADER_VERSION = 273;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -36,8 +36,9 @@ async function _ensureSharedCache() {
             fetchShader('shared-breit.wgsl'),
             fetchShader('shared-kernel.wgsl'),
             fetchShader('shared-metric.wgsl'),
-        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric]) => {
-            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric };
+            fetchShader('shared-near.wgsl'),
+        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric, near]) => {
+            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric, near };
             return _sharedCache;
         });
     }
@@ -90,9 +91,10 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
     const commonWGSL = prefix + '\n' + await fetchShader('common.wgsl');
     const forceIncludes = await getForceIncludes();
+    const shared = await _ensureSharedCache();
 
-    async function makePipeline(label, filename, layouts, extraEntries = []) {
-        const code = commonWGSL + '\n' + await fetchShader(filename);
+    async function makePipeline(label, filename, layouts, extraEntries = [], includes = '', entries = ['main']) {
+        const code = commonWGSL + '\n' + includes + '\n' + await fetchShader(filename);
         const module = device.createShaderModule({ label, code });
 
         const bindGroupLayouts = layouts.map((entries, groupIdx) =>
@@ -107,8 +109,10 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
         );
 
         const layout = device.createPipelineLayout({ bindGroupLayouts });
-        const pipeline = device.createComputePipeline({ label, layout, compute: { module, entryPoint: 'main' } });
-        const out = { pipeline, bindGroupLayouts };
+        const out = { bindGroupLayouts };
+        if (entries.includes('main')) {
+            out.pipeline = device.createComputePipeline({ label, layout, compute: { module, entryPoint: 'main' } });
+        }
         for (const entryPoint of extraEntries) {
             out[entryPoint] = device.createComputePipeline({ label: `${label}_${entryPoint}`, layout, compute: { module, entryPoint } });
         }
@@ -122,25 +126,35 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     ]);
 
     // --- potentials (Relativity: Φ, Ψ, the weights and the predicted velocity, before the forces) ---
-    // Group 0: uniforms; group 1: particleState + derived + particleAux + potentials + wlMeta;
-    // .ledger the entry that refreshes Φ and Ψ for the stats
+    // Group 0: uniforms; group 1: particleState + derived + particleAux + potentials + wlMeta + the
+    // near zone's tree; .ledger the entry that refreshes Φ and Ψ for the stats
     const potentials = await makePipeline('potentials', 'potentials.wgsl', [
+        ['uniform'], ['storage', 'storage', 'storage', 'storage', 'storage', 'storage'],
+    ], ['ledger', 'midpoint', 'weights'], shared.near);
+
+    // --- the near zone's tree (Relativity, open domains, above the tree's count) ---
+    // Group 0: uniforms; group 1: particleState + derived + particleAux + potentials + wlMeta;
+    // group 2: the bodies' tree nodes, sorted keys, item count, radix nodes + the near buffer = 10 storage
+    const nearTree = await makePipeline('nearTree', 'near-tree.wgsl', [
         ['uniform'], ['storage', 'storage', 'storage', 'storage', 'storage'],
-    ], ['ledger', 'midpoint', 'weights']);
+        ['storage', 'storage', 'storage', 'storage', 'storage'],
+    ], ['classify', 'reduceForce', 'reducePotentials', 'reduceWeights', 'reduceMidpoint', 'lists'],
+    shared.treeNodes + '\n' + shared.near, []);
 
     // --- pairForce (4 bind groups) ---
     // Group 0: uniforms
     // Group 1: particleState (rw) + derived (rw) + particleAux (rw) = 3 storage
-    // Group 2: allForces (rw) + potentials (rw) = 2 storage
+    // Group 2: allForces (rw) + potentials (rw) + the near zone's tree = 3 storage
     // Group 3: wlData (rw) + wlMeta (rw) + wlHints (rw) = 3 storage
-    // Total: 8 storage buffers per stage
-    // Prepend the world-line readers (delayedState) and the scalar Breit pair forces
-    const pairForceCode = commonWGSL + '\n' + forceIncludes + '\n'
+    // Total: 9 storage buffers per stage
+    // Prepend the world-line readers (delayedState), the scalar Breit pair forces and the near
+    // buffer's layout
+    const pairForceCode = commonWGSL + '\n' + forceIncludes + '\n' + shared.near + '\n'
         + await fetchShader('pair-force.wgsl');
     const pairForce = await (async () => {
         const module = device.createShaderModule({ label: 'pairForce', code: pairForceCode });
         const layouts = [['uniform'], ['storage', 'storage', 'storage'],
-            ['storage', 'storage'], ['storage', 'storage', 'storage']];
+            ['storage', 'storage', 'storage'], ['storage', 'storage', 'storage']];
         const bindGroupLayouts = layouts.map((entries, groupIdx) =>
             device.createBindGroupLayout({
                 label: `pairForce_group${groupIdx}`,
@@ -199,7 +213,7 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     ]);
 
     return {
-        cacheDerived, potentials, pairForce, externalFields,
+        cacheDerived, potentials, nearTree, pairForce, externalFields,
         borisDrift, spinOrbit, applyTorques,
         borisFused, capture,
     };

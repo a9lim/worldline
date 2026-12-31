@@ -57,7 +57,7 @@ struct AllForces {
     f3: vec4<f32>,          // radiation.xy, yukawa.xy
     f4: vec4<f32>,          // external.xy, higgs.xy
     f5: vec4<f32>,          // dilaton.xy, torqueSuperradiance, the local dynamical ω² (the step's rate)
-    torques: vec4<f32>,     // spinOrbit, frameDrag, tidal, contact
+    torques: vec4<f32>,     // spinOrbit, free, tidal, contact
     bFields: vec4<f32>,     // Bz, Bgz, extBz, the tidal torque's stiffness −∂τ/∂ω
     bFieldGrads: vec4<f32>, // dBzdx, dBzdy, dBgzdx, dBgzdy
     totalForce: vec2<f32>,

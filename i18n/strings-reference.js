@@ -466,7 +466,7 @@ const REF_EN = {
 <p>and opens it otherwise. Worldline walks in groups: 32 neighbouring bodies judge each cell against their shared bounding box.</p>
 
 <h3>Chosen by the count</h3>
-<p>Worldline picks the method itself, so there is no line to cross. Below 1536 bodies every pair is summed. Above that the tree takes over at $\\theta = 0.1$, where its forces differ from the pairwise sum by about 0.01% rms, and $\\theta$ grows log-linearly with the count to 0.5 at 4096 bodies, about 0.7%. Once on, the tree stays until the count falls under 1152, so a scene near the threshold doesn't flicker between methods. On a periodic domain every cell reaching past half the domain must be opened, so the walk gains little and periodic scenes stay pairwise. With Relativity on, every pair is summed from the sources' world lines whatever the count: a cell's aggregate has no world line to act from.</p>
+<p>Worldline picks the method itself, so there is no line to cross. Below 1536 bodies every pair is summed. Above that the tree takes over at $\\theta = 0.1$, where its forces differ from the pairwise sum by about 0.01% rms, and $\\theta$ grows log-linearly with the count to 0.5 at 4096 bodies, about 0.7%. Once on, the tree stays until the count falls under 1152, so a scene near the threshold doesn't flicker between methods. On a periodic domain every cell reaching past half the domain must be opened, so the walk gains little and periodic scenes stay pairwise. With Relativity on, the tree sums near-zone gravity, Yukawa and the dipoles of the neutral bodies whose creation's light has crossed the domain, each cell acting as one source of its mass, momentum, spin and potentials; at $\\theta = 0.5$ the potentials differ from the pairwise sum by about 0.1%. A charge acts from its world line, which a cell's aggregate doesn't have, and a newer body only where its light has reached, so both are summed pairwise.</p>
 
 <h3>Accuracy</h3>
 <p>Summed pairwise, Newton's third law holds pair by pair, so with Newtonian gravity and Coulomb alone momentum is conserved to rounding. The tree's forces are not reciprocal, so a small momentum drift comes with it. The Measure tab says which method is in use.</p>
@@ -561,7 +561,7 @@ const REF_EN = {
 <li><b>Magnetic moment</b>: $\\mu = q\\omega r^2/5$ — the source of magnetic dipole interactions</li>
 <li><b>Angular momentum</b>: $L = 2m\\omega r^2/5$ — the source of gravitomagnetic dipole interactions</li>
 </ul>
-<p>Spin evolves dynamically under torques from tidal locking, frame dragging, and spin-orbit energy transfer.</p>
+<p>Spin evolves under the tidal-locking torque and spin–orbit energy transfer. Every spin points along one axis, so frame dragging precesses the spokes but never changes a spin.</p>
 `,
 
     'ref.charge.title': 'Charge & quantization',
@@ -704,7 +704,7 @@ const REF_EN = {
 
 <h3>Angular momentum</h3>
 <p>$$J = \\underbrace{\\sum_i\\mathbf{r}_i \\times m_i\\mathbf{w}_i}_{\\text{orbital}} + \\underbrace{\\sum_i I_i W_i}_{\\text{spin}}$$</p>
-<p>Conserved from rotational symmetry of space. Computed about the center of mass. Tidal locking, frame dragging, and spin-orbit coupling transfer angular momentum between orbital and spin reservoirs, but the total is preserved.</p>
+<p>Conserved from rotational symmetry of space. Computed about the center of mass. Tidal locking and spin–orbit coupling change the spins. The tidal torque has no orbital reaction yet, so while tides act the total drifts.</p>
 
 <h3>When conservation breaks</h3>
 <p>Velocity-dependent forces (magnetic, gravitomagnetic) carry momentum in electromagnetic and gravitomagnetic fields that the simulation doesn't fully track, producing small drift. This is a fundamental limitation of the particle-only approach — a full field theory would restore exact conservation. The drift percentage quantifies this effect.</p>
@@ -1172,7 +1172,7 @@ const REF_JA = {
 <p>そのセルを一つの物体として扱い、そうでなければ開いて子を調べます。Worldlineは隣り合う32個の物体の組でたどり、各セルをその組の外接矩形に対して判定します。</p>
 
 <h3>物体の数で選ぶ</h3>
-<p>Worldlineは方法を自分で選ぶので、切り替わりの境目は見えません。1536個未満ではすべての対を足し合わせます。それを超えると木に替わり、$\\theta = 0.1$ では対ごとの和との力の差は二乗平均で約0.01%、$\\theta$ は物体の数とともに対数的に増えて4096個で0.5、差は約0.7%になります。いったん木に替わると、数が1152個を下回るまで木のままなので、境目の近くで方法が行き来することはありません。周期的な領域では、領域の半分より遠くへ届くセルをすべて開く必要があり、木の得は小さいので、周期的な場面は対ごとの和のままです。相対論がオンのときは、数によらず、源の世界線からすべての対を足し合わせます。セルの集計値には作用の元になる世界線がないからです。</p>
+<p>Worldlineは方法を自分で選ぶので、切り替わりの境目は見えません。1536個未満ではすべての対を足し合わせます。それを超えると木に替わり、$\\theta = 0.1$ では対ごとの和との力の差は二乗平均で約0.01%、$\\theta$ は物体の数とともに対数的に増えて4096個で0.5、差は約0.7%になります。いったん木に替わると、数が1152個を下回るまで木のままなので、境目の近くで方法が行き来することはありません。周期的な領域では、領域の半分より遠くへ届くセルをすべて開く必要があり、木の得は小さいので、周期的な場面は対ごとの和のままです。相対論がオンのときは、生成の光が領域を渡り終えた中性の物体の近接帯の重力・湯川力・双極子を木で足し合わせ、各セルはその質量・運動量・スピン・ポテンシャルを持つ一つの源として働きます。$\\theta = 0.5$ でのポテンシャルの差は対ごとの和の約0.1%です。電荷は世界線から作用しますが、セルの集計値には世界線がありません。新しい物体は光が届いた所にだけ作用します。そのため、どちらも対ごとに足し合わせます。</p>
 
 <h3>精度</h3>
 <p>対ごとに足し合わせると、作用・反作用の法則が対ごとに成り立つので、ニュートン重力とクーロン力だけなら運動量は丸め誤差の範囲で保存されます。木の力は相互的ではないので、わずかな運動量のずれを伴います。どちらの方法を使っているかは測定タブに表示されます。</p>
@@ -1267,7 +1267,7 @@ const REF_JA = {
 <li><b>磁気モーメント</b>：$\\mu = q\\omega r^2/5$ — 磁気双極子相互作用の源</li>
 <li><b>角運動量</b>：$L = 2m\\omega r^2/5$ — 重力磁気双極子相互作用の源</li>
 </ul>
-<p>スピンは潮汐ロック・フレームドラッギング・スピン軌道エネルギー輸送によるトルクの下で動的に変化します。</p>
+<p>スピンは潮汐ロックのトルクとスピン軌道エネルギー輸送の下で変化します。スピンはすべて一つの軸に沿うので、慣性系の引きずりはスポークを歳差させますが、スピンそのものは変えません。</p>
 `,
 
     'ref.charge.title': '電荷と量子化',
@@ -1410,7 +1410,7 @@ const REF_JA = {
 
 <h3>角運動量</h3>
 <p>$$J = \\underbrace{\\sum_i\\mathbf{r}_i \\times m_i\\mathbf{w}_i}_{\\text{軌道}} + \\underbrace{\\sum_i I_i W_i}_{\\text{スピン}}$$</p>
-<p>空間の回転対称性から保存。重心まわりで計算します。潮汐ロック・フレームドラッギング・スピン軌道結合は軌道とスピンのリザーバ間で角運動量を移しますが、合計は保存されます。</p>
+<p>空間の回転対称性から保存。重心まわりで計算します。潮汐ロックとスピン軌道結合はスピンを変えます。潮汐トルクにはまだ軌道への反作用がないため、潮汐が働く間は合計がずれます。</p>
 
 <h3>保存が破れる場合</h3>
 <p>速度依存力（磁気・重力磁気）は、シミュレーションが完全には追跡しない電磁場・重力磁気場の中に運動量を運び、小さなドリフトを生みます。これは粒子のみのアプローチの根本的な限界です — 完全な場の理論は厳密な保存を回復します。ドリフト百分率はこの効果を定量化します。</p>

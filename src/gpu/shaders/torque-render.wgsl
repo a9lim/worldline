@@ -4,9 +4,8 @@
 // offset from the particle, with an arrowhead indicating direction.
 // Modeled on spin-render.wgsl, but reads torque data from AllForces buffer.
 //
-// Five torque types (drawn in separate passes via uniform):
+// Four torque types (drawn in separate passes via uniform):
 //   0: spinOrbit      (torques.x)  offset 2.5
-//   1: frameDrag      (torques.y)  offset 2.0
 //   2: tidal          (torques.z)  offset 1.5
 //   3: contact        (torques.w)  offset 0.5
 //   4: superradiance  (f5.z)       offset 1.0
@@ -53,11 +52,10 @@ fn getTorqueValue(idx: u32, torqueType: u32) -> f32 {
     let t = allForces[idx].torques;
     switch (torqueType) {
         case 0u:  { return t.x; }  // spinOrbit
-        case 1u:  { return t.y; }  // frameDrag
         case 2u:  { return t.z; }  // tidal
         case 3u:  { return t.w; }  // contact
         case 4u:  { return allForces[idx].f5.z; }  // superradiance
-        case 11u: { return t.x + t.y + t.z + t.w + allForces[idx].f5.z; }  // total
+        case 11u: { return t.x + t.z + t.w + allForces[idx].f5.z; }  // total
         default:  { return 0.0; }
     }
 }
@@ -65,7 +63,6 @@ fn getTorqueValue(idx: u32, torqueType: u32) -> f32 {
 fn getTorqueOffset(torqueType: u32) -> f32 {
     switch (torqueType) {
         case 0u:  { return 2.5; }  // spinOrbit
-        case 1u:  { return 2.0; }  // frameDrag
         case 2u:  { return 1.5; }  // tidal
         case 3u:  { return 0.5; }  // contact
         case 4u:  { return 1.0; }  // superradiance

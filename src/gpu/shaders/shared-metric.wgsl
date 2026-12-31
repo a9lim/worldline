@@ -260,8 +260,19 @@ fn wellCoefficients(phi: f32, psi: f32, dressed: bool) -> WellCoefficients {
  * (Φ, Ψ) and the pair's kernel K, whose background is Φ̄ = ½[(Φ_a − m_b K) + (Φ_b − m_a K)].
  */
 fn wellChi(ma: f32, qa: f32, mb: f32, qb: f32, pa: vec2<f32>, pb: vec2<f32>, K: f32, dressed: bool) -> vec3<f32> {
-    let phiBar = 0.5 * (pa.x + pb.x - (ma + mb) * K);
-    let psiBar = select(0.0, 0.5 * (pa.y + pb.y - (qa + qb) * K), dressed);
+    return wellChiBar(ma, qa, mb, qb, pa, pb, K, mb, qb, dressed);
+}
+
+/**
+ * wellChi with b's share of a's potentials taken from (mbBar, qbBar) apart from its mass and
+ * charge. A tree node (near-tree.wgsl) is many sources b, each of which takes only its own
+ * share m_b K out of Φ_a, so a node passes its total mass and charge for χ's weights and the
+ * mean body's for the background, and its sources' mass-weighted mean Φ and Ψ for pb.
+ */
+fn wellChiBar(ma: f32, qa: f32, mb: f32, qb: f32, pa: vec2<f32>, pb: vec2<f32>, K: f32,
+              mbBar: f32, qbBar: f32, dressed: bool) -> vec3<f32> {
+    let phiBar = 0.5 * (pa.x + pb.x - (ma + mbBar) * K);
+    let psiBar = select(0.0, 0.5 * (pa.y + pb.y - (qa + qbBar) * K), dressed);
     let c = wellCoefficients(phiBar, psiBar, dressed);
     let k = vec3(ma * mb, qa * qb, ma * qb + qa * mb);
     return vec3(dot(k, c.value), dot(k, c.dPhi), dot(k, c.dPsi));
@@ -271,7 +282,9 @@ fn wellChi(ma: f32, qa: f32, mb: f32, qb: f32, pa: vec2<f32>, pb: vec2<f32>, K: 
  * The shared well's force coefficient on g3·r beyond the weights: χK's own gradient and the
  * pair's share of its background's, −χ + ½K((m_a + m_c)χ_Φ + (q_a + q_c)χ_Ψ). The rest of the
  * background's gradient, through every other pair's Φ̄, rides on the weights as λ − ξ and κ − η,
- * ξ_a = ½Σ_b K_ab χ_Φ,ab and η_a = ½Σ_b K_ab χ_Ψ,ab (potentials.wgsl's weights entry).
+ * ξ_a = ½Σ_b K_ab χ_Φ,ab and η_a = ½Σ_b K_ab χ_Ψ,ab (potentials.wgsl's weights entry). For a
+ * tree node (mc, qc) are its mean body's, as in wellChiBar: Σ_c m_c χ_Φ,ac is m_a c′Σ m_c²,
+ * which the node's M m̄ gives exactly when its bodies are alike.
  */
 fn wellPairCoefficient(ma: f32, qa: f32, mc: f32, qc: f32, chi: vec3<f32>, K: f32) -> f32 {
     return -chi.x + 0.5 * K * ((ma + mc) * chi.y + (qa + qc) * chi.z);

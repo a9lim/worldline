@@ -114,9 +114,14 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - **Force summation is automatic** (`config.js`): pairwise below 1536 bodies, Barnes–Hut above with θ
   from 0.1 to 0.5 at the 4096 cap, held to 1152. 1536 is the open-domain crossover at θ = 0.1, where
   the walk is 0.01% from pairwise. Periodic domains stay pairwise (the walk gains at most a third
-  and near 4000 uniform bodies sometimes takes 5–6 ms against 0.75, cause not isolated), and so does
-  everything under Relativity until roadmap step 4 part 5: a charge's field needs its world line,
-  and the gate and the bodies' weights need aggregates of their own (DERIVATIONS §3).
+  and near 4000 uniform bodies sometimes takes 5–6 ms against 0.75, cause not isolated). Under
+  Relativity the near zone's tree (`near-tree.wgsl`, `shared-near.wgsl`) takes the place of the
+  walk: it sums only the established neutral bodies, and every charge (which acts from its world
+  line), new body (gated) and removed one goes on a pairwise list beside it, so a node never needs
+  a gate or a world line. Its consumers, `potentials.wgsl` and `pair-force.wgsl`, read its mode
+  from word 0 of the near buffer and run the observers in sorted order; the ledger's entry stays
+  pairwise. A node's aggregates are re-summed at each pass that reads new state (the force's
+  sources, the potentials, the weights, the midpoint), and the lists once a substep.
 - **Prescribed curves are evaluated twice**, in `src/prescribed.js` and `shared-prescribed.wgsl`,
   which must agree (the oracle page compares them; `tests/prescribed.test.mjs` checks the JS is
   kinematics). The pass puts each body back on its curve after everything that moves it and before
@@ -157,7 +162,10 @@ tools/                   benchmarks, screenshots, colour-vision checks
   its CPU copy: the two agree term for term, and `tests/metric.test.mjs` checks the copy against
   finite differences of H, which is where a sign slip in a derivative shows (the GPU then agrees
   with a wrong reference). `capture.wgsl` prices every term of H to close a merge's energy, so a
-  term added to H without it there makes a capture create or lose that term's energy.
+  term added to H without it there makes a capture create or lose that term's energy. A near-zone
+  law also has a node form: `nodeSource` and `nodeTile` read the aggregates that `near-tree.wgsl`
+  sums, so a law that reads a new property of its source needs that property summed there (and a
+  word in `shared-near.wgsl`), or the tree silently feeds it zero.
 - WGSL: merges guard with `mass <= EPSILON` because pairs race; NaN guards precede global writes;
   premultiplied alpha; one buffer never fills two writable bindings of a dispatch; a dispatch can't
   read its indirect size from a buffer it writes.

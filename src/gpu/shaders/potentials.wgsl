@@ -22,6 +22,9 @@
 // 0.01%.
 // `ledger`, for the stats, where the bodies are now.
 // Tiled like pair-force.wgsl: OBSERVERS_PER_GROUP bodies a workgroup, their sources split over lanes.
+// While the near zone's tree runs (near-tree.wgsl), every entry but the ledger takes its bodies
+// in the tree's sorted order and its sources from their group's list and then the pairwise list,
+// a far node as one source of its aggregates; the ledger, for the stats, sums every pair.
 
 const OBSERVERS: u32 = OBSERVERS_PER_GROUP;
 const LANES: u32 = 256u / OBSERVERS;
@@ -33,6 +36,10 @@ const AT_LEDGER: u32 = 1u;
 const AT_MIDPOINT: u32 = 2u;
 const AT_WEIGHTS: u32 = 3u;
 
+const SRC_LIVE: u32 = 1u;
+const SRC_REMOVED: u32 = 2u;    // acting from its death state
+const SRC_NODE: u32 = 3u;       // a far node of the near zone's tree (shared-near.wgsl)
+
 struct PotSource {
     posX: f32, posY: f32,
     velX: f32, velY: f32, // a live body's flat ũ (the gate's uniform motion back), a removed one's last v
@@ -40,12 +47,15 @@ struct PotSource {
     mass: f32, charge: f32,
     angMomentum: f32, radius: f32,
     tMark: f32,           // creation time, or a removed body's death time
-    kind: u32,            // 0 none, 1 live, 2 removed (acting from its death state)
+    kind: u32,            // 0 none, or SRC_*
     phi: f32, psi: f32,   // its own potentials at the force's time, for the weights' shared well
+    wellM: f32, wellQ: f32, // its share of a partner's potentials, per body (wellChiBar)
+    slot: u32,            // a body's, or NEAR_NO_SLOT
 };
 
 var<workgroup> tile: array<PotSource, TILE_SIZE>;
 var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
+var<workgroup> wgHeader: array<u32, 3>;   // the tree runs, the bodies, the sources this group sums
 
 @group(0) @binding(0) var<uniform> uniforms: SimUniforms;
 @group(1) @binding(0) var<storage, read_write> particles: array<ParticleState>;
@@ -53,6 +63,7 @@ var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
 @group(1) @binding(2) var<storage, read_write> particleAux: array<ParticleAux>;
 @group(1) @binding(3) var<storage, read_write> potentials: array<Potentials>;
 @group(1) @binding(4) var<storage, read_write> wlMeta: array<u32>;
+@group(1) @binding(5) var<storage, read_write> near: array<u32>;
 
 @compute @workgroup_size(WG_SIZE)
 fn main(
@@ -106,10 +117,98 @@ fn carried(i: u32, at: u32) -> vec2<f32> {
     return x;
 }
 
+/** Body j as a source at the pass's time. */
+fn bodySource(j: u32, at: u32) -> PotSource {
+    var s: PotSource;
+    s.kind = 0u;
+    let sp = particles[j];
+    let aux = particleAux[j];
+    let live = (sp.flags & FLAG_ALIVE) != 0u;
+    // A removed body acts on from its death state unless a merge took its mass in
+    let removed = !live && (sp.flags & FLAG_RETIRED) != 0u && (sp.flags & FLAG_ABSORBED) == 0u
+                  && aux.deathMass > EPSILON;
+    if ((live && sp.mass >= EPSILON) || removed) {
+        var x = vec2(sp.posX, sp.posY);
+        let wj = vec2(sp.velWX, sp.velWY);
+        var v = flatVel(wj);
+        // The force time's velocity (potentials.wgsl's main), or at the midpoint
+        // the kicked w's in the force time's field
+        var pv = vec2(derived[j].velX, derived[j].velY);
+        if (live) {
+            x = carried(j, at);
+            if (at == AT_MIDPOINT) {
+                let pj = potentials[j];
+                pv = select(metricVel(wj, metricSN(pj.phi, pj.psi)), v, (sp.flags & FLAG_PRESCRIBED) != 0u);
+            }
+        } else {
+            v = pv;
+        }
+        s.posX = x.x;
+        s.posY = x.y;
+        s.velX = v.x;
+        s.velY = v.y;
+        s.pvX = pv.x;
+        s.pvY = pv.y;
+        s.mass = select(aux.deathMass, sp.mass, live);
+        s.charge = sp.charge;
+        s.angMomentum = select(0.0, derived[j].angMomentum, live);
+        s.radius = aux.radius;
+        s.tMark = select(aux.deathTime, bitcast<f32>(wlMeta[j * WL_META_STRIDE + 2u]), live);
+        s.kind = select(SRC_REMOVED, SRC_LIVE, live);
+        if (at == AT_WEIGHTS) {
+            let pj = potentials[j];
+            s.phi = pj.phi;
+            s.psi = pj.psi;
+        }
+        s.wellM = s.mass;
+        s.wellQ = s.charge;
+        s.slot = j;
+    }
+    return s;
+}
+
+/**
+ * A far node of the near zone's tree as one source: its tree sources' mass and charge at their
+ * centre of mass (carried, at the midpoint), their Σm u over Σm, their spins, their mean Φ and Ψ,
+ * and the mean body's mass and charge for the shared well's background (near-tree.wgsl).
+ */
+fn nodeSource(node: u32) -> PotSource {
+    var s: PotSource;
+    s.kind = 0u;
+    let M = nearAgg(node, AG_M);
+    if (!(M >= EPSILON)) { return s; }
+    let count = max(nearAgg(node, AG_N), 1.0);
+    let u = vec2(nearAgg(node, AG_PX), nearAgg(node, AG_PY)) / M;
+    s.posX = nearAgg(node, AG_CX);
+    s.posY = nearAgg(node, AG_CY);
+    s.velX = u.x;
+    s.velY = u.y;
+    s.pvX = u.x;
+    s.pvY = u.y;
+    s.mass = M;
+    s.charge = nearAgg(node, AG_Q);
+    s.angMomentum = nearAgg(node, AG_J);
+    s.radius = nearAgg(node, AG_R);
+    s.kind = SRC_NODE;
+    s.phi = nearAgg(node, AG_PHI);
+    s.psi = nearAgg(node, AG_PSI);
+    s.wellM = M / count;
+    s.wellQ = s.charge / count;
+    s.slot = NEAR_NO_SLOT;
+    return s;
+}
+
 fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
     let localIdx = lid.x % OBSERVERS;
     let lane = lid.x / OBSERVERS;
     let n = uniforms.aliveCount;
+    // The near zone's tree, for every entry but the ledger's (shared-near.wgsl)
+    if (lid.x == 0u) {
+        wgHeader[0] = select(0u, near[NEAR_MODE], at != AT_LEDGER);
+        wgHeader[1] = select(n, near[NEAR_ITEMS], wgHeader[0] != 0u);
+    }
+    let tree = workgroupUniformLoad(&wgHeader[0]) != 0u;
+    let bodies = workgroupUniformLoad(&wgHeader[1]);
     let gravOn = hasToggle0(GRAVITY_BIT);
     let coulOn = hasToggle0(COULOMB_BIT);
     let gmOn = hasToggle0(GRAVITOMAG_BIT);
@@ -119,9 +218,14 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
     let pairs = at == AT_MIDPOINT || at == AT_WEIGHTS;
     let T = uniforms.simTime - back * uniforms.dt / uniforms.scaleA;
 
-    for (var groupBase = wid.x * OBSERVERS; groupBase < n; groupBase += nwg.x * OBSERVERS) {
-        let idx = groupBase + localIdx;
-        let alive = idx < n && (particles[min(idx, n - 1u)].flags & FLAG_ALIVE) != 0u;
+    for (var groupBase = wid.x * OBSERVERS; groupBase < bodies; groupBase += nwg.x * OBSERVERS) {
+        let k = groupBase + localIdx;
+        let grp = groupBase / NEAR_GROUP;
+        var idx = k;
+        if (tree) { idx = near[NEAR_ORDER_AT + min(k, bodies - 1u)]; }
+        let alive = k < bodies && (particles[min(idx, n - 1u)].flags & (FLAG_ALIVE | FLAG_GHOST)) == FLAG_ALIVE;
+        if (lid.x == 0u) { wgHeader[2] = select(n, nearListLen(grp) + near[NEAR_PAIRS], tree); }
+        let count = workgroupUniformLoad(&wgHeader[2]);
         var obs = vec2(0.0);
         var obsR = 0.0;
         var obsMQ = vec2(0.0);
@@ -142,68 +246,32 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
         var s4 = vec2(0.0);
         var lt = 0.0;
 
-        let numTiles = (n + TILE_SIZE - 1u) / TILE_SIZE;
+        let numTiles = (count + TILE_SIZE - 1u) / TILE_SIZE;
         for (var t: u32 = 0u; t < numTiles; t++) {
-            let k = lid.x;
-            let j = t * TILE_SIZE + k;
-            if (k < TILE_SIZE) {
+            let tk = lid.x;
+            let e = t * TILE_SIZE + tk;
+            if (tk < TILE_SIZE) {
                 var s: PotSource;
                 s.kind = 0u;
-                if (j < n) {
-                    let sp = particles[j];
-                    let aux = particleAux[j];
-                    let live = (sp.flags & FLAG_ALIVE) != 0u;
-                    // A removed body acts on from its death state unless a merge took its mass in
-                    let removed = !live && (sp.flags & FLAG_RETIRED) != 0u && (sp.flags & FLAG_ABSORBED) == 0u
-                                  && aux.deathMass > EPSILON;
-                    if ((live && sp.mass >= EPSILON) || removed) {
-                        var x = vec2(sp.posX, sp.posY);
-                        let wj = vec2(sp.velWX, sp.velWY);
-                        var v = flatVel(wj);
-                        // The force time's velocity (potentials.wgsl's main), or at the midpoint
-                        // the kicked w's in the force time's field
-                        var pv = vec2(derived[j].velX, derived[j].velY);
-                        if (live) {
-                            x = carried(j, at);
-                            if (at == AT_MIDPOINT) {
-                                let pj = potentials[j];
-                                pv = select(metricVel(wj, metricSN(pj.phi, pj.psi)), v, (sp.flags & FLAG_PRESCRIBED) != 0u);
-                            }
-                        } else {
-                            v = pv;
-                        }
-                        s.posX = x.x;
-                        s.posY = x.y;
-                        s.velX = v.x;
-                        s.velY = v.y;
-                        s.pvX = pv.x;
-                        s.pvY = pv.y;
-                        s.mass = select(aux.deathMass, sp.mass, live);
-                        s.charge = sp.charge;
-                        s.angMomentum = select(0.0, derived[j].angMomentum, live);
-                        s.radius = aux.radius;
-                        s.tMark = select(aux.deathTime, bitcast<f32>(wlMeta[j * WL_META_STRIDE + 2u]), live);
-                        s.kind = select(2u, 1u, live);
-                        if (at == AT_WEIGHTS) {
-                            let pj = potentials[j];
-                            s.phi = pj.phi;
-                            s.psi = pj.psi;
-                        }
-                    }
+                if (e < count) {
+                    var src = vec2(e, NEAR_NO_SLOT);
+                    if (tree) { src = nearSourceAt(grp, e); }
+                    if (src.y != NEAR_NO_SLOT) { s = nodeSource(src.y); } else if (src.x < n) { s = bodySource(src.x, at); }
                 }
-                tile[k] = s;
+                tile[tk] = s;
             }
             workgroupBarrier();
 
             if (alive) {
                 for (var jj: u32 = lane; jj < TILE_SIZE; jj += LANES) {
-                    let sIdx = t * TILE_SIZE + jj;
-                    if (sIdx >= n || sIdx == idx) { continue; }
                     let s = tile[jj];
-                    if (s.kind == 0u) { continue; }
+                    if (s.kind == 0u || s.slot == idx) { continue; }
                     let sVel = vec2(s.velX, s.velY);
-                    let g = nearSource(obs, vec2(s.posX, s.posY), sVel, s.tMark, s.kind == 2u, T,
+                    var g = vec3(vec2(s.posX, s.posY) - obs, 1.0);
+                    if (s.kind != SRC_NODE) {
+                        g = nearSource(obs, vec2(s.posX, s.posY), sVel, s.tMark, s.kind == SRC_REMOVED, T,
                                        periodic, uniforms.domainW, uniforms.domainH, uniforms.topologyMode, uniforms.scaleA);
+                    }
                     if (g.z < 0.5) { continue; }
                     let kr = kernel(length(g.xy), obsR + s.radius);
                     phi += s.mass * kr.x;
@@ -211,7 +279,8 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                     if (pairs) {
                         s2 += pairD(-g.xy, vec2(s.pvX, s.pvY), s.mass, kr);
                         if (well) {
-                            let chi = wellChi(obsMQ.x, obsMQ.y, s.mass, s.charge, obsPot, vec2(s.phi, s.psi), kr.x, coulOn);
+                            let chi = wellChiBar(obsMQ.x, obsMQ.y, s.mass, s.charge, obsPot, vec2(s.phi, s.psi), kr.x,
+                                                 s.wellM, s.wellQ, coulOn);
                             s4 += 0.5 * kr.x * chi.yz;
                         }
                     } else {

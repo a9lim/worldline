@@ -1040,14 +1040,12 @@ export default class GPURenderer {
                 if (this.showForceComponents) {
                     // spinOrbit: type 0, slot 0, purple
                     if (enabledForces.spinOrbit) torqueDraws.push({ slot: 0, type: 0, color: GPURenderer.torqueColors(this.isLight)[0] });
-                    // frameDrag: type 1, slot 1, rose
-                    if (enabledForces.gravitomag) torqueDraws.push({ slot: 1, type: 1, color: GPURenderer.torqueColors(this.isLight)[1] });
                     // tidal: type 2, slot 2, red
-                    if (enabledForces.gravity) torqueDraws.push({ slot: 2, type: 2, color: GPURenderer.torqueColors(this.isLight)[2] });
+                    if (enabledForces.gravity) torqueDraws.push({ slot: 2, type: 2, color: GPURenderer.torqueColors(this.isLight)[1] });
                     // contact: type 3, slot 3, brown (always active with bounce)
-                    torqueDraws.push({ slot: 3, type: 3, color: GPURenderer.torqueColors(this.isLight)[3] });
+                    torqueDraws.push({ slot: 3, type: 3, color: GPURenderer.torqueColors(this.isLight)[2] });
                     // superradiance: type 4, slot 5, indigo (requires dilaton + BH)
-                    if (enabledForces.dilaton && opts.blackHoleEnabled) torqueDraws.push({ slot: 5, type: 4, color: GPURenderer.torqueColors(this.isLight)[4] });
+                    if (enabledForces.dilaton && opts.blackHoleEnabled) torqueDraws.push({ slot: 5, type: 4, color: GPURenderer.torqueColors(this.isLight)[3] });
                 } else if (this.showForce) {
                     torqueDraws.push({ slot: 4, type: 11, color: this.isLight ? _textLight : _textDark });
                 }
@@ -1109,7 +1107,7 @@ export default class GPURenderer {
 
     /**
      * Torque type colors matching CPU renderer.
-     * 0: spinOrbit (violet), 1: frameDrag (madder), 2: tidal (umber), 3: contact (graphite).
+     * 0: spinOrbit (violet), 1: tidal (umber), 2: contact (graphite), 3: superradiance (indigo).
      */
     static torqueColors(isLight) { return isLight ? _torqueLight : _torqueDark; }
 
@@ -1117,10 +1115,9 @@ export default class GPURenderer {
         const k = inks(isLight);
         return [
             k.violet,      // 0: spinOrbit
-            k.madder,      // 1: frameDrag
-            k.umber,       // 2: tidal
-            k.graphite,    // 3: contact
-            k.indigo,      // 4: superradiance
+            k.umber,       // 1: tidal
+            k.graphite,    // 2: contact
+            k.indigo,      // 3: superradiance
         ];
     }
 

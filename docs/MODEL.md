@@ -104,7 +104,13 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   a moving mass's pull on orbits is EIH's v₁·v₂ sector, which the pairs' terms carry, so its field
   `Bgz = +m (v × r)_z/r³` (parallel mass currents repel) acts only through its gradient, on spins.
   A spinning mass gives `Bgz = +J/(2r³)`, turned by Boris as 4m v × Bg (prograde orbits slow,
-  Ω = Ω_K − J/r³); the gravitomagnetic dipole force +3L₁L₂/r⁴ attracts; and a frame-dragging torque.
+  Ω = Ω_K − J/r³), and the gravitomagnetic dipole force +3L₁L₂/r⁴ attracts. With every spin
+  along z, frame dragging precesses spokes (Lense–Thirring, Clocks and spin) and changes no spin:
+  the spin–spin energy −L₁L₂g3 doesn't depend on the spins' angle. The co-rotation torque that
+  stood here, 2J_s(ω_s − ω_o)g3, had no action and conserved no angular momentum; it pushed a
+  body's spin away from a counter-rotating neighbour's ever faster, which the compact kernel's g3
+  inside contact turned into a runaway (2000 bodies in a sparse disk reached infinities by t = 8),
+  and it went on 2026-12-31.
 - **Electromagnetism:** a moving charge gives `Bz = −q (v × r)_z/r³` (parallel currents attract), a
   spin dipole `Bz = −μ/r³` (aligned dipoles side by side repel, −3μ₁μ₂/r⁴). Spin–orbit applies
   F = μ∇Bz and F = +2L∇Bgz from the moving sources' gradients only, since the dipole–dipole terms
@@ -122,6 +128,23 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   dω = τ·dt/(I + K·dt), which relaxes at any step; in a crowd of overlapping bodies its spin-up
   is a visible share of the ledger's drift. An equal and opposite torque on the orbit would make
   it tidal friction proper, conserving L and losing energy at K(ω − Ω)².
+- **Summation** (`config.js`, `GPUPhysics._chooseForceSum`): pairwise below 1536 bodies, a tree
+  above, with θ from 0.1 to 0.5 at the 4096 cap. Without Relativity one walk sums every law
+  (`forces-tree.wgsl`). Under it, on open domains, the near zone's tree (`near-tree.wgsl`) sums the
+  near-zone laws of the tree sources, bodies alive, neutral where Coulomb acts, and established,
+  their creation's light past every point of the domain so no gate applies; each group of 32
+  sorted bodies gets one list of leaves and nodes, judged once a substep, and every charge, new
+  body and removed one is summed pairwise beside it from its own state. A node is one source: its
+  mass, charge, Σm u, spin, μ and the static weights λ and κ summed, so every term linear in a
+  source is exact up to the node's position; the dipole of what isn't mass-weighted (λ, κ, the
+  spins) is dropped, O(θ) of terms already of 1PN size; the shared well's coefficients read the
+  node's mean Φ and Ψ, and what is quadratic in one source's mass (the well's share of its own
+  background, scalar Breit's order-reduced terms, the tidal torque) its mean body, exact when the
+  bodies are alike. At θ = 0.5 among 2000 bodies the force is 0.1% from the pairwise sum and Φ
+  0.15%, going as θ² and θ; D, the drift's correction, is 3% off, its dipole, at θ = 0.5. The
+  ledger's energy stays a pairwise sum. The near tree runs 2.7× the pairwise speed at 4000 neutral
+  bodies, breaks even near 1650 (12% slower at 1536), and with every body charged costs 6% for
+  nothing. Periodic domains stay pairwise, as do their Newtonian walks (the threshold's comment).
 
 ## Signal delay
 
@@ -148,7 +171,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   `LW_KAPPA_MIN` (1/κ³ ≤ 100), which suppresses the forward field of sources above about 0.78c. At
   O(v²) the field about the present position is Darwin's, which is the energy the stats book.
 - **Everything else is near-zone, at equal times** (DERIVATIONS §3): gravity, Yukawa, the dipoles,
-  the Bg fields, frame drag, the tidal torque and spin–orbit act from present positions, which is
+  the Bg fields, the tidal torque and spin–orbit act from present positions, which is
   signal delay expanded rather than dropped, since in the near zone the delayed field's
   time-symmetric part is EIH and its time-odd part the 2.5PN reaction (roadmap step 5). The toy
   they replaced, the static law at the delayed position times (1 − n̂·v)⁻³, pumped energy into

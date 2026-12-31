@@ -16,7 +16,7 @@ import {
     WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
     GPU_SCALAR_GRID, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, PRESCRIBED_CAP,
 } from '../config.js';
-import { WL_STRIDE, WL_META_STRIDE, STATS_LAYOUT } from './gpu-constants.js';
+import { WL_STRIDE, WL_META_STRIDE, STATS_LAYOUT, NEAR_LAYOUT } from './gpu-constants.js';
 
 // Quadtree node size in bytes (20 u32 words = 80 bytes, must match tree-build.wgsl)
 const QTNODE_SIZE_BYTES = 80;
@@ -190,6 +190,9 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     const treeKeys = storageBuffer('treeKeys', 8, TREE_KEYS);
     const treeRadix = storageBuffer('treeRadix', 24, TREE_KEYS);
     const treePlan = createTreePlan(device, 'treePlan');
+    // The near zone's tree under Relativity (near-tree.wgsl, NEAR_LAYOUT): classes, the pairwise
+    // list, the nodes' aggregates and every group's list, about 2.4 MB at the cap
+    const nearTree = storageBuffer('nearTree', 4, NEAR_LAYOUT.words);
 
     // Pool management: aliveCount + freeStack + freeTop
     // Packed into one buffer: [aliveCount: u32, freeTop: u32, freeStack: u32[maxParticles]]
@@ -352,7 +355,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         ghostState, ghostAux, ghostDerived,
         // Quadtree (Phase 3)
         qtNodeBuffer, qtNodeCounter, qtBoundsBuffer,
-        QT_MAX_NODES, TREE_KEYS, treeKeys, treeRadix, treePlan,
+        QT_MAX_NODES, TREE_KEYS, treeKeys, treeRadix, treePlan, nearTree,
         // Collision (Phase 3)
         collisionPairBuffer, collisionPairCounter,
         mergeResultBuffer, mergeResultCounter,

@@ -36,10 +36,10 @@ import GPUPhysics from './src/gpu/gpu-physics.js';
 import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
-    GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE,
+    GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
     GPU_MAX_PHOTONS, PHOTON_CULL_AGE,
 } from './src/config.js';
-import { WL_STRIDE } from './src/gpu/gpu-constants.js';
+import { WL_STRIDE, NEAR_LAYOUT } from './src/gpu/gpu-constants.js';
 import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
 import { curveAt } from './src/prescribed.js';
 import { kernel, kernelEnclosed, kernelYukawa, bodyRadius } from './src/kernel.js';
@@ -756,6 +756,58 @@ cases.push({
         return { expected: 'rms < 4%, every slot in the tree, identical reruns',
                  measured: `root ${a.count} of ${a.slots}${same ? '' : ', reruns differ'}`,
                  metric: `rms ${fmt(rms * 100, 3)}%`, pass: rms < 0.04 && a.count === a.slots && same };
+    },
+});
+
+// The near zone's tree under Relativity (near-tree.wgsl) against the pairwise sum it stands in
+// for, on an open domain: spinning, moving bodies under gravity, Coulomb and Yukawa. A charged
+// body and one whose light hasn't crossed the domain act pairwise from their own state, so the
+// tree holds the rest; a node carries the terms linear in its sources exactly and the rest at
+// monopole order about its centre of mass, so the force is within θ²'s error and the potentials
+// within θ's. The sums run in a fixed order, so a rerun gives the same bits.
+cases.push({
+    name: 'Barnes–Hut under Relativity: 1500 bodies within θ’s error of pairwise, charged and new ones pairwise, the same bits twice',
+    async run() {
+        const N = 1500, W = 384;
+        const step = async (bh) => {
+            const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled', 'coulombEnabled', 'yukawaEnabled'],
+                                       tree: bh ? 'tree' : 'pairwise', theta: 0.5, domainW: W, domainH: W,
+                                       boundary: BOUND_BOUNCE });
+            const r = lcg(0x5EED1E55);
+            let charged = 0, fresh = 0;
+            for (let i = 0; i < N; i++) {
+                const rad = 110 * Math.sqrt(r()), a = 2 * Math.PI * r();
+                const q = i % 10 === 0 ? CHARGE_QUANTUM : 0, born = i % 23 === 0 ? null : -Infinity;
+                if (q) charged++; else if (born === null) fresh++;
+                gp.addParticle({ x: W / 2 + rad * Math.cos(a), y: W / 2 + rad * Math.sin(a),
+                                 vx: 0.1 * (r() - 0.5), vy: 0.1 * (r() - 0.5), mass: 0.02 + 0.04 * r(),
+                                 charge: q, angw: 0.4 * (r() - 0.5), bornAt: born });
+            }
+            gp.update(1 / 64, 1);
+            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
+            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * 48));
+            const near = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, (NEAR_LAYOUT.classAt + N) * 4));
+            const inTree = near.subarray(NEAR_LAYOUT.classAt).filter((c) => c === 1).length;
+            return { F, P, mode: near[0], pairs: near[1], inTree, pairwise: charged + fresh };
+        };
+        const pair = await step(false), a = await step(true), b = await step(true);
+        const rms = (pick) => {
+            let num = 0, den = 0;
+            for (let i = 0; i < N; i++) {
+                const [x, y] = pick(a, i), [u, v] = pick(pair, i);
+                num += (x - u) ** 2 + (y - v) ** 2;
+                den += u * u + v * v;
+            }
+            return Math.sqrt(num / den);
+        };
+        const force = rms((s, i) => [s.F[i * 40 + 36], s.F[i * 40 + 37]]);
+        const phi = rms((s, i) => [s.P[i * 12], 0]);
+        const same = a.F.every((v, i) => Object.is(v, b.F[i])) && a.P.every((v, i) => Object.is(v, b.P[i]));
+        const split = a.mode === 1 && a.pairs === a.pairwise && a.inTree === N - a.pairwise;
+        return { expected: `force rms < 0.5%, Φ < 1%; ${a.pairwise} pairwise, ${N - a.pairwise} in the tree; identical reruns`,
+                 measured: `${a.pairs} pairwise, ${a.inTree} in the tree${same ? '' : ', reruns differ'}`,
+                 metric: `force ${fmt(force * 100, 3)}%, Φ ${fmt(phi * 100, 3)}%`,
+                 pass: force < 5e-3 && phi < 1e-2 && split && same && pair.mode === 0 };
     },
 });
 

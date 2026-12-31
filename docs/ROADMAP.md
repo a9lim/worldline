@@ -180,6 +180,25 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
         metered yet; a spawn stores the flat γv as w.
    5. **Barnes–Hut for gravity under Relativity,** so only charges pay the pairwise light-cone
       cost.
+      - Landed 2026-12-31 (MODEL.md, Forces: Summation; DERIVATIONS §3, As built). A tree source
+        is alive, neutral where Coulomb acts and established, its creation's light past the whole
+        domain, so the tree needs neither a gate nor a world line; charges, new bodies and removed
+        ones sum pairwise from a list beside it. Each group of 32 sorted bodies keeps one list a
+        substep, and the nodes' aggregates (mass, charge, Σm u, spin, μ, λ, κ, mean Φ and Ψ, the
+        largest radius) are re-summed at each pass that reads new state. Open domains only.
+      - Oracle: 1500 spinning, moving bodies under gravity, Coulomb and Yukawa, a tenth charged
+        and a twenty-third new, at θ = 0.5: the force 0.023% rms from pairwise, Φ 0.12%, the split
+        exact, reruns bit-identical. A sparse disk of 2000 over 120 time units drifts 0.60% of its
+        binding pairwise and 0.61% through the tree.
+      - Cost (M5 Max, ms a substep, gravity and Relativity, neutral): 0.65 against 0.58 pairwise
+        at 1536, 0.64 against 0.71 at 1792, 0.66 against 0.86 at 2048, 0.87 against 2.34 at 4000.
+        One threshold serves both trees. With every body charged the tree costs 6% for nothing.
+      - Found on the way: the frame-drag torque, 2J_s(ω_s − ω_o)g3, had no action and ran away
+        between counter-rotating neighbours inside contact (a sparse disk of 2000 reached
+        infinities by t = 8, pairwise as through the tree). With every spin along z no
+        conservative torque changes a spin, so it went; the Lense–Thirring precession of spokes
+        stays (MODEL.md, Gravitomagnetism).
+      - Open: periodic domains, where the walk has to open every node past half the domain.
    6. **The Higgs action,** its force the derivative of the discrete energy, with Yukawa's μ set
       from the local φ.
    7. **The dilaton's action.**

@@ -184,6 +184,19 @@ unchecked, and the moduli oracle measures what is left.
   and ΣmΦ, ΣmΨ and Σma have dipoles too. Their error is O(θ) of terms already of 1PN size, so
   against Newton it is θ·(1PN) beside θ², below the Newtonian truncation while the 1PN terms are
   smaller than θ.
+- **As built (2026-12-31, `near-tree.wgsl`).** The Hamiltonian of §4 needs no accelerations, so
+  the list shrank: a node carries Σm, Σq, Σm u (u the velocity in the metric at the force's time;
+  at the midpoint, of the kicked momenta), ΣJ, Σμ, the static weights Σλ and Σκ, the mass-weighted
+  means of Φ and Ψ, its count and its largest radius. The pairs' velocity terms m_a m_c v_aᵀM v_c
+  and D are linear in m_c v_c, so Σm u carries them with no tensor; what is quadratic in a source,
+  scalar Breit's v_c⊗v_c and the terms quadratic in its mass (the shared well's share of its own
+  background, Breit's order-reduced terms, the tidal coupling), reads the node's mean velocity and
+  mean body m̄ = M/count, exact when the bodies are alike. A body joins once
+  (t − t_c)·a ≥ 2(W + H), the bound past which `nearSource` already skips its gate, a little past
+  the diagonal; every removed body stays pairwise, and its own gate drops it. Measured against
+  pairwise among 2000 bodies: the force 2.1·10⁻⁵, 3.7·10⁻⁴ and 1.0·10⁻³ rms at θ = 0.1, 0.3, 0.5,
+  and Φ 3.7·10⁻⁵, 6.3·10⁻⁴, 1.5·10⁻³, both about θ²; D 2.7·10⁻³, 1.5·10⁻², 2.9·10⁻², closer to
+  linear, the dipole the monopole drops.
 
 ## 4. Holes: a resummed Lagrangian
 
