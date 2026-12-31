@@ -5,7 +5,8 @@
 //   CHROME=/path/to/chrome node --test 'tests/*.test.mjs'                      the machine's GPU
 //   CHROME=/path/to/chrome WEBGPU=swiftshader node --test 'tests/*.test.mjs'   a software adapter
 //
-// CHROME_FLAGS adds flags. Without CHROME, or without a WebGPU adapter, the test skips.
+// CHROME_FLAGS adds flags; A9_ROOT names the site repository when this checkout isn't its submodule
+// (a worktree). Without CHROME, or without a WebGPU adapter, the test skips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -17,7 +18,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WL = fileURLToPath(new URL('..', import.meta.url));
-const SHARED = join(WL, '..', '..', 'shared');
+const SHARED = process.env.A9_ROOT ? join(process.env.A9_ROOT, 'shared') : join(WL, '..', '..', 'shared');
 const CHROME = process.env.CHROME;
 const skip = !CHROME ? 'set CHROME to a WebGPU-capable Chrome to run the GPU oracles'
     : !existsSync(join(SHARED, 'tokens.js')) ? 'needs the a9l.im repository’s shared/ two levels up' : false;
