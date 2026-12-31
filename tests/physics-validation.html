@@ -1259,6 +1259,54 @@ cases.push({
     },
 });
 
+// A merge under the Higgs (collision.wgsl): the merged body sits at its parents' centre of mass,
+// where its mass ratio m/baseMass is φ's there rather than the parents' mean, so the next mass pass
+// keeps the merge's mass and sets baseMass from φ (FLAG_REBASE). Two bodies merge on a ramp in φ;
+// after that pass, baseMass·ratio(φ) at the body, φ on the deposit's stencil, is the merge's mass,
+// so the substeps after move it only as φ moves (the body's own source digs φ beneath it at once,
+// so the mass alone is no measure). The parents' mean ratio leaves it the ratios' difference off.
+cases.push({
+    name: 'Higgs: a merge on a ramp in φ takes its base mass from φ where it lands',
+    async run() {
+        const gp = await makeSim({ on: ['higgsEnabled'], params: { collisionMode: COL_MERGE, fieldDamping: 0 },
+                                   domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+        gp.update(1e-4, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        const N = GPU_SCALAR_GRID, cw = gp.domainW / N;
+        const ramp = (x) => 0.65 + 0.35 * Math.tanh((x - 24) / 3);
+        const field = new Float32Array(N * N);
+        for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) field[iy * N + ix] = ramp((ix + 0.5) * cw);
+        gp.device.queue.writeBuffer(gp._higgsBuffers.field, 0, field);
+        gp.device.queue.writeBuffer(gp._higgsBuffers.fieldDot, 0, new Float32Array(N * N));
+        gp.addParticle({ x: 23, y: 24, mass: 1, bornAt: -Infinity });
+        gp.addParticle({ x: 25, y: 24, mass: 3, bornAt: -Infinity });
+        const dt = 1 / 32;
+        gp.update(dt, 1);
+        const alive = (ps) => ps.filter(p => p.alive);
+        const merged = alive(await readParticles(gp));
+        if (merged.length !== 1) return { expected: 'one merged body', measured: `${merged.length} bodies`, metric: '—', pass: false };
+        const m0 = merged[0].mass;
+        gp.update(dt, 1);
+        const raw = new Float32Array(await readBuffer(gp, gp.buffers.particleState, gp.aliveCount * PARTICLE_STATE_SIZE));
+        const slot = (await readParticles(gp)).findIndex(p => p.alive);
+        const b = slot * PARTICLE_STATE_SIZE / 4, x = raw[b], y = raw[b + 1], m1 = raw[b + 4], bm = raw[b + 7];
+        const phiGrid = new Float32Array(await readBuffer(gp, gp._higgsBuffers.field, N * N * 4));
+        const pqs = (g) => { const i = Math.floor(g), d = g - i;
+            return [i, [(1 - d) ** 3 / 6, (4 - 6 * d * d + 3 * d ** 3) / 6, (1 + 3 * d + 3 * d * d - 3 * d ** 3) / 6, d ** 3 / 6]]; };
+        const [ix, wx] = pqs(x / cw - 0.5), [iy, wy] = pqs(y / cw - 0.5);
+        let phi = 0;
+        for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++)
+            phi += wx[k] * wy[j] * phiGrid[((iy + j - 1 + N) % N) * N + (ix + k - 1 + N) % N];
+        const f = HIGGS_MASS_FLOOR, ratio = 1 + HIGGS_COUPLING * (Math.hypot(phi, f) / Math.hypot(1, f) - 1);
+        const err = Math.abs(bm * ratio / m1 - 1), keep = Math.abs(m1 / m0 - 1);
+        // The parents' mean ratio keeps baseMass at 1 + 3
+        const meanErr = Math.abs(4 * ratio / m1 - 1);
+        return { expected: `baseMass·ratio(φ) = m = ${fmt(m0)} (the mean ratio’s ${fmt(meanErr * 100, 2)}% off)`,
+                 measured: `m = ${fmt(m1)}, baseMass ${fmt(bm)}, φ ${fmt(phi)}`, metric: `${fmt(err * 100, 2)}%`,
+                 pass: err < 1e-4 && keep < 1e-5 && meanErr > 0.01 };
+    },
+});
+
 // ── Lensing ──
 
 /** Build the lens map over a square of side `side` centred on (cx, cy), and wait for the probe. */

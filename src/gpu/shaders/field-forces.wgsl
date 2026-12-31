@@ -217,6 +217,14 @@ fn higgsMass(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let phi = pqsInterpolate(&higgsField, p.posX, p.posY, 1.0 / cellW, 1.0 / cellH,
                              uniforms.boundaryMode, uniforms.topologyMode, 1.0);
+    if ((p.flags & FLAG_REBASE) != 0u) {
+        // A merge's body (collision.wgsl): its mass is the merge's, and baseMass follows from φ here
+        let ratio = higgsMassOf(1.0, phi, uniforms.higgsCoupling, uniforms.higgsMassFloor).x;
+        if (ratio > 0.0) { p.baseMass = p.mass / ratio; }
+        p.flags &= ~FLAG_REBASE;
+        particles[pid] = p;
+        return;
+    }
     // No clamp beyond the function's own floor: a clamp at MIN_MASS made the mass something
     // other than m(φ), and lifting a light body to it created the difference's energy
     let m = higgsMassOf(bm, phi, uniforms.higgsCoupling, uniforms.higgsMassFloor).x;

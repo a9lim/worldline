@@ -245,6 +245,9 @@ const FLAG_PRESCRIBED: u32 = 128u;  // its world line is given (prescribed.wgsl)
 // Retired by a merge, its mass now in the survivor's: its near-zone gravity stops at once (the
 // survivor carries it), while its world line's charge acts on until its last light passes
 const FLAG_ABSORBED: u32 = 256u;
+// A merge put it where the Higgs's mass ratio isn't known (its centre of mass): the next mass pass
+// keeps its mass and sets baseMass from φ there (field-forces.wgsl higgsMass)
+const FLAG_REBASE: u32 = 512u;
 const PRESCRIBED_CAP: u32 = ${PRESCRIBED_CAP}u;
 
 // Toggle bit constants (toggles0)

@@ -261,9 +261,9 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
                 vicAux.deathMass = vicMass;
                 vicAux.deathAngVel = select(vic.angW, vic.angW / sqrt(1.0 + vicSr * vicSr), relOn);
 
-                // baseMass keeps the parents' m/baseMass (the Higgs's mass ratio), so the merged
-                // hole's invariant mass isn't undone at the next substep's m(φ)
-                cap.baseMass = (cap.baseMass + vic.baseMass) * newMass / (cap.mass + vic.mass);
+                // The hole stays where the capturer was, so its m/baseMass is the Higgs's mass ratio
+                // there, and keeping it keeps the next substep's m(φ) from undoing the invariant mass
+                cap.baseMass = newMass * cap.baseMass / max(cap.mass, EPSILON);
                 cap.mass = newMass;
                 cap.charge += vic.charge;
                 cap.velWX = newWx;
@@ -398,11 +398,15 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
         newPs.mass = totalMass;
         newPs.charge = ps1.charge + ps2.charge;
         newPs.angW = newAngW;
+        // Under the Higgs the merged body sits at the centre of mass, where its mass ratio m/baseMass
+        // is φ's there: until the next mass pass sets it (FLAG_REBASE), the parents' mean ratio
+        let higgsOn = (uniforms.toggles0 & HIGGS_BIT) != 0u;
         newPs.baseMass = ps1.baseMass + ps2.baseMass;
+        if (higgsOn) { newPs.baseMass = totalMass * newPs.baseMass / max(ps1.mass + ps2.mass, EPSILON); }
         // Preserve antimatter flag from p1 unless BH mode (no hair). The kept slot's world line
         // carries on through the merge; FLAG_WL_BREAK has worldline.wgsl record the jump.
         let amFlag = select(ps1.flags & FLAG_ANTIMATTER, 0u, bhOn);
-        newPs.flags = FLAG_ALIVE | FLAG_WL_BREAK | amFlag;
+        newPs.flags = FLAG_ALIVE | FLAG_WL_BREAK | amFlag | select(0u, FLAG_REBASE, higgsOn);
 
         // Fresh aux for new particle (unique ID, clean death state)
         keepAux.radius = select(newRadius, kerrNewmanRadiusLocal(totalMass, newRadius * newRadius, newAngW, newPs.charge), bhOn);

@@ -363,9 +363,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     var drop = cD;
     let newI = inertia(M);
     let newAngW = select(0.0, J / newI, newI > EPSILON);
-    // baseMass keeps the parents' m/baseMass (the Higgs's mass ratio), so the Higgs at the next
-    // substep doesn't undo the closure's M
-    keep.baseMass = (keep.baseMass + drop.baseMass) * M / max(keep.mass + drop.mass, EPSILON);
+    // The kept body stays where it was, so its m/baseMass is the Higgs's mass ratio there, and
+    // keeping it keeps the next substep's m(φ) from undoing the closure's M
+    keep.baseMass = M * keep.baseMass / max(keep.mass, EPSILON);
     keep.mass = M;
     keep.charge = cQ;
     keep.velWX = cP.x / M;
