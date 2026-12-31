@@ -38,7 +38,7 @@ export default class StatsDisplay {
             { row: selDom.fbYukawa, val: selDom.fbYukawaVal, vec: null },
             { row: selDom.fbExternal, val: selDom.fbExternalVal, vec: null },
             { row: selDom.fbHiggs, val: selDom.fbHiggsVal, vec: null },
-            { row: selDom.fbAxion, val: selDom.fbAxionVal, vec: null },
+            { row: selDom.fbDilaton, val: selDom.fbDilatonVal, vec: null },
         ] : [];
     }
 
@@ -63,7 +63,7 @@ export default class StatsDisplay {
     /**
      * Update energy/momentum display from GPU readback data.
      * All quantities computed on GPU: KE, PE (O(N²)), Darwin field energy/momentum,
-     * scalar field energy/momentum, particle-field interaction energy, the boson pools.
+     * scalar field energy/momentum, particle-field interaction energy, the pools of quanta.
      * Radiated is the pools plus the escaped radiation the pool culls removed; under
      * expansion the ledger adds the energy the expansion took (redshift and the stretched
      * potentials), and the momentum drift compares a·P, which expansion conserves.
@@ -74,7 +74,7 @@ export default class StatsDisplay {
         const angMom = e.orbitalAngMom + e.spinAngMom;
         const pe = e.pe + e.pfiEnergy;
         // A scalar field's energy is the slab's, a·ℓ thick under expansion (cosmology.js)
-        const allFieldE = e.fieldEnergy + (e.higgsFieldEnergy + e.axionFieldEnergy) * e.scaleA;
+        const allFieldE = e.fieldEnergy + (e.higgsFieldEnergy + e.dilatonFieldEnergy) * e.scaleA;
         const radiated = e.photonE + e.pionE + e.pendingRadiation + L.escapedE + L.escapedMatterE;
         this.radiated = radiated;   // for the caption
         this.photonE = e.photonE;   // for the key: light is on the scene
@@ -173,8 +173,8 @@ export default class StatsDisplay {
         const speed = Math.sqrt(sel.velX * sel.velX + sel.velY * sel.velY);
         const wSq = sel.velWX * sel.velWX + sel.velWY * sel.velWY;
         const gamma = settings.relativityEnabled ? Math.sqrt(1 + wSq) : 1;
-        const totalFx = sel.forceGravity.x + sel.forceCoulomb.x + sel.forceMagnetic.x + sel.forceGravitomag.x + sel.force1PN.x + sel.forceSpinCurv.x + sel.forceRadiation.x + sel.forceYukawa.x + sel.forceExternal.x + sel.forceHiggs.x + sel.forceAxion.x;
-        const totalFy = sel.forceGravity.y + sel.forceCoulomb.y + sel.forceMagnetic.y + sel.forceGravitomag.y + sel.force1PN.y + sel.forceSpinCurv.y + sel.forceRadiation.y + sel.forceYukawa.y + sel.forceExternal.y + sel.forceHiggs.y + sel.forceAxion.y;
+        const totalFx = sel.forceGravity.x + sel.forceCoulomb.x + sel.forceMagnetic.x + sel.forceGravitomag.x + sel.force1PN.x + sel.forceSpinCurv.x + sel.forceRadiation.x + sel.forceYukawa.x + sel.forceExternal.x + sel.forceHiggs.x + sel.forceDilaton.x;
+        const totalFy = sel.forceGravity.y + sel.forceCoulomb.y + sel.forceMagnetic.y + sel.forceGravitomag.y + sel.force1PN.y + sel.forceSpinCurv.y + sel.forceRadiation.y + sel.forceYukawa.y + sel.forceExternal.y + sel.forceHiggs.y + sel.forceDilaton.y;
         const forceMag = Math.sqrt(totalFx * totalFx + totalFy * totalFy);
 
         _set(dom.mass, fmtRaw(sel.mass) + (sel.antimatter ? ' (anti)' : ''));
@@ -205,7 +205,7 @@ export default class StatsDisplay {
         forces[7].vec = sel.forceYukawa;
         forces[8].vec = sel.forceExternal;
         forces[9].vec = sel.forceHiggs;
-        forces[10].vec = sel.forceAxion;
+        forces[10].vec = sel.forceDilaton;
         // Each force's bar, against the largest
         let most = EPSILON;
         for (const f of forces) {

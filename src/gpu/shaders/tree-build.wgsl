@@ -1,9 +1,9 @@
 // ─── GPU Quadtree Build: sorted, deterministic ───
 // A quadtree over a set of items: the bodies (alive, retired, and ghosts), which the
-// Barnes–Hut walk, collisions, hit tests, the heatmap and boson absorption read, or the
-// bosons, which boson gravity, pion Coulomb and kugelblitz read (node layout below, read-only
+// Barnes–Hut walk, collisions, hit tests, the heatmap and quantum absorption read, or the
+// quanta, which quantum gravity, pion Coulomb and kugelblitz read (node layout below, read-only
 // accessors in shared-tree-nodes.wgsl). The items come from an include prepended to this
-// file, tree-items-bodies.wgsl or tree-items-bosons.wgsl, which binds group 1 and defines
+// file, tree-items-bodies.wgsl or tree-items-quanta.wgsl, which binds group 1 and defines
 // itemSlots(), itemActive(i), itemPos(i), itemId(i) and itemLeaf(i). Built from sorted Morton codes, so
 // the tree depends only on the positions, never on thread timing:
 //   1. computeBounds    parallel min/max reduction (fixed-point atomics)

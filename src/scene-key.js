@@ -9,6 +9,7 @@
 import { getLang } from './i18n.js';
 import { CLOCK_PERIOD, BOUND_LOOP } from './config.js';
 import { swatch } from './marks.js';
+import { relativitySectors } from './physics-contract.js';
 
 const WORDS = {
     en: {
@@ -36,7 +37,7 @@ const WORDS = {
         bz: 'B out, in',
         yukawa: 'Yukawa potential',
         higgs: 'Higgs ±v, wall',
-        axion: 'Axion ±',
+        dilaton: 'Dilaton ±',
         extB: 'Uniform B',
         extE: 'Uniform E',
         extG: 'Uniform g',
@@ -68,7 +69,7 @@ const WORDS = {
         bz: '磁場 出・入',
         yukawa: '湯川ポテンシャル',
         higgs: 'ヒッグス ±v、壁',
-        axion: 'アクシオン ±',
+        dilaton: 'ディラトン ±',
         extB: '一様な磁場',
         extE: '一様な電場',
         extG: '一様な重力',
@@ -157,11 +158,11 @@ export default class SceneKey {
                 if (pos || neg) rows.push(['efield', L.efield]);
                 if (m === 'electric') rows.push(['equi', L.equi]);
             }
-            if ((ph.magneticEnabled || ph.extBz !== 0) && on('magnetic')) rows.push(['bz', L.bz]);
+            if ((relativitySectors(ph).magnetic || ph.extBz !== 0) && on('magnetic')) rows.push(['bz', L.bz]);
             if (ph.yukawaEnabled && on('yukawa')) rows.push(['yukawa', L.yukawa]);
         }
         if (ph.higgsEnabled && lab) rows.push(['higgs', L.higgs]);
-        if (ph.axionEnabled && lab) rows.push(['axion', L.axion]);
+        if (ph.dilatonEnabled && lab) rows.push(['dilaton', L.dilaton]);
 
         // A uniform external field has no structure to draw, so the key names it (its value is
         // the World tab's, and the cyclotron's caption's)

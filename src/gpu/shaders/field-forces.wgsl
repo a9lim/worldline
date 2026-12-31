@@ -13,14 +13,14 @@
 @group(1) @binding(0) var<storage, read_write> higgsField: array<f32>;
 @group(1) @binding(1) var<storage, read_write> higgsGradX: array<f32>;
 @group(1) @binding(2) var<storage, read_write> higgsGradY: array<f32>;
-// Axion field arrays (read_write for encoder compat)
-@group(1) @binding(3) var<storage, read_write> axionField: array<f32>;
-@group(1) @binding(4) var<storage, read_write> axionGradX: array<f32>;
-@group(1) @binding(5) var<storage, read_write> axionGradY: array<f32>;
+// Dilaton field arrays (read_write for encoder compat)
+@group(1) @binding(3) var<storage, read_write> dilatonField: array<f32>;
+@group(1) @binding(4) var<storage, read_write> dilatonGradX: array<f32>;
+@group(1) @binding(5) var<storage, read_write> dilatonGradY: array<f32>;
 
-// Packed force accumulators + axYukMod output (only .w, φ_a² at each hole, is used)
+// Packed force accumulators + χ² at each hole
 @group(2) @binding(0) var<storage, read_write> allForces: array<AllForces>;
-@group(2) @binding(1) var<storage, read_write> axYukMod: array<vec4<f32>>; // .w: φ_a² for superradiance
+@group(2) @binding(1) var<storage, read_write> dilatonSq: array<f32>; // χ² at a hole, for superradiance
 
 @group(3) @binding(0) var<uniform> uniforms: FieldUniforms;
 
@@ -186,9 +186,9 @@ fn applyHiggsForces(@builtin(global_invocation_id) gid: vec3<u32>) {
     allForces[pid] = af;
 }
 
-// ─── Apply Axion Forces + Modulation ───
+// ─── Apply Dilaton Forces + Modulation ───
 @compute @workgroup_size(256)
-fn applyAxionForces(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn applyDilatonForces(@builtin(global_invocation_id) gid: vec3<u32>) {
     let pid = gid.x;
     if (pid >= uniforms.particleCount) { return; }
     let p = particles[pid];
@@ -204,10 +204,9 @@ fn applyAxionForces(@builtin(global_invocation_id) gid: vec3<u32>) {
     let invCellH = 1.0 / cellH;
     let bcMode = uniforms.boundaryMode;
     let topoMode = uniforms.topologyMode;
-    let g = uniforms.axionCoupling;
+    let g = uniforms.dilatonCoupling;
 
-    let aLocal = pqsInterpolate(&axionField, px, py, invCellW, invCellH, bcMode, topoMode, 0.0);
-    var aymVal = axYukMod[pid];
+    let aLocal = pqsInterpolate(&dilatonField, px, py, invCellW, invCellH, bcMode, topoMode, 0.0);
     // Gradient force
     var coupling: f32 = 0.0;
     if (uniforms.coulombEnabled != 0u) {
@@ -215,24 +214,16 @@ fn applyAxionForces(@builtin(global_invocation_id) gid: vec3<u32>) {
         let qSq = q * q;
         if (qSq > EPSILON) { coupling += qSq; }
     }
-    if (uniforms.yukawaEnabled != 0u) {
-        let m = p.mass;
-        if (m > EPSILON) {
-            let isAnti = (flag & 4u) != 0u;
-            let sign = select(1.0, -1.0, isAnti);
-            coupling += m * sign;
-        }
-    }
-    // Superradiance torque for display (τ = rate / μ_a, spin-down; m=1 mode)
-    // Computed before the coupling early-return: superradiance needs BH + axion only,
-    // not Coulomb or Yukawa.
-    // Also stores φ² in axYukMod.w for the deposit shader's stimulated amplification.
+    // Superradiance torque for display (τ = rate / m_χ, spin-down; m=1 mode)
+    // Computed before the coupling early-return: superradiance needs BH + dilaton only,
+    // not Coulomb.
+    // Also stores χ² in dilatonSq for the deposit shader's stimulated amplification.
     var af = allForces[pid];
     if (uniforms.blackHoleEnabled != 0u) {
         let M = p.mass;
         if (M > MIN_MASS) {
             // Store local field amplitude squared for deposit shader
-            aymVal.w = aLocal * aLocal;
+            dilatonSq[pid] = aLocal * aLocal;
 
             let bodyRSq = pow(M, 2.0 / 3.0);
             let angw = p.angW;
@@ -243,7 +234,7 @@ fn applyAxionForces(@builtin(global_invocation_id) gid: vec3<u32>) {
             let sigma = rPlusSq + a_sr * a_sr;
             if (sigma >= EPSILON) {
                 let omegaH = a_sr / sigma;
-                let muA = uniforms.axionMass;
+                let muA = uniforms.dilatonMass;
                 if (omegaH > muA) {
                     let alphaG = M * muA;
                     let rate = alphaG * alphaG * (omegaH - muA) * (1.0 + aLocal * aLocal);
@@ -253,14 +244,13 @@ fn applyAxionForces(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
         }
     }
-    axYukMod[pid] = aymVal;
 
     if (abs(coupling) < EPSILON) {
         allForces[pid] = af;
         return;
     }
 
-    let grad = pqsGradient(&axionGradX, &axionGradY, px, py, invCellW, invCellH, bcMode, topoMode);
+    let grad = pqsGradient(&dilatonGradX, &dilatonGradY, px, py, invCellW, invCellH, bcMode, topoMode);
     let fx = g * coupling * grad.x;
     let fy = g * coupling * grad.y;
 

@@ -1,5 +1,5 @@
 // ── Shared struct definitions for all compute/render shaders ──
-// Prepended to shaders that need particle/force/boson struct types.
+// Prepended to shaders that need particle/force/quantum struct types.
 // Do NOT add bindings, uniforms, or functions here — structs only.
 
 // Core particle state: position, proper velocity, mass, charge, angW, baseMass, flags.
@@ -41,7 +41,7 @@ struct AllForces {
     f2: vec4<f32>,          // f1pn.xy, spinCurv.xy
     f3: vec4<f32>,          // radiation.xy, yukawa.xy
     f4: vec4<f32>,          // external.xy, higgs.xy
-    f5: vec4<f32>,          // axion.xy, torqueSuperradiance, pad
+    f5: vec4<f32>,          // dilaton.xy, torqueSuperradiance, pad
     torques: vec4<f32>,     // spinOrbit, frameDrag, tidal, contact
     bFields: vec4<f32>,     // Bz, Bgz, extBz, pad
     bFieldGrads: vec4<f32>, // dBzdx, dBzdy, dBgzdx, dBgzdy
@@ -91,7 +91,7 @@ struct SimUniforms {
     yukawaCoupling: f32,
     yukawaMu: f32,
     higgsMass: f32,
-    axionMass: f32,
+    dilatonMass: f32,
     boundaryMode: u32,
     topologyMode: u32,
     collisionMode: u32,
@@ -107,7 +107,7 @@ struct SimUniforms {
     extGy: f32,
     extEx: f32,
     extEy: f32,
-    axionCoupling: f32,
+    dilatonCoupling: f32,
     higgsCoupling: f32,
     particleCount: u32,
     bhTheta: f32,

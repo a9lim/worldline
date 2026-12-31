@@ -19,7 +19,7 @@ struct ColorUniforms {
 @group(0) @binding(1) var<storage, read_write> particles: array<ParticleState>;
 @group(0) @binding(2) var<storage, read_write> color: array<u32>;
 
-// Constants (FLAG_ALIVE, FLAG_ANTIMATTER, BOSON_CHARGE, the INK_* pairs)
+// Constants (FLAG_ALIVE, FLAG_ANTIMATTER, CHARGE_QUANTUM, the INK_* pairs)
 // provided by generated wgslConstants block.
 
 fn packRGBA(c: vec3<f32>, a: f32) -> u32 {
@@ -43,8 +43,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 
     let dk = params.isDarkMode != 0u;
     var ink = select(INK_GRAPHITE_L, INK_GRAPHITE_D, dk);
-    if (p.charge > 0.5 * BOSON_CHARGE) { ink = select(INK_SIENNA_L, INK_SIENNA_D, dk); }
-    else if (p.charge < -0.5 * BOSON_CHARGE) { ink = select(INK_PRUSSIAN_L, INK_PRUSSIAN_D, dk); }
+    if (p.charge > 0.5 * CHARGE_QUANTUM) { ink = select(INK_SIENNA_L, INK_SIENNA_D, dk); }
+    else if (p.charge < -0.5 * CHARGE_QUANTUM) { ink = select(INK_PRUSSIAN_L, INK_PRUSSIAN_D, dk); }
     if (isBH) { ink = select(COLOR_TEXT_LIGHT, COLOR_TEXT_DARK, dk); }
     color[idx] = packRGBA(ink, 1.0);
 }

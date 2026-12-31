@@ -15,7 +15,7 @@ struct CameraUniforms {
 };
 
 struct ArrowUniforms {
-    // Which force component to read (0=gravity, 1=coulomb, ..., 10=axion)
+    // Which force component to read (0=gravity, 1=coulomb, ..., 10=dilaton)
     forceType: u32,
     // Arrow color (RGBA)
     colorR: f32,
@@ -58,7 +58,7 @@ fn getForceVector(idx: u32, forceType: u32) -> vec2f {
         case 7u:  { return af.f3.zw; }           // yukawa
         case 8u:  { return af.f4.xy; }           // external
         case 9u:  { return af.f4.zw; }           // higgs
-        case 10u: { return af.f5.xy; }           // axion
+        case 10u: { return af.f5.xy; }           // dilaton
         case 11u: { return af.totalForce; }       // total force (showForce mode)
         case 12u: {                                // velocity vector
             let d = derived[idx];

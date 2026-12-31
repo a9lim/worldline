@@ -28,13 +28,13 @@ struct FieldRenderUniforms {
     domainW: f32,
     domainH: f32,
     isLight: u32,
-    fieldType: u32,  // 0=higgs, 1=axion
+    fieldType: u32,  // 0=higgs, 1=dilaton
     vev: f32,        // the Higgs vacuum, √ε during a quench (1 otherwise)
     _pad1: f32,
     _pad2: f32,
     // Colors (packed as vec4 RGBA floats)
-    color0: vec4<f32>,  // the negative side: Higgs −v (violet), axion (indigo)
-    color1: vec4<f32>,  // the positive side: Higgs +v (sap), axion (ochre)
+    color0: vec4<f32>,  // the negative side: Higgs −v (violet), dilaton (indigo)
+    color1: vec4<f32>,  // the positive side: Higgs +v (sap), dilaton (ochre)
 };
 
 struct CameraUniforms {
@@ -90,12 +90,12 @@ fn fieldSmooth(gx: f32, gy: f32) -> f32 {
 }
 
 // The field as a relief, by pattern before hue: each side of zero hatched its own way in its
-// own ink (the Higgs: +v one way in sap, −v the other in violet; the axion: indigo and ochre),
+// own ink (the Higgs: +v one way in sap, −v the other in violet; the dilaton: indigo and ochre),
 // once the field has left the noise about zero, and the zero contour drawn heavier where the
 // field around it has too: for the Higgs, the walls between the domains a quench leaves; for
-// the axion, its nodes. The Higgs also takes
+// the dilaton, its nodes. The Higgs also takes
 // thin contours every v/4 from its vacuum, faded where the field sits at the vacuum, so a
-// calm field draws only its hatch. The axion's sign is read from the smoothed field.
+// calm field draws only its hatch. The dilaton's sign is read from the smoothed field.
 @fragment
 fn fsFieldOverlay(in: VertexOutput) -> @location(0) vec4<f32> {
     let css = in.pos.xy / max(camera.dpr, 1.0);

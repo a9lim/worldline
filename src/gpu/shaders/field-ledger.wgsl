@@ -14,7 +14,7 @@
 struct LedgerUniforms {
     mode: u32,          // 0 before friction, 2 after it, 1 stretch
     higgsOn: u32,
-    axionOn: u32,
+    dilatonOn: u32,
     _pad0: u32,
     scaleA: f32,        // a when the step began
     ratio: f32,         // stretch: a_new/a_old
@@ -23,14 +23,14 @@ struct LedgerUniforms {
     invCellWSq: f32,
     invCellHSq: f32,
     higgsMass: f32,
-    axionMass: f32,
+    dilatonMass: f32,
 };
 
 @group(0) @binding(0) var<uniform> lu: LedgerUniforms;
 @group(0) @binding(1) var<storage, read> higgsField: array<f32>;
 @group(0) @binding(2) var<storage, read> higgsFieldDot: array<f32>;
-@group(0) @binding(3) var<storage, read> axionField: array<f32>;
-@group(0) @binding(4) var<storage, read> axionFieldDot: array<f32>;
+@group(0) @binding(3) var<storage, read> dilatonField: array<f32>;
+@group(0) @binding(4) var<storage, read> dilatonFieldDot: array<f32>;
 @group(0) @binding(5) var<storage, read_write> cosmoAccum: array<atomic<u32>>;
 
 const FL_WG: u32 = 256u;
@@ -55,9 +55,9 @@ fn gradEnergy(ix: i32, iy: i32, isHiggs: bool) -> f32 {
         dx = higgsField[wrapIdx(ix + 1, iy)] - f0;
         dy = higgsField[wrapIdx(ix, iy + 1)] - f0;
     } else {
-        let f0 = axionField[wrapIdx(ix, iy)];
-        dx = axionField[wrapIdx(ix + 1, iy)] - f0;
-        dy = axionField[wrapIdx(ix, iy + 1)] - f0;
+        let f0 = dilatonField[wrapIdx(ix, iy)];
+        dx = dilatonField[wrapIdx(ix + 1, iy)] - f0;
+        dy = dilatonField[wrapIdx(ix, iy + 1)] - f0;
     }
     return 0.5 * (dx * dx * lu.invCellWSq + dy * dy * lu.invCellHSq);
 }
@@ -68,7 +68,7 @@ fn fieldLedger(@builtin(local_invocation_index) lid: u32) {
     var G = 0.0;
     var V = 0.0;
     let muSqH = 0.5 * lu.higgsMass * lu.higgsMass;
-    let mASq = lu.axionMass * lu.axionMass;
+    let mASq = lu.dilatonMass * lu.dilatonMass;
     for (var idx = lid; idx < GRID * GRID; idx += FL_WG) {
         let ix = i32(idx % GRID);
         let iy = i32(idx / GRID);
@@ -79,17 +79,17 @@ fn fieldLedger(@builtin(local_invocation_index) lid: u32) {
             V += muSqH * (-0.5 * phi * phi + 0.25 * phi * phi * phi * phi) + 0.25 * muSqH;
             if (lu.mode == 1u) { G += gradEnergy(ix, iy, true); }
         }
-        if (lu.axionOn != 0u) {
-            let a = axionField[idx];
-            let fd = axionFieldDot[idx];
+        if (lu.dilatonOn != 0u) {
+            let a = dilatonField[idx];
+            let fd = dilatonFieldDot[idx];
             K += 0.5 * fd * fd;
             V += 0.5 * mASq * a * a;
             if (lu.mode == 1u) { G += gradEnergy(ix, iy, false); }
         }
-        if (lu.higgsOn != 0u && lu.axionOn != 0u) {
+        if (lu.higgsOn != 0u && lu.dilatonOn != 0u) {
             let phi = higgsField[idx];
-            let a = axionField[idx];
-            V += 0.5 * HIGGS_AXION_COUPLING * phi * phi * a * a;
+            let a = dilatonField[idx];
+            V += 0.5 * HIGGS_DILATON_COUPLING * phi * phi * a * a;
         }
     }
     shK[lid] = K;

@@ -1,7 +1,7 @@
-// ─── Boson Gravity Tree ───
-// Walks of the bosons' quadtree, which tree-build.wgsl builds over tree-items-bosons.wgsl
+// ─── Quantum Gravity Tree ───
+// Walks of the quanta' quadtree, which tree-build.wgsl builds over tree-items-quanta.wgsl
 // (mass, charge and centre of mass per node; the node layout is the bodies' tree's):
-// particle<-boson gravity, boson<->boson mutual gravity, pion Coulomb, and annihilation.
+// particle<-quantum gravity, quantum<->quantum mutual gravity, pion Coulomb, and annihilation.
 //
 // Standalone shader — defines own structs (NOT prepended with common.wgsl).
 
@@ -9,7 +9,7 @@
 
 // Struct definitions (ParticleState, AllForces, Photon, Pion, SimUniforms) provided by shared-structs.wgsl.
 
-// Boson tree node: same 20-word layout as particle tree but only mass+CoM used
+// Quantum tree node: same 20-word layout as particle tree but only mass+CoM used
 const NODE_WORDS: u32 = 20u;
 const NONE: i32 = -1;
 const ANNIHILATE_CANDIDATES: u32 = 16u;
@@ -28,14 +28,14 @@ const N_NE: u32 = 13u;
 const N_SW: u32 = 14u;
 const N_SE: u32 = 15u;
 const N_PARTICLE_IDX: u32 = 16u;
-const N_PARTICLE_COUNT: u32 = 17u;   // bosons under the node
+const N_PARTICLE_COUNT: u32 = 17u;   // quanta under the node
 const N_PARENT: u32 = 18u;
 
-// Group 0: uniforms + boson tree nodes (atomic) + counter + visitor flags
+// Group 0: uniforms + quantum tree nodes (atomic) + counter + visitor flags
 @group(0) @binding(0) var<uniform> u: SimUniforms;
-@group(0) @binding(1) var<storage, read_write> bosonTree: array<atomic<u32>>;
-@group(0) @binding(2) var<storage, read_write> bosonNodeCounter: atomic<u32>;
-@group(0) @binding(3) var<storage, read_write> bosonVisitorFlags: array<atomic<u32>>;
+@group(0) @binding(1) var<storage, read_write> quantumTree: array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> quantumNodeCounter: atomic<u32>;
+@group(0) @binding(3) var<storage, read_write> quantumVisitorFlags: array<atomic<u32>>;
 
 // Group 1: photon pool (packed)
 @group(1) @binding(0) var<storage, read_write> photons: array<Photon>;
@@ -50,24 +50,24 @@ const N_PARENT: u32 = 18u;
 // ── Atomic node accessors ──
 
 fn nodeF32(nodeIdx: u32, field: u32) -> f32 {
-    return bitcast<f32>(atomicLoad(&bosonTree[nodeIdx * NODE_WORDS + field]));
+    return bitcast<f32>(atomicLoad(&quantumTree[nodeIdx * NODE_WORDS + field]));
 }
 
 fn nodeU32(nodeIdx: u32, field: u32) -> u32 {
-    return atomicLoad(&bosonTree[nodeIdx * NODE_WORDS + field]);
+    return atomicLoad(&quantumTree[nodeIdx * NODE_WORDS + field]);
 }
 
 fn setNodeF32(nodeIdx: u32, field: u32, val: f32) {
-    atomicStore(&bosonTree[nodeIdx * NODE_WORDS + field], bitcast<u32>(val));
+    atomicStore(&quantumTree[nodeIdx * NODE_WORDS + field], bitcast<u32>(val));
 }
 
 fn setNodeU32(nodeIdx: u32, field: u32, val: u32) {
-    atomicStore(&bosonTree[nodeIdx * NODE_WORDS + field], val);
+    atomicStore(&quantumTree[nodeIdx * NODE_WORDS + field], val);
 }
 
 // Shared BH gravity force: F = massFactor * nodeMass / (r^2 + softening)^{3/2} * r_hat
 fn bhGravForce(dx: f32, dy: f32, nodeMass: f32, massFactor: f32) -> vec2f {
-    let rSq = dx * dx + dy * dy + BOSON_SOFTENING_SQ;
+    let rSq = dx * dx + dy * dy + QUANTUM_SOFTENING_SQ;
     let invRSq = 1.0 / rSq;
     let f = massFactor * nodeMass * sqrt(invRSq) * invRSq;
     return vec2f(dx * f, dy * f);
@@ -75,16 +75,16 @@ fn bhGravForce(dx: f32, dy: f32, nodeMass: f32, massFactor: f32) -> vec2f {
 
 // Shared BH Coulomb force: F = -q_self * Q_node / (r^2 + softening)^{3/2} * r_hat
 fn bhCoulombForce(dx: f32, dy: f32, nodeCharge: f32, scale: f32) -> vec2f {
-    let rSq = dx * dx + dy * dy + BOSON_SOFTENING_SQ;
+    let rSq = dx * dx + dy * dy + QUANTUM_SOFTENING_SQ;
     let invRSq = 1.0 / rSq;
     let f = scale * nodeCharge * sqrt(invRSq) * invRSq;
     return vec2f(dx * f, dy * f);
 }
 
-// Mutual gravitational interaction between bosons via BH tree walk.
+// Mutual gravitational interaction between quanta via BH tree walk.
 // GR receiver factors: 2 for photons (null geodesic), 1+v^2 for pions (massive).
 @compute @workgroup_size(64)
-fn applyBosonBosonGravity(@builtin(global_invocation_id) gid: vec3u) {
+fn applyMutualQuantaGravity(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
     let phN = atomicLoad(&phCount);
     let piN = atomicLoad(&piCount);
@@ -108,7 +108,7 @@ fn applyBosonBosonGravity(@builtin(global_invocation_id) gid: vec3u) {
         grFactor = 1.0 + vSq; // massive: 1+v^2
     }
 
-    // BH tree walk of boson tree
+    // BH tree walk of quantum tree
     let massFactor = grFactor * dt;
     var kick = vec2f(0.0);
 
@@ -131,7 +131,7 @@ fn applyBosonBosonGravity(@builtin(global_invocation_id) gid: vec3u) {
         let size = nodeF32(nIdx, N_MAX_X) - nodeF32(nIdx, N_MIN_X);
         let isDivided = bitcast<i32>(nodeU32(nIdx, N_NW)) != NONE;
 
-        if (!isDivided || size * size < BOSON_THETA_SQ * dSq) {
+        if (!isDivided || size * size < QUANTUM_THETA_SQ * dSq) {
             kick += bhGravForce(dx, dy, nodeMass, massFactor);
         } else if (top + 4 <= 48) {
             // Two to four children fill the first slots (tree-build.wgsl)
@@ -181,7 +181,7 @@ fn applyPionPionCoulomb(@builtin(global_invocation_id) gid: vec3u) {
     let by = piState.posY;
     let scale = -piState.charge * dt / max(piState.mass, EPSILON);   // dw/dt = F/m
 
-    // BH tree walk of boson tree using charge aggregates
+    // BH tree walk of quantum tree using charge aggregates
     var kick = vec2f(0.0);
     var stack: array<u32, 48>;
     var top: i32 = 0;
@@ -202,7 +202,7 @@ fn applyPionPionCoulomb(@builtin(global_invocation_id) gid: vec3u) {
         let size = nodeF32(nIdx, N_MAX_X) - nodeF32(nIdx, N_MIN_X);
         let isDivided = bitcast<i32>(nodeU32(nIdx, N_NW)) != NONE;
 
-        if (!isDivided || size * size < BOSON_THETA_SQ * dSq) {
+        if (!isDivided || size * size < QUANTUM_THETA_SQ * dSq) {
             kick += bhCoulombForce(dx, dy, nodeCharge, scale);
         } else if (top + 4 <= 48) {
             // Two to four children fill the first slots (tree-build.wgsl)
@@ -221,17 +221,17 @@ fn applyPionPionCoulomb(@builtin(global_invocation_id) gid: vec3u) {
 // Pairwise scan over pion pool (pions + leptons, PION_POOL_CAP entries).
 /** A pion or lepton that can annihilate: alive, charged, past the minimum age. */
 fn annihilable(p: Pion) -> bool {
-    return (p.flags & 1u) != 0u && abs(p.charge) >= EPSILON && p.age >= BOSON_MIN_AGE_TIME;
+    return (p.flags & 1u) != 0u && abs(p.charge) >= EPSILON && p.age >= QUANTUM_MIN_AGE_TIME;
 }
 
 /**
  * Pion i's partner: the lowest-index pion above it of the same kind (pion + pion or lepton
- * + lepton) and opposite charge within reach, found through the bosons' tree, or NO_PARTNER.
+ * + lepton) and opposite charge within reach, found through the quanta' tree, or NO_PARTNER.
  * The pool scan this replaces took the same one.
  */
 const NO_PARTNER: u32 = 0xFFFFFFFFu;
 fn annihilationPartner(i: u32, pi1: Pion, piN: u32) -> u32 {
-    let reach = sqrt(BOSON_SOFTENING_SQ);
+    let reach = sqrt(QUANTUM_SOFTENING_SQ);
     var best = NO_PARTNER;
     var stack: array<u32, 48>;
     stack[0] = 0u;
@@ -243,14 +243,14 @@ fn annihilationPartner(i: u32, pi1: Pion, piN: u32) -> u32 {
             pi1.posY + reach < nodeF32(nIdx, N_MIN_Y) || pi1.posY - reach > nodeF32(nIdx, N_MAX_Y)) { continue; }
         if (bitcast<i32>(nodeU32(nIdx, N_NW)) == NONE) {
             let id = nodeU32(nIdx, N_PARTICLE_IDX);
-            if (bitcast<i32>(id) < 0 || (id & BOSON_PION_TAG) == 0u) { continue; }
-            let j = id & ~BOSON_PION_TAG;
+            if (bitcast<i32>(id) < 0 || (id & QUANTUM_PION_TAG) == 0u) { continue; }
+            let j = id & ~QUANTUM_PION_TAG;
             if (j <= i || j >= piN || j >= best) { continue; }
             let pi2 = pions[j];
             if (!annihilable(pi2) || pi2.kind != pi1.kind || pi2.charge * pi1.charge > 0.0) { continue; }
             let dx = pi1.posX - pi2.posX;
             let dy = pi1.posY - pi2.posY;
-            if (dx * dx + dy * dy >= BOSON_SOFTENING_SQ) { continue; }
+            if (dx * dx + dy * dy >= QUANTUM_SOFTENING_SQ) { continue; }
             best = j;
         } else if (top + 4 <= 48) {
             for (var c = 0u; c < 4u; c++) {

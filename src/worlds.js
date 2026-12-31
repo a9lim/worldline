@@ -27,7 +27,7 @@ const SCENE_VIEW = {
 
 export const WORLDS = {
     lab: {
-        toggles: ['coulombEnabled', 'magneticEnabled', 'relativityEnabled', 'radiationEnabled'],
+        toggles: ['coulombEnabled', 'relativityEnabled', 'radiationEnabled'],
         settings: { extBz: 0.8, extElectric: 0.12, extElectricAngle: PI / 2 },
         modes: { collision: 'pass', boundary: 'loop', topology: 'torus' },
         speed: 16,

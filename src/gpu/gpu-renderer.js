@@ -1,7 +1,7 @@
 /**
- * @fileoverview GPURenderer — WebGPU instanced rendering for particles + bosons.
+ * @fileoverview GPURenderer — WebGPU instanced rendering for particles + quanta.
  *
- * Phase 1: particles. Phase 4: photon/pion boson rendering.
+ * Phase 1: particles. Phase 4: photon/pion quantum rendering.
  * Also: field overlays, heatmap, force arrows; world lines (plane-view trails
  * included) in the spacetime pass.
  *
@@ -9,7 +9,7 @@
  * dark mode uses additive blending ('lighter' equivalent, matching CPU Canvas 2D).
  * On theme change setTheme() swaps _pipeline / _photonPipeline / _pionPipeline.
  */
-import { fetchShader, getSharedPrefix, createBosonRenderPipelines, createFieldRenderPipeline, createHeatmapRenderPipeline, createArrowRenderPipeline, createTorqueRenderPipeline, createRingRenderPipeline, createGridRenderPipeline, createSpacetimeRenderPipelines } from './gpu-pipelines.js';
+import { fetchShader, getSharedPrefix, createQuantumRenderPipelines, createFieldRenderPipeline, createHeatmapRenderPipeline, createArrowRenderPipeline, createTorqueRenderPipeline, createRingRenderPipeline, createGridRenderPipeline, createSpacetimeRenderPipelines } from './gpu-pipelines.js';
 import { buildWGSLConstants, paletteRGB } from './gpu-constants.js';
 import { HEATMAP_SENSITIVITY, HEATMAP_MAX_ALPHA, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, WORLDLINE_LEN, WORLDLINE_DT } from '../config.js';
 
@@ -130,20 +130,20 @@ export default class GPURenderer {
         this._bindGroup = null;
         this._ready = false;
 
-        // Boson rendering (Phase 4): two pipeline pairs, active pointers swapped on theme change.
+        // Quantum rendering (Phase 4): two pipeline pairs, active pointers swapped on theme change.
         this._photonPipelineLight = null;
         this._photonPipelineDark = null;
         this._pionPipelineLight = null;
         this._pionPipelineDark = null;
         this._photonPipeline = null;
         this._pionPipeline = null;
-        this._bosonBindGroups = null;
-        this._bosonReady = false;
+        this._quantumBindGroups = null;
+        this._quantumReady = false;
 
         // Field overlay rendering (Phase 5)
         this._fieldRenderPipeline = null;
         this._fieldRenderBindGroups = {};
-        this._fieldRenderUniformBuffers = null; // per-field: { higgs, axion }
+        this._fieldRenderUniformBuffers = null; // per-field: { higgs, dilaton }
         this._fieldRenderReady = false;
 
         // Heatmap overlay rendering (Phase 5)
@@ -294,8 +294,8 @@ export default class GPURenderer {
         // --- Background grid: lab rulers and the domain edge ---
         await this._initGridRendering();
 
-        // --- Boson render pipelines (Phase 4) ---
-        await this._initBosonRendering();
+        // --- Quantum render pipelines (Phase 4) ---
+        await this._initQuantumRendering();
 
         // --- Arrow render pipeline (force/velocity vectors) ---
         await this._initArrowRendering();
@@ -306,7 +306,7 @@ export default class GPURenderer {
         // --- Ring render pipeline (ergosphere and selection) ---
         await this._initRingRendering();
 
-        // --- The spacetime view: world lines, light cone, boson world lines ---
+        // --- The spacetime view: world lines, light cone, quantum world lines ---
         await this._initSpacetimeRendering();
     }
 
@@ -357,11 +357,11 @@ export default class GPURenderer {
             const fs = this.frameBuffers.frameState;
             const line = [[2, b.wlData], [3, b.wlMeta], [4, b.particleState], [10, fs]];
             this._spacetime = {
-                line: p.line, cone: p.cone, boson: p.boson, pierce: p.pierce, event: p.event,
+                line: p.line, cone: p.cone, quantum: p.quantum, pierce: p.pierce, event: p.event,
                 keep: p.keep, scan: p.scan, write: p.write, counts: lists.counts, args: lists.args,
                 lineGroup: group(p.line, 'spacetimeLines', [[5, b.color], [18, lists.verts]]),
                 coneGroup: group(p.cone, 'spacetimeCone', line),
-                bosonGroup: group(p.boson, 'spacetimeBosons', [[6, b.photonPool], [7, b.phCount], [8, b.pionPool], [9, b.piCount], [10, fs]]),
+                quantumGroup: group(p.quantum, 'spacetimeQuanta', [[6, b.photonPool], [7, b.phCount], [8, b.pionPool], [9, b.piCount], [10, fs]]),
                 pierceGroup: group(p.pierce, 'spacetimePierce', [...line, [5, b.color], [11, b.particleAux]]),
                 future: p.future,
                 futureGroup: group(p.future, 'spacetimeFuture', [[3, b.wlMeta], [4, b.particleState], [5, b.color], [10, fs], [20, b.curves], [21, b.prescribedList]]),
@@ -464,8 +464,8 @@ export default class GPURenderer {
             pass.setBindGroup(0, sp.coneGroup);
             pass.draw(2 * (72 + 1), 6);   // four rings, two generators
         }
-        pass.setPipeline(sp.boson);
-        pass.setBindGroup(0, sp.bosonGroup);
+        pass.setPipeline(sp.quantum);
+        pass.setBindGroup(0, sp.quantumGroup);
         pass.draw(4, GPU_MAX_PHOTONS + GPU_MAX_PIONS + GPU_MAX_LEPTONS);
         if (slots > 0 && _linesShown(st)) {
             pass.setPipeline(sp.line);
@@ -546,29 +546,29 @@ export default class GPURenderer {
         }
     }
 
-    /** Create boson (photon + pion) render pipelines — both light and dark variants. */
-    async _initBosonRendering() {
+    /** Create quantum (photon + pion) render pipelines — both light and dark variants. */
+    async _initQuantumRendering() {
         let lightResult, darkResult;
         try {
             // Fetch shader + create module once; share it between the light and dark pipeline pairs
             // to avoid a redundant network fetch and GPU shader compilation.
             const wgslConstants = this._wgslConstants || '';
             const prefix = await getSharedPrefix(wgslConstants);
-            const bosonCode = await fetchShader('boson-render.wgsl', prefix);
-            const bosonModule = this.device.createShaderModule({ label: 'bosonRender', code: bosonCode });
+            const quantumCode = await fetchShader('quanta-render.wgsl', prefix);
+            const quantumModule = this.device.createShaderModule({ label: 'quantumRender', code: quantumCode });
 
             [lightResult, darkResult] = await Promise.all([
-                createBosonRenderPipelines(this.device, this.format, true,  wgslConstants, bosonModule),
-                createBosonRenderPipelines(this.device, this.format, false, wgslConstants, bosonModule),
+                createQuantumRenderPipelines(this.device, this.format, true,  wgslConstants, quantumModule),
+                createQuantumRenderPipelines(this.device, this.format, false, wgslConstants, quantumModule),
             ]);
         } catch (e) {
-            console.warn('[physsim] Boson render pipeline creation failed, skipping:', e.message);
+            console.warn('[physsim] Quantum render pipeline creation failed, skipping:', e.message);
             return;
         }
 
         if (!lightResult.photonPipeline || !lightResult.pionPipeline ||
             !darkResult.photonPipeline || !darkResult.pionPipeline) {
-            console.warn('[physsim] Boson render pipelines invalid, skipping');
+            console.warn('[physsim] Quantum render pipelines invalid, skipping');
             return;
         }
 
@@ -583,9 +583,9 @@ export default class GPURenderer {
 
         const b = this.buffers;
 
-        // Check that boson buffers exist (allocated lazily)
+        // Check that quantum buffers exist (allocated lazily)
         if (!b.photonPool || !b.pionPool) {
-            console.warn('[physsim] Boson buffers not yet allocated, skipping boson render init');
+            console.warn('[physsim] Quantum buffers not yet allocated, skipping quantum render init');
             return;
         }
 
@@ -595,7 +595,7 @@ export default class GPURenderer {
 
             // Group 0: camera uniforms
             const g0 = this.device.createBindGroup({
-                label: 'bosonRender_g0',
+                label: 'quantumRender_g0',
                 layout: bindGroupLayouts[0],
                 entries: [
                     { binding: 0, resource: { buffer: this.cameraBuffer } },
@@ -605,7 +605,7 @@ export default class GPURenderer {
 
             // Group 1: photon pool (packed) + phCount
             const g1 = this.device.createBindGroup({
-                label: 'bosonRender_g1',
+                label: 'quantumRender_g1',
                 layout: bindGroupLayouts[1],
                 entries: [
                     { binding: 0, resource: { buffer: b.photonPool } },
@@ -615,7 +615,7 @@ export default class GPURenderer {
 
             // Group 2: pion pool (packed) + piCount
             const g2 = this.device.createBindGroup({
-                label: 'bosonRender_g2',
+                label: 'quantumRender_g2',
                 layout: bindGroupLayouts[2],
                 entries: [
                     { binding: 0, resource: { buffer: b.pionPool } },
@@ -623,10 +623,10 @@ export default class GPURenderer {
                 ],
             });
 
-            this._bosonBindGroups = [g0, g1, g2];
-            this._bosonReady = true;
+            this._quantumBindGroups = [g0, g1, g2];
+            this._quantumReady = true;
         } catch (e) {
-            console.warn('[physsim] Boson bind group creation failed:', e.message);
+            console.warn('[physsim] Quantum bind group creation failed:', e.message);
         }
     }
 
@@ -899,7 +899,7 @@ export default class GPURenderer {
         if (!frame) {
             if (this._fieldRenderReady) {
                 if (opts.higgsField) this.drawFieldOverlay(pass, 'higgs', opts.higgsField);
-                if (opts.axionField) this.drawFieldOverlay(pass, 'axion', opts.axionField);
+                if (opts.dilatonField) this.drawFieldOverlay(pass, 'dilaton', opts.dilatonField);
             }
             if (this._heatmapRenderReady && opts.heatmapBuffers) {
                 this.drawHeatmapOverlay(pass, opts.heatmapBuffers, opts.heatmapOpts || {});
@@ -907,8 +907,8 @@ export default class GPURenderer {
         }
 
         // Photons, pions and leptons
-        if (this._bosonReady) {
-            const bgs = this._bosonBindGroups;
+        if (this._quantumReady) {
+            const bgs = this._quantumBindGroups;
             pass.setPipeline(this._photonPipeline);
             pass.setBindGroup(0, bgs[0]);
             pass.setBindGroup(1, bgs[1]);
@@ -983,7 +983,7 @@ export default class GPURenderer {
                         [7, enabledForces.yukawa],
                         [8, enabledForces.external],
                         [9, enabledForces.higgs],
-                        [10, enabledForces.axion],
+                        [10, enabledForces.dilaton],
                     ];
                     for (const [ft, enabled] of pairs) {
                         if (enabled) {
@@ -1046,8 +1046,8 @@ export default class GPURenderer {
                     if (enabledForces.gravity) torqueDraws.push({ slot: 2, type: 2, color: GPURenderer.torqueColors(this.isLight)[2] });
                     // contact: type 3, slot 3, brown (always active with bounce)
                     torqueDraws.push({ slot: 3, type: 3, color: GPURenderer.torqueColors(this.isLight)[3] });
-                    // superradiance: type 4, slot 5, indigo (requires axion + BH)
-                    if (enabledForces.axion && opts.blackHoleEnabled) torqueDraws.push({ slot: 5, type: 4, color: GPURenderer.torqueColors(this.isLight)[4] });
+                    // superradiance: type 4, slot 5, indigo (requires dilaton + BH)
+                    if (enabledForces.dilaton && opts.blackHoleEnabled) torqueDraws.push({ slot: 5, type: 4, color: GPURenderer.torqueColors(this.isLight)[4] });
                 } else if (this.showForce) {
                     torqueDraws.push({ slot: 4, type: 11, color: this.isLight ? _textLight : _textDark });
                 }
@@ -1103,7 +1103,7 @@ export default class GPURenderer {
             k.viridian,    // 7: yukawa
             k.graphite,    // 8: external
             k.sap,         // 9: higgs
-            k.indigo,      // 10: axion
+            k.indigo,      // 10: dilaton
         ];
     }
 
@@ -1134,15 +1134,15 @@ export default class GPURenderer {
         this._fieldRenderLayouts = bindGroupLayouts;
 
         // Separate uniform buffers per field to avoid writeBuffer race condition
-        // when both Higgs and Axion draw in the same render pass
+        // when both Higgs and Dilaton draw in the same render pass
         this._fieldRenderUniformBuffers = {
             higgs: this.device.createBuffer({
                 label: 'fieldRenderUniforms_higgs',
                 size: 128,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             }),
-            axion: this.device.createBuffer({
-                label: 'fieldRenderUniforms_axion',
+            dilaton: this.device.createBuffer({
+                label: 'fieldRenderUniforms_dilaton',
                 size: 128,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             }),
@@ -1171,7 +1171,7 @@ export default class GPURenderer {
 
     /**
      * Ensure field render bind group exists for a given field.
-     * @param {'higgs'|'axion'} which
+     * @param {'higgs'|'dilaton'} which
      * @param {GPUBuffer} fieldBuffer - the field array buffer from GPUPhysics
      */
     _ensureFieldRenderBG(which, fieldBuffer) {
@@ -1190,7 +1190,7 @@ export default class GPURenderer {
     /**
      * Draw field overlay for one field type.
      * @param {GPURenderPassEncoder} pass
-     * @param {'higgs'|'axion'} which
+     * @param {'higgs'|'dilaton'} which
      * @param {GPUBuffer} fieldBuffer
      */
     drawFieldOverlay(pass, which, fieldBuffer) {
@@ -1291,7 +1291,7 @@ export default class GPURenderer {
             this._pipeline = isLight ? this._pipelineLight : this._pipelineDark;
         }
 
-        // Swap boson pipelines.
+        // Swap quantum pipelines.
         if (this._photonPipelineLight && this._photonPipelineDark) {
             this._photonPipeline = isLight ? this._photonPipelineLight : this._photonPipelineDark;
             this._pionPipeline   = isLight ? this._pionPipelineLight   : this._pionPipelineDark;
@@ -1333,7 +1333,7 @@ export default class GPURenderer {
         for (const b of this._ringUniformBufs || []) b.destroy();
         if (this._fieldRenderUniformBuffers) {
             this._fieldRenderUniformBuffers.higgs.destroy();
-            this._fieldRenderUniformBuffers.axion.destroy();
+            this._fieldRenderUniformBuffers.dilaton.destroy();
         }
         _d(this._heatmapRenderUniformBuffer);
         this._arrowUniformBufs = this._torqueUniformBufs = this._ringUniformBufs = null;

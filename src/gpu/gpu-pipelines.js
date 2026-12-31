@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 228;
+const SHADER_VERSION = 229;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -114,7 +114,7 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     }
 
     // --- cacheDerived ---
-    // uniforms + particleState (rw) + derived (rw) + particleAux (rw) + axYukMod (rw) = 4 storage
+    // uniforms + particleState (rw) + derived (rw) + particleAux (rw) + dilatonSq (rw) = 4 storage
     const cacheDerived = await makePipeline('cacheDerived', 'cache-derived.wgsl', [
         ['uniform', 'storage', 'storage', 'storage', 'storage'],
     ]);
@@ -246,7 +246,7 @@ export async function createTreeBuildPipelines(device, wgslConstants = '', items
  * Create tree force (Barnes-Hut walk) compute pipeline.
  * Bind groups:
  *   Group 0: nodes (ro) + uniforms = 1 storage + 1 uniform
- *   Group 1: particleState + the tree's sorted keys + derived + axYukMod + the tree's body count = 5 storage
+ *   Group 1: particleState + the tree's sorted keys + derived + dilatonSq + the tree's body count = 5 storage
  *   Group 2: allForces (rw) = 1 storage
  *   Group 3: wlData (rw) + wlMeta (rw) = 2 storage
  *   Total: 10 storage buffers + 1 uniform
@@ -427,7 +427,7 @@ export async function createDeadGCPipeline(device, wgslConstants = '') {
 }
 
 /**
- * Create Phase 4 compute pipelines: world lines, clocks, 1PN, radiation, bosons, boson-tree.
+ * Create Phase 4 compute pipelines: world lines, clocks, 1PN, radiation, quanta, quanta-tree.
  */
 export async function createPhase4Pipelines(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
@@ -617,7 +617,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
 
     // ── Radiation (radiation.wgsl) ──
     // Group 0: uniforms
-    // Group 1: particleState (rw) + particleAux (ro) + derived (rw) + allForces (ro) + radiationState (rw) + axYukMod (ro) = 6
+    // Group 1: particleState (rw) + particleAux (ro) + derived (rw) + allForces (ro) + radiationState (rw) + dilatonSq (ro) = 6
     // Group 2: photonPool (rw) + phCount (rw) = 2
     // Group 3: pionPool (rw) + piCount (rw) = 2
     // Total: 10 storage buffers per stage
@@ -694,38 +694,38 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
         bindGroupLayouts: radLayouts,
     };
 
-    // ── Bosons (bosons.wgsl) ──
+    // ── Quanta (quanta.wgsl) ──
     // Group 0: uniforms + poolMgmt = 2
     // Group 1: particleState (rw) + particleAux (ro) = 2
     // Group 2: photonPool (rw) + phCount (rw) = 2
     // Group 3: pionPool (rw) + piCount (rw) = 2
     // Total: 8 storage buffers per stage
-    const bosonsCode = await fetchShader('bosons.wgsl', prefix);
-    const bosonsModule = device.createShaderModule({ label: 'bosons', code: bosonsCode });
+    const quantaCode = await fetchShader('quanta.wgsl', prefix);
+    const quantaModule = device.createShaderModule({ label: 'quanta', code: quantaCode });
 
     const bosG0 = device.createBindGroupLayout({
-        label: 'bosons_g0',
+        label: 'quanta_g0',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // poolMgmt
         ],
     });
     const bosG1 = device.createBindGroupLayout({
-        label: 'bosons_g1',
+        label: 'quanta_g1',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // particleState (rw)
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // particleAux (rw for encoder compat)
         ],
     });
     const bosG2 = device.createBindGroupLayout({
-        label: 'bosons_g2',
+        label: 'quanta_g2',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // photonPool
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // phCount
         ],
     });
     const bosG3 = device.createBindGroupLayout({
-        label: 'bosons_g3',
+        label: 'quanta_g3',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // pionPool
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // piCount
@@ -735,27 +735,27 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     const bosLayouts = [bosG0, bosG1, bosG2, bosG3];
     const bosPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: bosLayouts });
 
-    const bosonEntries = ['updatePhotons', 'updatePions', 'decayPions'];
-    const bosonPipelines = {};
-    for (const entry of bosonEntries) {
-        bosonPipelines[entry] = {
+    const quantumEntries = ['updatePhotons', 'updatePions', 'decayPions'];
+    const quantumPipelines = {};
+    for (const entry of quantumEntries) {
+        quantumPipelines[entry] = {
             pipeline: device.createComputePipeline({
                 label: entry, layout: bosPipelineLayout,
-                compute: { module: bosonsModule, entryPoint: entry },
+                compute: { module: quantaModule, entryPoint: entry },
             }),
             bindGroupLayouts: bosLayouts,
         };
     }
 
-    // ── Boson Tree Walk (bosons-tree-walk.wgsl) ──
+    // ── Quantum Tree Walk (quanta-tree-walk.wgsl) ──
     // Tree-accelerated lensing using main particle BH tree.
-    // Group 1 gains binding 2 (tree nodes buffer), everything else matches bosons.wgsl.
+    // Group 1 gains binding 2 (tree nodes buffer), everything else matches quanta.wgsl.
     const treePrefix = await getTreePrefix(wgslConstants);
-    const bosonsTreeCode = await fetchShader('bosons-tree-walk.wgsl', treePrefix);
-    const bosonsTreeModule = device.createShaderModule({ label: 'bosonsTreeWalk', code: bosonsTreeCode });
+    const quantaTreeCode = await fetchShader('quanta-tree-walk.wgsl', treePrefix);
+    const quantaTreeModule = device.createShaderModule({ label: 'quantaTreeWalk', code: quantaTreeCode });
 
     const bosTreeG1 = device.createBindGroupLayout({
-        label: 'bosonsTree_g1',
+        label: 'quantaTree_g1',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // particleState (rw)
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },           // particleAux (rw)
@@ -765,40 +765,40 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     const bosTreeLayouts = [bosG0, bosTreeG1, bosG2, bosG3];
     const bosTreePipelineLayout = device.createPipelineLayout({ bindGroupLayouts: bosTreeLayouts });
 
-    const bosonTreeWalkEntries = ['updatePhotonsTree', 'updatePionsTree'];
-    for (const entry of bosonTreeWalkEntries) {
-        bosonPipelines[entry] = {
+    const quantumTreeWalkEntries = ['updatePhotonsTree', 'updatePionsTree'];
+    for (const entry of quantumTreeWalkEntries) {
+        quantumPipelines[entry] = {
             pipeline: device.createComputePipeline({
                 label: entry, layout: bosTreePipelineLayout,
-                compute: { module: bosonsTreeModule, entryPoint: entry },
+                compute: { module: quantaTreeModule, entryPoint: entry },
             }),
             bindGroupLayouts: bosTreeLayouts,
         };
     }
 
-    // ── Boson absorption (boson-absorb.wgsl) ──
-    // Claim passes (one thread per boson, pairwise or tree) and the per-body gather.
+    // ── Quantum absorption (quanta-absorb.wgsl) ──
+    // Claim passes (one thread per quantum, pairwise or tree) and the per-body gather.
     // Group 0: uniforms + absorbClaims = 1
     // Group 1: particleState + particleAux + tree nodes + ghostOriginalIdx = 4
     // Group 2: photonPool + phCount = 2
     // Group 3: pionPool + piCount = 2
     // Total: 9 storage buffers per stage
-    const absorbCode = await fetchShader('boson-absorb.wgsl', treePrefix);
-    const absorbModule = device.createShaderModule({ label: 'bosonAbsorb', code: absorbCode });
+    const absorbCode = await fetchShader('quanta-absorb.wgsl', treePrefix);
+    const absorbModule = device.createShaderModule({ label: 'quantumAbsorb', code: absorbCode });
     const storageEntries = (n) => Array.from({ length: n }, (_, i) =>
         ({ binding: i, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }));
     const absorbG0 = device.createBindGroupLayout({
-        label: 'bosonAbsorb_g0',
+        label: 'quantumAbsorb_g0',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // absorbClaims
         ],
     });
-    const absorbG1 = device.createBindGroupLayout({ label: 'bosonAbsorb_g1', entries: storageEntries(4) });
+    const absorbG1 = device.createBindGroupLayout({ label: 'quantumAbsorb_g1', entries: storageEntries(4) });
     const absorbLayouts = [absorbG0, absorbG1, bosG2, bosG3];
     const absorbPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: absorbLayouts });
     for (const entry of ['claimPhotons', 'claimPhotonsTree', 'claimPions', 'claimPionsTree', 'applyAbsorption']) {
-        bosonPipelines[entry] = {
+        quantumPipelines[entry] = {
             pipeline: device.createComputePipeline({
                 label: entry, layout: absorbPipelineLayout,
                 compute: { module: absorbModule, entryPoint: entry },
@@ -807,32 +807,32 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
         };
     }
 
-    // ── Boson Tree walks (boson-tree.wgsl; tree-build.wgsl builds the tree) ──
-    // Group 0: uniforms + bosonTreeNodes (atomic) + bosonTreeCounter + bosonVisitorFlags = 4 (1 uniform + 3 storage)
+    // ── Quantum Tree walks (quanta-tree.wgsl; tree-build.wgsl builds the tree) ──
+    // Group 0: uniforms + quantumTreeNodes (atomic) + quantumTreeCounter + quantumVisitorFlags = 4 (1 uniform + 3 storage)
     // Group 1: photonPool (rw) + phCount (rw) = 2
     // Group 2: pionPool (rw) + piCount (rw) = 2
     // Total: 3 groups, 7 storage buffers per stage
-    const bosonTreeCode = await fetchShader('boson-tree.wgsl', prefix);
-    const bosonTreeModule = device.createShaderModule({ label: 'bosonTree', code: bosonTreeCode });
+    const quantumTreeCode = await fetchShader('quanta-tree.wgsl', prefix);
+    const quantumTreeModule = device.createShaderModule({ label: 'quantumTree', code: quantumTreeCode });
 
     const btG0 = device.createBindGroupLayout({
-        label: 'bosonTree_g0',
+        label: 'quantumTree_g0',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },  // bosonTreeNodes (atomic)
-            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },  // bosonTreeCounter
-            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },  // bosonVisitorFlags
+            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },  // quantumTreeNodes (atomic)
+            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },  // quantumTreeCounter
+            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },  // quantumVisitorFlags
         ],
     });
     const btG1 = device.createBindGroupLayout({
-        label: 'bosonTree_g1',
+        label: 'quantumTree_g1',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // photonPool
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // phCount
         ],
     });
     const btG2 = device.createBindGroupLayout({
-        label: 'bosonTree_g2',
+        label: 'quantumTree_g2',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // pionPool
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // piCount
@@ -842,23 +842,23 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     const btLayouts = [btG0, btG1, btG2];
     const btPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: btLayouts });
 
-    const bosonTreeEntries = [
-        'applyBosonBosonGravity',
+    const quantumTreeEntries = [
+        'applyMutualQuantaGravity',
         'applyPionPionCoulomb', 'proposePions', 'annihilatePions',
     ];
-    const bosonTreePipelines = {};
-    for (const entry of bosonTreeEntries) {
-        bosonTreePipelines[entry] = {
+    const quantumTreePipelines = {};
+    for (const entry of quantumTreeEntries) {
+        quantumTreePipelines[entry] = {
             pipeline: device.createComputePipeline({
                 label: entry, layout: btPipelineLayout,
-                compute: { module: bosonTreeModule, entryPoint: entry },
+                compute: { module: quantumTreeModule, entryPoint: entry },
             }),
             bindGroupLayouts: btLayouts,
         };
     }
 
     // ── Kugelblitz Collapse (kugelblitz.wgsl) ──
-    // Groups 0-2: same as boson tree (uniforms + tree + photons + pions)
+    // Groups 0-2: same as quantum tree (uniforms + tree + photons + pions)
     // Group 3: kbEvents (rw) + kbCounter (rw) = 2 storage
     const kbCode = await fetchShader('kugelblitz.wgsl', prefix);
     const kbModule = device.createShaderModule({ label: 'kugelblitz', code: kbCode });
@@ -885,14 +885,14 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
         advanceClocks, applyPrescribed,
         compute1PN, vvKick1PN, compute1PNTree,
         larmorRadiation, hawkingRadiation, pionEmission, schwingerDischarge, flushRetiredRadiation,
-        ...bosonPipelines,
-        ...bosonTreePipelines,
+        ...quantumPipelines,
+        ...quantumTreePipelines,
         checkKugelblitz,
     };
 }
 
 /**
- * Create boson render pipelines (boson-render.wgsl).
+ * Create quantum render pipelines (quanta-render.wgsl).
  * Two render pipelines: photon rendering + pion rendering.
  * Group 0: camera uniforms
  * Group 1: photonPool (ro) + phCount (ro) = 2 (was 5)
@@ -902,30 +902,30 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
  *   When provided the fetch + createShaderModule are skipped, saving one network round-trip
  *   and one GPU compilation for the light/dark pipeline pair.
  */
-export async function createBosonRenderPipelines(device, format, isLight, wgslConstants = '', sharedModule = null) {
+export async function createQuantumRenderPipelines(device, format, isLight, wgslConstants = '', sharedModule = null) {
     let module = sharedModule;
     if (!module) {
         const prefix = await getSharedPrefix(wgslConstants);
-        const code = await fetchShader('boson-render.wgsl', prefix);
-        module = device.createShaderModule({ label: 'bosonRender', code });
+        const code = await fetchShader('quanta-render.wgsl', prefix);
+        module = device.createShaderModule({ label: 'quantumRender', code });
     }
 
     const g0 = device.createBindGroupLayout({
-        label: 'bosonRender_g0',
+        label: 'quantumRender_g0',
         entries: [
             { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
             { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }, // frameState
         ],
     });
     const g1 = device.createBindGroupLayout({
-        label: 'bosonRender_g1',
+        label: 'quantumRender_g1',
         entries: [
             { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }, // photonPool
             { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }, // phCount
         ],
     });
     const g2 = device.createBindGroupLayout({
-        label: 'bosonRender_g2',
+        label: 'quantumRender_g2',
         entries: [
             { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }, // pionPool
             { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }, // piCount
@@ -935,7 +935,7 @@ export async function createBosonRenderPipelines(device, format, isLight, wgslCo
     const bindGroupLayouts = [g0, g1, g2];
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts });
 
-    // Boson fragment shader outputs premultiplied alpha: use 'one' for srcFactor
+    // Quantum fragment shader outputs premultiplied alpha: use 'one' for srcFactor
     const blendState = isLight
         ? {
             color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
@@ -962,7 +962,7 @@ export async function createBosonRenderPipelines(device, format, isLight, wgslCo
         layout: pipelineLayout,
         vertex: { module, entryPoint: 'vertexPion' },
         fragment: {
-            module, entryPoint: 'fragmentBoson',
+            module, entryPoint: 'fragmentQuantum',
             targets: [{ format, blend: blendState }],
         },
         primitive: { topology: 'triangle-strip' },
@@ -1067,16 +1067,16 @@ export async function createFieldDepositPipelines(device, wgslConstants = '') {
     const bindGroupLayouts = [group0Layout, group1Layout];
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts });
 
-    // Superradiance needs axYukMod (group 2) for stimulated amplification (φ²)
+    // Superradiance needs dilatonSq (group 2) for stimulated amplification (φ²)
     const group2Layout = device.createBindGroupLayout({
         label: 'fieldDeposit_group2',
         entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // axYukMod
+            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // dilatonSq
         ],
     });
     const srLayout = device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout, group2Layout] });
 
-    const baseEntryPoints = ['depositHiggsSource', 'depositAxionSource', 'depositThermal', 'depositMass', 'finalizeDeposit', 'finalizeDepositAdd'];
+    const baseEntryPoints = ['depositHiggsSource', 'depositDilatonSource', 'depositThermal', 'depositMass', 'finalizeDeposit', 'finalizeDepositAdd'];
     const pipelines = {};
     for (const entry of baseEntryPoints) {
         pipelines[entry] = device.createComputePipeline({
@@ -1126,7 +1126,7 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
     const gradBindGroupLayouts = [gradGroup0Layout];
     const gradPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: gradBindGroupLayouts });
 
-    const evolveEntries = ['higgsHalfKick', 'axionHalfKick', 'fieldDrift', 'hubbleFriction', 'higgsLangevin'];
+    const evolveEntries = ['higgsHalfKick', 'dilatonHalfKick', 'fieldDrift', 'hubbleFriction', 'higgsLangevin'];
     const pipelines = {};
     for (const entry of evolveEntries) {
         pipelines[entry] = device.createComputePipeline({
@@ -1148,7 +1148,7 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
  * Bind groups:
  *   Group 0: particleState (rw) + particleAux (ro) + derived (rw) = 3
  *   Group 1: field arrays (6 ro)
- *   Group 2: allForces (rw) + axYukMod (rw) = 2
+ *   Group 2: allForces (rw) + dilatonSq (rw) = 2
  *   Group 3: fieldUniforms = uniform
  *   Total: 9 storage buffers per stage
  */
@@ -1173,9 +1173,9 @@ export async function createFieldForcesPipelines(device, wgslConstants = '') {
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // higgsField (rw for encoder compat)
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // higgsGradX (rw for encoder compat)
             { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // higgsGradY (rw for encoder compat)
-            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // axionField (rw for encoder compat)
-            { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // axionGradX (rw for encoder compat)
-            { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // axionGradY (rw for encoder compat)
+            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // dilatonField (rw for encoder compat)
+            { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // dilatonGradX (rw for encoder compat)
+            { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // dilatonGradY (rw for encoder compat)
         ],
     });
 
@@ -1201,12 +1201,12 @@ export async function createFieldForcesPipelines(device, wgslConstants = '') {
         label: 'applyHiggsForces', layout: pipelineLayout,
         compute: { module, entryPoint: 'applyHiggsForces' },
     });
-    const applyAxionForces = device.createComputePipeline({
-        label: 'applyAxionForces', layout: pipelineLayout,
-        compute: { module, entryPoint: 'applyAxionForces' },
+    const applyDilatonForces = device.createComputePipeline({
+        label: 'applyDilatonForces', layout: pipelineLayout,
+        compute: { module, entryPoint: 'applyDilatonForces' },
     });
 
-    return { applyHiggsForces, applyAxionForces, bindGroupLayouts };
+    return { applyHiggsForces, applyDilatonForces, bindGroupLayouts };
 }
 
 /**
@@ -1527,14 +1527,14 @@ export async function createExtremalPipeline(device, wgslConstants = '') {
     return { pipeline, bindGroupLayouts };
 }
 
-/** Create compute pipeline for active boson indirect dispatch sizing. */
-export async function createBosonDispatchArgsPipeline(device, wgslConstants = '') {
+/** Create compute pipeline for active quantum indirect dispatch sizing. */
+export async function createQuantumDispatchArgsPipeline(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
     const code = await fetchShader('dispatch-args.wgsl', prefix);
-    const module = device.createShaderModule({ label: 'bosonDispatchArgs', code });
+    const module = device.createShaderModule({ label: 'quantumDispatchArgs', code });
 
     const bindGroupLayout = device.createBindGroupLayout({
-        label: 'bosonDispatchArgs_g0',
+        label: 'quantumDispatchArgs_g0',
         entries: [
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
             { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
@@ -1543,9 +1543,9 @@ export async function createBosonDispatchArgsPipeline(device, wgslConstants = ''
     });
 
     const pipeline = device.createComputePipeline({
-        label: 'buildBosonDispatchArgs',
+        label: 'buildQuantumDispatchArgs',
         layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
-        compute: { module, entryPoint: 'buildBosonDispatchArgs' },
+        compute: { module, entryPoint: 'buildQuantumDispatchArgs' },
     });
 
     return { pipeline, bindGroupLayout };
@@ -1859,8 +1859,8 @@ export async function createHitTestPipeline(device, wgslConstants = '') {
  *   statsPE:     @workgroup_size(1)  — O(N²) PE + Darwin field energy
  *   statsField:  @workgroup_size(64) — Scalar field energy + momentum
  *   statsPFISel: @workgroup_size(1)  — PFI + selected particle copy
- * Group 0: uniforms, particleState(ro), derived(ro), allForces(ro), stats(rw), axYukMod(ro).
- * Group 1: higgs field(ro), higgs fieldDot(ro), axion field(ro), axion fieldDot(ro).
+ * Group 0: uniforms, particleState(ro), derived(ro), allForces(ro), stats(rw), dilatonSq(ro).
+ * Group 1: higgs field(ro), higgs fieldDot(ro), dilaton field(ro), dilaton fieldDot(ro).
  */
 export async function createComputeStatsPipeline(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
@@ -1901,11 +1901,11 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         });
     }
 
-    // The boson pools in the ledger (boson-ledger.wgsl): photonPool, pionPool, cosmoAccum, stats
-    const ledgerCode = await fetchShader('boson-ledger.wgsl', prefix);
-    const ledgerModule = device.createShaderModule({ label: 'bosonLedger', code: ledgerCode });
+    // The pools of quanta in the ledger (quanta-ledger.wgsl): photonPool, pionPool, cosmoAccum, stats
+    const ledgerCode = await fetchShader('quanta-ledger.wgsl', prefix);
+    const ledgerModule = device.createShaderModule({ label: 'quantumLedger', code: ledgerCode });
     const ledgerLayout = device.createBindGroupLayout({
-        label: 'bosonLedger_g0',
+        label: 'quantumLedger_g0',
         entries: [
             ...[0, 1, 2, 3, 4, 5, 6, 7].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } })),
             { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },   // a
@@ -1914,8 +1914,8 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
     const ledgerPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [ledgerLayout] });
     const ledger = {
         layout: ledgerLayout,
-        cull: device.createComputePipeline({ label: 'cullBosons', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'cullBosons' } }),
-        stats: device.createComputePipeline({ label: 'statsBosons', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'statsBosons' } }),
+        cull: device.createComputePipeline({ label: 'cullQuanta', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'cullQuanta' } }),
+        stats: device.createComputePipeline({ label: 'statsQuanta', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'statsQuanta' } }),
     };
 
     // The scalar fields' share (field-ledger.wgsl): uniforms, 4 field arrays, cosmoAccum
@@ -1936,20 +1936,20 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         compute: { module: fieldLedgerModule, entryPoint: 'fieldLedger' },
     });
 
-    // Boson pool compaction (boson-compact.wgsl): both pools, both counts, a scratch pool each
+    // Compaction of the pools of quanta (quanta-compact.wgsl): both pools, both counts, a scratch pool each
     const compactModule = device.createShaderModule({
-        label: 'bosonCompact', code: await fetchShader('boson-compact.wgsl', prefix),
+        label: 'quantumCompact', code: await fetchShader('quanta-compact.wgsl', prefix),
     });
     const compactLayout = device.createBindGroupLayout({
-        label: 'bosonCompact_g0',
+        label: 'quantumCompact_g0',
         entries: [0, 1, 2, 3, 4, 5].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } })),
     });
     const compact = {
         layout: compactLayout,
         pipeline: device.createComputePipeline({
-            label: 'compactBosons',
+            label: 'compactQuanta',
             layout: device.createPipelineLayout({ bindGroupLayouts: [compactLayout] }),
-            compute: { module: compactModule, entryPoint: 'compactBosons' },
+            compute: { module: compactModule, entryPoint: 'compactQuanta' },
         }),
     };
 
@@ -2057,7 +2057,7 @@ export async function createGridRenderPipeline(device, format, wgslConstants = '
 
 /**
  * The spacetime view's passes (spacetime-render.wgsl): world lines, the selected body's
- * past light cone, and boson world lines. One module, three pipelines with auto layouts,
+ * past light cone, and quantum world lines. One module, three pipelines with auto layouts,
  * so each bind group carries only the buffers its entry point reads.
  */
 export async function createSpacetimeRenderPipelines(device, format, wgslConstants = '') {
@@ -2087,7 +2087,7 @@ export async function createSpacetimeRenderPipelines(device, format, wgslConstan
         line: make('spacetimeLines', 'vs_line'),
         cone: make('spacetimeCone', 'vs_cone', 'fs_cone'),
         event: make('spacetimeEvents', 'vs_event', 'fs_event'),
-        boson: make('spacetimeBosons', 'vs_boson'),
+        quantum: make('spacetimeQuanta', 'vs_quantum'),
         pierce: make('spacetimePierce', 'vs_pierce', 'fs_pierce'),
         future: make('spacetimeFuture', 'vs_future', 'fs_future', 'triangle-list'),
         seenRay: make('spacetimeSeenRay', 'vs_seenRay'),

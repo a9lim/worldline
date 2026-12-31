@@ -1,5 +1,5 @@
 // spacetime-render.wgsl — the spacetime view: world lines, the selected body's past light
-// cone, and boson world lines, under the present plane (src/spacetime.js).
+// cone, and quantum world lines, under the present plane (src/spacetime.js).
 //
 // The camera's view matrix takes (x, y, h) with h the time before the present (h ≤ 0) to
 // clip space, so these passes and the 2D ones share one projection. Lines are ribbons a
@@ -30,7 +30,7 @@
 //              camera, the far halfAng of each ring dashed
 //   vs_event   events × 4 (drawIndirect), triangle strip: an open circle at each event on a
 //              world line (a birth during the run, a death, a merge, a sudden kick)
-//   vs_boson   (MAX_PHOTONS + PION_POOL_CAP) × 4, triangle strip
+//   vs_quantum   (MAX_PHOTONS + PION_POOL_CAP) × 4, triangle strip
 //   vs_pierce  maxParticles × 4, triangle strip: where each world line crosses the
 //              observer's present, while the lab is boosting toward it or shows it tilted
 //   vs_future  prescribed bodies × 6·FUTURE_SEGS, triangle list: a prescribed body's known
@@ -1184,10 +1184,10 @@ fn fs_cone(in: VOut) -> @location(0) vec4<f32> {
     return vec4(in.color.rgb * a, a);
 }
 
-// ─── Bosons: light on 45° lines, pions and leptons on timelike ones ───
+// ─── Quanta: light on 45° lines, pions and leptons on timelike ones ───
 
 @vertex
-fn vs_boson(@builtin(vertex_index) vid: u32, @builtin(instance_index) idx: u32) -> VOut {
+fn vs_quantum(@builtin(vertex_index) vid: u32, @builtin(instance_index) idx: u32) -> VOut {
     if (params.tilt < 0.002) { return collapsed(); }
     var pos: vec2<f32>;
     var vel: vec2<f32>;
@@ -1250,7 +1250,7 @@ fn vs_boson(@builtin(vertex_index) vid: u32, @builtin(instance_index) idx: u32) 
     if (!o.observing && h < -1e-3 && underSheet(c)) { a *= mix(1.0, SEEN, params.tilt); }
     out.color = vec4(rgb, a);
     out.across = side * HALF_PX;
-    // Proper time from the emission: L/γ in all, for the beads of a massive boson
+    // Proper time from the emission: L/γ in all, for the beads of a massive quantum
     out.tau = select(NO_TAU, select(0.0, L * invGamma, end), invGamma > 0.0);
     out.pxPerTau = select(0.0, lenPx / max(L * invGamma, 1e-5), invGamma > 0.0);
     out.core = 0.55;

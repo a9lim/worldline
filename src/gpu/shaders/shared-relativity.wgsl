@@ -8,7 +8,7 @@ fn gammaFromW(w: vec2<f32>) -> f32 {
 
 // Rest-frame interval of a body's internal clock over lab interval dt.
 // Massive particles carry w = v when relativity is off, so they only dilate
-// with it on; bosons always carry true proper velocity (relOn = true).
+// with it on; quanta always carry true proper velocity (relOn = true).
 fn restFrameDt(dt: f32, w: vec2<f32>, relOn: bool) -> f32 {
     if (!relOn) { return dt; }
     return dt / gammaFromW(w);

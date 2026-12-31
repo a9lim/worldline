@@ -9,24 +9,36 @@
 
 export const TOGGLE_KEYS = Object.freeze([
     'gravityEnabled',
-    'bosonInterEnabled',
+    'quantaInterEnabled',
     'coulombEnabled',
-    'magneticEnabled',
-    'gravitomagEnabled',
     'relativityEnabled',
     'radiationEnabled',
     'blackHoleEnabled',
-    'spinOrbitEnabled',
     'onePNEnabled',
     'yukawaEnabled',
-    'axionEnabled',
+    'dilatonEnabled',
     'expansionEnabled',
     'higgsEnabled',
 ]);
 
+/**
+ * The sectors Relativity brings, with no switches of their own (a9, 2026-12-30): magnetism and
+ * gravitomagnetism are what Coulomb and Newton become in motion, and spin–orbit is their
+ * gradients' pull on spinning bodies. Without Relativity the laws are at rest-frame order, and
+ * only the external B_z acts magnetically.
+ */
+export function relativitySectors(s) {
+    const rel = !!s.relativityEnabled;
+    return {
+        magnetic: rel && !!s.coulombEnabled,
+        gravitomag: rel && !!s.gravityEnabled,
+        spinOrbit: rel && !!(s.coulombEnabled || s.gravityEnabled),
+    };
+}
+
 export const PARAMETER_KEYS = Object.freeze([
     'yukawaMu',
-    'axionMass',
+    'dilatonMass',
     'hubbleParam',
     'cosmoSchedule',
     'fieldDamping',
@@ -40,7 +52,7 @@ export const PARAMETER_KEYS = Object.freeze([
 
 export const GPU_PARAMETER_SLOTS = Object.freeze({
     yukawaMu: '_yukawaMu',
-    axionMass: '_axionMass',
+    dilatonMass: '_dilatonMass',
     hubbleParam: '_hubbleParam',
     cosmoSchedule: '_cosmoSchedule',
     fieldDamping: '_fieldDamping',

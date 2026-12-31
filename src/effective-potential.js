@@ -5,6 +5,7 @@
 import { TWO_PI, SOFTENING_SQ, BH_SOFTENING_SQ, YUKAWA_COUPLING, BOUND_LOOP, BH_PW_MIN_GAP, blackHoleRadialTerms } from './config.js';
 import { minImage } from './topology.js';
 import { drawPlotLabels } from './plot-labels.js';
+import { relativitySectors } from './physics-contract.js';
 
 const _PAL = window._PALETTE;
 const N_SAMPLES = 200;
@@ -53,7 +54,7 @@ export default class EffectivePotentialPlot {
         const physics = settings;
 
         // R12: Build toggle key and check if curve needs recomputation
-        const toggleKey = `${physics.gravityEnabled}${physics.coulombEnabled}${physics.magneticEnabled}${physics.gravitomagEnabled}${physics.yukawaEnabled}${physics.blackHoleEnabled}${Math.round(ref.mass * 100)}${Math.round(ref.charge * 100)}${Math.round(ref.angVel * 100)}`;
+        const toggleKey = `${physics.gravityEnabled}${physics.coulombEnabled}${physics.relativityEnabled}${physics.yukawaEnabled}${physics.blackHoleEnabled}${Math.round(ref.mass * 100)}${Math.round(ref.charge * 100)}${Math.round(ref.angVel * 100)}`;
 
         // Relative state (minimum-image for periodic boundaries)
         let dx, dy;
@@ -91,8 +92,7 @@ export default class EffectivePotentialPlot {
         // Toggle state
         const grav = physics.gravityEnabled;
         const coul = physics.coulombEnabled;
-        const mag = physics.magneticEnabled;
-        const gm = physics.gravitomagEnabled;
+        const { magnetic: mag, gravitomag: gm } = relativitySectors(physics);
         const yuk = physics.yukawaEnabled;
         const softSq = physics.blackHoleEnabled ? BH_SOFTENING_SQ : SOFTENING_SQ;
 

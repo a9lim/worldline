@@ -75,8 +75,8 @@ export const BH_SOFTENING_SQ = BH_SOFTENING * BH_SOFTENING;
 export const SHEET_THICKNESS = 8;
 export const SHEET_THICKNESS_SQ = SHEET_THICKNESS * SHEET_THICKNESS;
 export const BH_PW_MIN_GAP = 0.25;           // floor for Paczynski-Wiita horizon gap
-export const BOSON_SOFTENING_SQ = 4;         // photon/pion gravitational lensing
-export const BOSON_MIN_AGE = 1 / 32;         // lab time before a boson can be absorbed
+export const QUANTUM_SOFTENING_SQ = 4;         // photon/pion gravitational lensing
+export const QUANTUM_MIN_AGE = 1 / 32;         // lab time before a quantum can be absorbed
 
 // ── Particle Properties ──
 export const INERTIA_K = 0.4;                // I = (2/5)mr²
@@ -108,11 +108,11 @@ export function treeTheta(n) {
     const u = Math.log(Math.max(n, 1) / TREE_ON) / Math.log(TREE_FULL / TREE_ON);
     return THETA_MIN + (THETA_MAX - THETA_MIN) * Math.min(Math.max(u, 0), 1);
 }
-// The bosons' own tree has no pairwise alternative, so its opening angle does not move with the
-// body count: the boson tree walks keep THETA_MAX (BOSON_THETA_SQ in WGSL).
-export const BOSON_THETA_SQ = THETA_MAX * THETA_MAX;
+// The quanta' own tree has no pairwise alternative, so its opening angle does not move with the
+// body count: the quantum tree walks keep THETA_MAX (QUANTUM_THETA_SQ in WGSL).
+export const QUANTUM_THETA_SQ = THETA_MAX * THETA_MAX;
 
-// ── Radiation & Bosons ──
+// ── Radiation & Quanta ──
 // Pool culls: photons and leptons are removed after this lab-time age.
 // Non-physical (leptons are stable, photons don't expire); they bound the pools.
 export const PHOTON_CULL_AGE = 256;
@@ -123,7 +123,7 @@ export const LEPTON_CULL_AGE = 512;
 export const PION_HALF_LIFE = 32;         // pi0 rest-frame half-life (fast EM decay)
 export const CHARGED_PION_HALF_LIFE = 64; // pi+/- rest-frame half-life (slower weak decay)
 export const ELECTRON_MASS = 0.01;                // decay product mass for pi+/- -> e+/- + photon
-export const BOSON_CHARGE = 0.1;                  // magnitude of pion/lepton charge (tunable)
+export const CHARGE_QUANTUM = 0.1;                  // magnitude of pion/lepton charge (tunable)
 export const MAX_REJECTION_SAMPLES = 32;     // emission-direction rejection sampling cap
 export const ABERRATION_THRESHOLD = 1.001;   // min gamma for relativistic aberration
 
@@ -131,7 +131,7 @@ export const ABERRATION_THRESHOLD = 1.001;   // min gamma for relativistic aberr
 export const YUKAWA_COUPLING = 14;           // g² coupling strength (fixed)
 export const DEFAULT_PION_MASS = 0.15;       // mediator mass (inverse range), ~m_π/m_N
 
-// ── Scalar Fields (Higgs & Axion) ──
+// ── Scalar Fields (Higgs & Dilaton) ──
 export const SCALAR_FIELD_MAX = 2;           // field value clamp
 export const FIELD_EXCITATION_SIGMA = 2;     // Gaussian width in grid cells (merge wave packets)
 
@@ -141,17 +141,17 @@ export const HIGGS_MASS_FLOOR = 0.05;        // min |φ| for mass: m ≥ 0.05·b
 export const HIGGS_MASS_MAX_DELTA = 8;       // max mass change per unit time (prevents resonant throb)
 export const METRIC_PHI_CLAMP = 8;           // NaN guard on the GPU metric potential; e^{±2Φ} stays finite in f32
 
-export const DEFAULT_AXION_MASS = 0.05;      // m_a (oscillation frequency)
-export const AXION_COUPLING = 0.05;          // g in L = -(1+g·a)F²/4
-export const HIGGS_AXION_COUPLING = 0.01;    // λ in V_portal = ½λφ²a² (Higgs portal)
+export const DEFAULT_DILATON_MASS = 0.05;      // m_χ (oscillation frequency)
+export const DILATON_COUPLING = 0.05;          // g in L = -(1+g·a)F²/4
+export const HIGGS_DILATON_COUPLING = 0.01;    // λ in V_portal = ½λφ²a² (Higgs portal)
 
 // ── Emission ──
-export const SPAWN_OFFSET_MULTIPLIER = 1.5;  // emitted bosons start this many radii from the emitter
+export const SPAWN_OFFSET_MULTIPLIER = 1.5;  // emitted quanta start this many radii from the emitter
 export const SPAWN_OFFSET_FLOOR = 1;
 
 // ── Kugelblitz Collapse ──
-export const MIN_KUGELBLITZ_ENERGY = 0.2;    // minimum total boson energy for collapse (4 × MIN_MASS)
-export const MIN_KUGELBLITZ_COUNT = 4;       // minimum boson count in collapsing node
+export const MIN_KUGELBLITZ_ENERGY = 0.2;    // minimum total quantum energy for collapse (4 × MIN_MASS)
+export const MIN_KUGELBLITZ_COUNT = 4;       // minimum quantum count in collapsing node
 
 // ── World Lines and Clocks ──
 // Every particle records a world-line sample every WORLDLINE_DT of lab time into a

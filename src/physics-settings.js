@@ -3,31 +3,28 @@
 // Defaults match the checked state of the toggles in index.html. A configuration (a world's
 // opening, a save) reaches it through applyConfig(), the one path that writes the store, the
 // world, the modes, the speed and the view, and then has the controls show them.
-import { PI, DEFAULT_PION_MASS, DEFAULT_AXION_MASS, DEFAULT_HIGGS_MASS, DEFAULT_HUBBLE, SPEED_OPTIONS, colFromString, boundFromString, topoFromString } from './config.js';
+import { PI, DEFAULT_PION_MASS, DEFAULT_DILATON_MASS, DEFAULT_HIGGS_MASS, DEFAULT_HUBBLE, SPEED_OPTIONS, colFromString, boundFromString, topoFromString } from './config.js';
 
 export function createPhysicsSettings() {
     return {
         gravityEnabled: true,
-        bosonInterEnabled: false,
+        quantaInterEnabled: false,
         coulombEnabled: true,
-        magneticEnabled: true,
-        gravitomagEnabled: true,
         relativityEnabled: true,
         radiationEnabled: true,
         blackHoleEnabled: false,
-        spinOrbitEnabled: true,
         onePNEnabled: true,
         yukawaEnabled: false,
-        axionEnabled: false,
+        dilatonEnabled: false,
         expansionEnabled: false,
         higgsEnabled: false,
 
         bounceFriction: 0.4,
         yukawaMu: DEFAULT_PION_MASS,
-        axionMass: DEFAULT_AXION_MASS,
+        dilatonMass: DEFAULT_DILATON_MASS,
         hubbleParam: DEFAULT_HUBBLE,
         cosmoSchedule: 0,          // cosmology.js SCHEDULE_KEYS: the Friedmann closure
-        fieldDamping: 1,           // 0 turns off the fields' ether damping (Higgs 2m_H, axion g·m_a)
+        fieldDamping: 1,           // 0 turns off the fields' ether damping (Higgs 2m_H, dilaton g·m_χ)
         higgsMass: DEFAULT_HIGGS_MASS,
         // The Higgs quench's τ_Q (quench.js): the protocol a run follows, not a law of the
         // model, so saves leave it out with the field it shapes

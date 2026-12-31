@@ -585,7 +585,7 @@ fn main(
             af.f2 = vec4(accum.pnX, accum.pnY, 0.0, 0.0);  // spinCurv filled by spin-orbit pass
             af.f3 = vec4(0.0, 0.0, accum.yukX, accum.yukY);   // radiation.xy filled by Phase 4
             af.f4 = vec4(0.0, 0.0, 0.0, 0.0);           // external/higgs filled by later passes
-            af.f5 = vec4(0.0, 0.0, 0.0, 0.0);           // axion filled by later passes
+            af.f5 = vec4(0.0, 0.0, 0.0, 0.0);           // dilaton filled by later passes
             af.torques = vec4(0.0, accum.frameDrag, accum.tidal, 0.0);
             // NaN guard on B-field accumulators — corruption here propagates to Boris rotation + spin-orbit
             af.bFields = vec4(

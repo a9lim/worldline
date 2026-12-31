@@ -1,8 +1,8 @@
 # Worldline
 
 A relativistic many-body sandbox at a9l.im/worldline: charged, spinning bodies under gravity,
-electromagnetism, gravitomagnetism, Yukawa and two scalar fields, with black holes and boson
-pools, on a plate that tilts into spacetime. Vanilla ES modules on WebGPU (compute and instanced
+electromagnetism, gravitomagnetism, Yukawa and two scalar fields, with black holes and pools of
+quanta, on a plate that tilts into spacetime. Vanilla ES modules on WebGPU (compute and instanced
 rendering, no CPU fallback). A submodule of a9l.im; the root `AGENTS.md` covers the shared layer,
 design system, build and deployment. `docs/MODEL.md` is the physics and its known faults,
 `docs/ROADMAP.md` what's next, `about.md` the visitor's account.
@@ -128,12 +128,12 @@ tools/                   benchmarks, screenshots, colour-vision checks
   fixed order (CAS float accumulators were 40× slower and order-dependent); the lens list and the
   stats partials are prefix sums in slot order. Bitwise reproducibility of the whole step isn't
   pursued.
-- **The pools pack every frame** and every boson pass is sized by live counts; a pool full of live
-  bosons still drops a multi-product event's products.
+- **The pools pack every frame** and every pass over the quanta is sized by live counts; a pool full of live
+  quanta still drops a multi-product event's products.
 - **One render pass a frame:** on a tiled GPU each pass loads and stores the whole canvas, which
   cost more than the layers did. Light and dark are pipeline pairs over the shared inks; the accent
   marks only the selected body, its world line and cone, and the lens probe's star.
-- **Fields don't modulate the pair laws**, and the quadrupole sink and the bodies' pull from bosons
+- **Fields don't modulate the pair laws**, and the quadrupole sink and the bodies' pull from quanta
   are off, until each has an action (`docs/MODEL.md`): a wiring fix that switches on a defective
   coupling makes things worse.
 
@@ -142,7 +142,7 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - `SHADER_VERSION` is the shaders' only cache key (a query string on each fetch), so a WGSL edit
   without a bump serves stale shaders.
 - The toggle bits are written twice in `gpu-constants.js` (WGSL and JS), tree node layouts are
-  repeated in `boson-tree` and `kugelblitz.wgsl`, and `serialize()` maps the toggle bits back by
+  repeated in `quanta-tree` and `kugelblitz.wgsl`, and `serialize()` maps the toggle bits back by
   hand. A new toggle or parameter touches `physics-contract.js`, `physics-settings.js`, `ui.js` (and
   its markup), `i18n/strings.js` (en, ja), `setToggles()` and `serialize()`.
 - JS uniform writers follow WGSL member order (a slip reads wrong values, with no error); event
@@ -154,7 +154,7 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - WGSL: merges guard with `mass <= EPSILON` because pairs race; NaN guards precede global writes;
   premultiplied alpha; one buffer never fills two writable bindings of a dispatch; a dispatch can't
   read its indirect size from a buffer it writes.
-- Saves are `version: 2` (bodies with τ, θ and any curve; no fields, bosons or world lines). The
+- Saves are `version: 2` (bodies with τ, θ and any curve; no fields, quanta or world lines). The
   storage keys `geon-lang`, `geon-theme`, `nohair-quicksave` and `nohair-state.json` keep the sim's
   old names, because renaming them orphans visitors' state.
 - The mechanism is "signal delay" or "finite-speed propagation", and what a source acts from is

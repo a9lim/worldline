@@ -83,7 +83,7 @@ const REF_EN = {
 
 <h3>Field of a moving charge</h3>
 <p>$$\\mathbf{B} = \\frac{q\\,\\mathbf{v}\\times\\hat{\\mathbf{R}}}{R^2}$$</p>
-<p>with $\\hat{\\mathbf{R}}$ pointing from the charge to the field point (Biot–Savart, the low-speed limit). Parallel currents attract: two like charges moving side by side repel less than at rest, because their magnetic attraction cancels a fraction $v^2$ of the Coulomb repulsion. With Relativity on, the field is the full Liénard–Wiechert field $\\mathbf{B} = \\hat{\\mathbf{n}}\\times\\mathbf{E}$ from the charge's delayed state (see Special relativity).</p>
+<p>with $\\hat{\\mathbf{R}}$ pointing from the charge to the field point (Biot–Savart, the low-speed limit). Parallel currents attract: two like charges moving side by side repel less than at rest, because their magnetic attraction cancels a fraction $v^2$ of the Coulomb repulsion. Worldline uses the full Liénard–Wiechert field $\\mathbf{B} = \\hat{\\mathbf{n}}\\times\\mathbf{E}$ from the charge's delayed state, of which this is the leading term.</p>
 
 <h3>Magnetic dipoles</h3>
 <p>A spinning charged body is a magnetic dipole with moment $\\mu = q r^2\\omega/5$ (a uniformly charged sphere), perpendicular to the plane. Its field in the plane is $B_z = -\\mu/r^3$, and two dipoles side by side push apart with</p>
@@ -180,7 +180,7 @@ const REF_EN = {
 <p>A torus identifies opposite edges at equal lab time, which singles out the lab as a preferred frame. A traveller circling a torus of length $L$ at speed $v$ sees its own images, in its own frame, spaced $\\gamma L$ apart with clocks $\\gamma vL$ apart, and it meets the stay-at-home twin every lap, younger each time, without ever turning around (Barrow and Levin, 2001).</p>
 
 <h3>Limits</h3>
-<p>Trails, force arrows, the heatmap and the field overlays are lab-only. Bosons are drawn along straight paths back to their emission. On the Klein bottle and the projective plane only each body's primary image is drawn.</p>
+<p>Trails, force arrows, the heatmap and the field overlays are lab-only. Quanta are drawn along straight paths back to their emission. On the Klein bottle and the projective plane only each body's primary image is drawn.</p>
 `,
 
     'ref.lensing.title': 'Gravitational lensing',
@@ -229,7 +229,7 @@ const REF_EN = {
 <p>First post-Newtonian (1PN) corrections are the $O(v^2/c^2)$ terms of the two-body equations of motion beyond what the other force sectors already carry. They need Relativity, and each sector needs its own force.</p>
 
 <h3>Einstein–Infeld–Hoffmann: gravity</h3>
-<p>Needs Gravitomagnetic. The EIH equations give the relativistic perihelion advance,</p>
+<p>Needs Gravity. The EIH equations give the relativistic perihelion advance,</p>
 <p>$$\\Delta\\phi = \\frac{6\\pi M}{a(1-e^2)} \\text{ per orbit,}$$</p>
 <p>43 arcseconds per century for Mercury. Worldline splits the EIH acceleration in two. Its $\\mathbf{v}_1\\cdot\\mathbf{v}_2$ sector is the gravitomagnetic Lorentz force $4m\\,\\mathbf{v}\\times\\mathbf{B}_g$ of the moving mass's field, applied as a rotation. The rest is a direct force; with $\\mathbf{N}$ the unit vector from the source (mass $M$, velocity $\\mathbf{v}_2$) to the body (mass $m$, velocity $\\mathbf{v}_1$),</p>
 <p>$$\\mathbf{a} = \\frac{M}{r^2}\\Big\\{\\mathbf{N}\\Big[-v_1^2 - 2v_2^2 + \\tfrac{3}{2}(\\mathbf{N}\\cdot\\mathbf{v}_2)^2 + \\frac{5m+4M}{r}\\Big] + \\mathbf{v}_1\\big(4\\,\\mathbf{N}\\cdot\\mathbf{v}_1 - 3\\,\\mathbf{N}\\cdot\\mathbf{v}_2\\big) + 3\\,\\mathbf{v}_2\\,(\\mathbf{N}\\cdot\\mathbf{v}_2)\\Big\\}$$</p>
@@ -239,7 +239,7 @@ const REF_EN = {
 <p>There is no Darwin term. With Relativity on, charges interact through their Liénard–Wiechert fields, which contain the Darwin interaction and every higher order in $v$.</p>
 
 <h3>Bažański: gravity and electromagnetism together</h3>
-<p>Needs Gravitomagnetic and Coulomb. At order $Gq^2$ the two-body equations hold a static term that neither force contains alone. What remains of it beside the Liénard–Wiechert field is a radial force on body 1,</p>
+<p>Needs Gravity and Coulomb. At order $Gq^2$ the two-body equations hold a static term that neither force contains alone. What remains of it beside the Liénard–Wiechert field is a radial force on body 1,</p>
 <p>$$\\mathbf{F}_1 = \\frac{q_1 q_2(6m_1 + 5m_2) - (q_1^2 m_2 + q_2^2 m_1)}{r^3}\\,\\hat{\\mathbf{r}}$$</p>
 <p>with $\\hat{\\mathbf{r}}$ pointing toward body 2.</p>
 
@@ -298,20 +298,20 @@ const REF_EN = {
 <h3>Hoop conjecture</h3>
 <p>The threshold for collapse follows Thorne's hoop conjecture. In natural units ($G = c = 1$), a region of characteristic size $r$ containing total energy $E$ collapses when:</p>
 <p>$$E > \\frac{r}{2}$$</p>
-<p>The simulation detects this by walking the boson Barnes-Hut tree after aggregation. Each tree node stores the total source energy and bounding box size of its boson population. The smallest (deepest) node satisfying the threshold collapses first, preventing the entire boson population from collapsing when only a dense core qualifies.</p>
+<p>The simulation detects this by walking the quanta's Barnes–Hut tree after aggregation. Each tree node stores the total source energy and bounding box size of the quanta under it. The smallest (deepest) node satisfying the threshold collapses first, preventing the entire quantum population from collapsing when only a dense core qualifies.</p>
 
 <h3>Collapse resolution</h3>
 <p>All photons, pions, and leptons within the collapsing tree node are consumed and replaced by a single massive particle at the energy-weighted center of mass. The spawned particle inherits:</p>
 <ul>
-<li><b>Mass</b> = total boson energy (photon energy + relativistic $\\gamma m$ for massive bosons)</li>
-<li><b>Momentum</b> = vector sum of all consumed boson momenta</li>
+<li><b>Mass</b> = the quanta's total energy (photon energy + relativistic $\\gamma m$ for massive quanta)</li>
+<li><b>Momentum</b> = vector sum of the consumed quanta's momenta</li>
 <li><b>Charge</b> = sum of pion/lepton charges (photons contribute zero)</li>
-<li><b>Angular momentum</b> = orbital $L$ of the boson cloud about its center of mass</li>
+<li><b>Angular momentum</b> = orbital $L$ of the cloud of quanta about its center of mass</li>
 </ul>
-<p>The resulting particle follows normal physics — it becomes a black hole only if black hole mode is independently enabled. A minimum of 4 bosons and total energy $\\geq 0.2$ is required to prevent trivial collapses.</p>
+<p>The resulting particle follows normal physics — it becomes a black hole only if black hole mode is independently enabled. A minimum of 4 quanta and total energy $\\geq 0.2$ is required to prevent trivial collapses.</p>
 
 <h3>Activation</h3>
-<p>Kugelblitz collapse is active whenever both <b>Gravity</b> and <b>Boson Interaction</b> are enabled. It requires no separate toggle.</p>
+<p>Kugelblitz collapse is active whenever both <b>Gravity</b> and <b>Quanta interact</b> are enabled. It requires no separate toggle.</p>
 `,
 
     'ref.spinorbit.title': 'Spin-orbit coupling',
@@ -369,46 +369,32 @@ const REF_EN = {
 <p>The Yukawa form appears throughout physics: Debye screening in plasmas, screened Coulomb potentials in metals, and hypothetical fifth forces in modified gravity theories. Any massive scalar or vector boson exchange produces this characteristic exponential envelope.</p>
 `,
 
-    'ref.axion.title': 'Axion-like scalar field',
-    'ref.axion.body': `
-<p>The axion is a hypothetical particle originally proposed to solve the strong CP problem in quantum chromodynamics — the puzzle of why the strong force conserves CP symmetry despite having no reason to. It has since become a leading dark matter candidate.</p>
+    'ref.dilaton.title': 'Dilaton',
+    'ref.dilaton.body': `
+<p>A dilaton is a scalar field that sets the strength of a force where it stands. String theory has one, and any light one would make the fine-structure constant vary in space and time, which atomic-clock comparisons and the Oklo natural reactor bound tightly.</p>
 
-<h3>The dynamical field</h3>
-<p>The axion field $a(\\mathbf{x},t)$ lives on a 64×64 grid (CPU) or 128×128 grid (GPU), governed by the Klein-Gordon equation with a quadratic potential:</p>
-<p>$$\\frac{\\partial^2 a}{\\partial t^2} = \\nabla^2 a - m_a^2\\,a - \\gamma\\dot{a} + \\text{source}$$</p>
-<p>The potential $V(a) = \\frac{1}{2}m_a^2 a^2$ has its minimum at $a=0$ — unlike the Higgs, there is no symmetry breaking. The field oscillates around zero with frequency $m_a$, exactly as cosmological axion dark matter does. Damping $g\\,m_a\\dot{a}$ gives $Q = 1/g$, so the resonant buildup exactly compensates the coupling strength ($g \\cdot Q = 1$). In nature, the axion oscillation is essentially undamped (cosmological damping comes only from Hubble friction $3H\\dot{a}$).</p>
+<h3>The field</h3>
+<p>The field $\\chi(\\mathbf{x},t)$ lives on a 128×128 grid and obeys the Klein–Gordon equation with a quadratic potential:</p>
+<p>$$\\frac{\\partial^2 \\chi}{\\partial t^2} = \\nabla^2 \\chi - m_\\chi^2\\,\\chi - \\gamma\\dot{\\chi} + \\text{source}$$</p>
+<p>The potential $V(\\chi) = \\frac{1}{2}m_\\chi^2 \\chi^2$ has its minimum at $\\chi=0$, so unlike the Higgs there is no symmetry breaking, and the field oscillates about zero at frequency $m_\\chi$. Damping $g\\,m_\\chi\\dot{\\chi}$ gives $Q = 1/g$, so resonant buildup compensates the coupling ($g \\cdot Q = 1$); in an expanding universe Hubble friction $3H\\dot{\\chi}$ adds to it.</p>
 
-<h3>Scalar coupling to electromagnetism</h3>
-<p>The QCD axion's pseudoscalar coupling $a\\,F_{\\mu\\nu}\\tilde{F}^{\\mu\\nu} \\propto a\\,\\mathbf{E}\\cdot\\mathbf{B}$ vanishes identically in 2D, where $\\mathbf{E}$ lies in the plane and $\\mathbf{B}$ is perpendicular. Instead, this simulation uses the <em>scalar</em> coupling to the EM field invariant $F_{\\mu\\nu}F^{\\mu\\nu}$, which is non-zero in 2D and is physically motivated for axion-like particles (ALPs):</p>
-<p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\bigl(1 + g\\,a\\bigr)\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
-<p>This makes the fine structure constant position-dependent:</p>
-<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\alpha\\left(1 + g\\,a(\\mathbf{x})\\right)$$</p>
-<p>All electromagnetic forces — Coulomb, magnetic dipole, Biot-Savart — use the <em>local</em> coupling evaluated at each particle's position. Spatial variation in the field creates regions of stronger and weaker EM interaction.</p>
+<h3>Coupling to electromagnetism</h3>
+<p>The field multiplies the electromagnetic Lagrangian:</p>
+<p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\bigl(1 + g\\,\\chi\\bigr)\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
+<p>so the fine-structure constant depends on position:</p>
+<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\alpha\\left(1 + g\\,\\chi(\\mathbf{x})\\right)$$</p>
+<p>In nature every electromagnetic force would then depend on where it acts. Worldline doesn't yet scale the forces between charges (an earlier scaling ran opposite to this Lagrangian); the field acts on each charge through the charge's own self-energy, below.</p>
 
-<h3>Source and gradient force (EM)</h3>
-<p>From the $aF^2$ vertex, the axion field equation acquires a source proportional to the local EM field energy. For point charges, the dominant contribution is the Coulomb self-energy ($\\propto q^2$), which is what particles deposit via PQS (cubic B-spline) interpolation. The gradient force arises from the position-dependence of this self-energy in the axion background:</p>
-<p>$$\\text{source}_{\\text{EM}} = g\\,q^2, \\qquad \\mathbf{F}_{\\text{EM}} = +g\\,q^2\\,\\nabla a$$</p>
-<p>The coupling $g = 0.05$ compensates for the field's high quality factor ($Q = 1/g = 20$); in nature, $g \\sim \\alpha/f_a$ is fantastically small.</p>
+<h3>Source and gradient force</h3>
+<p>From the $\\chi F^2$ vertex the field is sourced by the local electromagnetic energy. For point charges the dominant part is the Coulomb self-energy ($\\propto q^2$), which bodies deposit by PQS (cubic B-spline) interpolation. The same self-energy, sitting in a varying field, gives the gradient force:</p>
+<p>$$\\text{source} = g\\,q^2, \\qquad \\mathbf{F} = +g\\,q^2\\,\\nabla \\chi$$</p>
+<p>The coupling $g = 0.05$ offsets the field's quality factor ($Q = 1/g = 20$). Matter and antimatter couple alike, since $q^2$ doesn't see the sign. Apart from a spinning black hole (below), a neutral body neither sources the field nor feels it.</p>
 
-<h3>Peccei–Quinn mechanism (Yukawa coupling)</h3>
-<p>When the Yukawa potential is also enabled, the axion field additionally couples to the strong sector via the Peccei–Quinn mechanism. The interaction Lagrangian is the pseudoscalar analog of the $aF^2$ EM coupling:</p>
-<p>$$\\mathcal{L}_{\\text{PQ}} = \\frac{a}{f_a}\\,\\frac{g_s^2}{32\\pi^2}\\,G_{\\mu\\nu}^a\\tilde{G}^{a\\mu\\nu}$$</p>
-<p>In QCD this couples the axion to the gluon topological charge density $G\\tilde{G}$. In this simulation, the strong sector is modeled by the Yukawa potential, so the coupling acts on the Yukawa interaction strength instead. Unlike the scalar EM coupling (same for matter and antimatter), this is a <em>pseudoscalar</em> coupling that flips sign under CP conjugation — the key signature that distinguishes matter from antimatter:</p>
-<p>$$\\text{source}_{\\text{PQ}} = \\pm g\\,m, \\qquad \\mathbf{F}_{\\text{PQ}} = \\pm g\\,m\\,\\nabla a$$</p>
-<p>where $+$ is for matter and $-$ for antimatter. The Yukawa coupling is locally modulated:</p>
-<p>$$g^2_{\\text{eff}} = g^2\\left(1 + ga\\right) \\text{ (matter)}, \\qquad g^2\\left(1 - ga\\right) \\text{ (antimatter)}$$</p>
-<p>At the vacuum $a = 0$, both are identical — CP is conserved. This is the Peccei–Quinn solution to the strong CP problem: the axion field dynamically relaxes to zero, eliminating the CP-violating parameter $\\theta$. When the field is displaced from vacuum (by particle sources, field excitations, or initial conditions), matter and antimatter experience different nuclear binding strengths.</p>
-
-<h3>Detection experiments</h3>
-<p>Several major experiments search for axion-photon conversion:</p>
-<ul>
-<li><b>ADMX</b>: a resonant microwave cavity that converts dark matter axions to photons in a strong magnetic field</li>
-<li><b>ABRACADABRA</b>: searches for oscillating magnetic flux induced by the axion-photon coupling</li>
-<li><b>CASPEr</b>: looks for oscillating nuclear spin precession driven by axion-nucleon interaction</li>
-</ul>
+<h3>Superradiance</h3>
+<p>A spinning black hole whose horizon turns faster than the field oscillates, $\\Omega_H > m_\\chi$, amplifies the field around it and spins down. The rate grows with the local amplitude, so an existing excitation is amplified faster.</p>
 
 <h3>Field visualization</h3>
-<p>The field overlay shows $a > 0$ in indigo and $a < 0$ in yellow, with opacity proportional to field amplitude. Watch how particles source field excitations that propagate outward, oscillating at frequency $m_a$. With Coulomb on, the field modulates local EM coupling. With Yukawa on, the Peccei–Quinn coupling creates CP-violating asymmetry between matter and antimatter.</p>
+<p>The overlay shows $\\chi > 0$ in indigo and $\\chi < 0$ in yellow, with opacity proportional to the amplitude. Charges source excitations that spread outward and oscillate at $m_\\chi$, and are pushed along the field's gradient.</p>
 `,
 
     'ref.higgs.title': 'Higgs scalar field',
@@ -468,7 +454,7 @@ const REF_EN = {
 <li>Peculiar momentum, motion relative to the comoving grid, decays as $1/a$ at any speed.</li>
 <li>Photons redshift: their energy falls as $1/a$.</li>
 <li>Bound systems keep their size. Expansion acts on a binary only through the tidal term $(\\ddot a/a)\\,d$, tiny beside its own gravity.</li>
-<li>Scalar fields feel Hubble friction: $\\ddot\\phi + 3H\\dot\\phi - \\nabla^2\\phi + V'(\\phi) = 0$. A field frozen while $H$ exceeds its mass starts oscillating once $H$ falls below it, and then dilutes like matter: axion misalignment.</li>
+<li>Scalar fields feel Hubble friction: $\\ddot\\phi + 3H\\dot\\phi - \\nabla^2\\phi + V'(\\phi) = 0$. A field frozen while $H$ exceeds its mass starts oscillating once $H$ falls below it, and then dilutes like matter: dilaton misalignment.</li>
 </ul>
 
 <h3>Light in an expanding universe</h3>
@@ -597,7 +583,7 @@ const REF_EN = {
 <p>The charge slider sets the electric charge of newly placed particles. Charge determines the strength of Coulomb and magnetic interactions, and is one of the three quantities (mass, charge, spin) that fully characterize a black hole.</p>
 
 <h3>Quantization</h3>
-<p>All charges are quantized in units of the <b>boson charge</b> $e$ (default 0.1). Particle charges are rounded to the nearest multiple of $e$ on creation. Every charge-transfer process — pion emission, Schwinger discharge, extremal black-hole shedding — conserves charge in discrete $\\pm e$ increments.</p>
+<p>All charges are quantized in units of the <b>charge quantum</b> $e$ (default 0.1). Particle charges are rounded to the nearest multiple of $e$ on creation. Every charge-transfer process — pion emission, Schwinger discharge, extremal black-hole shedding — conserves charge in discrete $\\pm e$ increments.</p>
 
 <h3>Consequences</h3>
 <p>Quantization means a black hole cannot shed an arbitrary fraction of its charge. Schwinger discharge removes exactly $e$ per event, so a BH with charge $Q$ requires $|Q|/e$ discharge events to reach neutrality. Extremal censorship sheds enough same-sign lepton quanta to restore $M^2 \\geq a^2 + Q^2$, with the final clamp only acting as a numerical backstop. Pion emission similarly transfers $\\pm e$ or $0$ (neutral pion). This discreteness prevents continuous charge drift and makes conservation exact up to floating-point precision.</p>
@@ -621,13 +607,13 @@ const REF_EN = {
 <h3>What is conserved</h3>
 <p>Each term is the conserved energy of its force as applied: for a Lagrangian $L$, $E = \\sum_i \\mathbf{v}_i\\cdot\\partial L/\\partial\\mathbf{v}_i - L$. A term of second order in the velocities enters with the sign it has in $L$, a static one with the opposite sign.</p>
 <ul>
-<li><b>Without Relativity</b>: the magnetic and gravitomagnetic Lorentz forces do no work, so kinetic plus potential energy is conserved up to the integrator's error.</li>
+<li><b>Without Relativity</b>: only the external $B_z$ acts magnetically, and it does no work, so kinetic plus potential energy is conserved up to the integrator's error.</li>
 <li><b>Liénard–Wiechert</b> (Relativity on): the field reduces to Darwin's at $O(v^2)$, so the Darwin energy keeps the total. At $O(v^3)$ a pair of charges loses $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ per unit time to its mutual radiation, which no line receives.</li>
 <li><b>1PN</b>: a pair's energy holds to the next order in $v^2$. Three or more bodies drift, since the pairwise forces leave out EIH's three-body terms.</li>
 <li><b>Signal delay outside EM</b>: gravity, Yukawa and the dipole forces act from the delayed position, which pumps energy into orbits of comparable masses at $O(v)$ (Laplace's aberration argument).</li>
 <li><b>Radiation</b>: energy leaves the bodies for the Radiated line</li>
 <li><b>Barnes-Hut</b>: approximate force evaluation breaks exact symmetry — small drift</li>
-<li><b>Axion</b>: external oscillating field injects and extracts energy — no conservation expected</li>
+<li><b>Dilaton</b>: external oscillating field injects and extracts energy — no conservation expected</li>
 <li><b>Expansion</b>: the energy the expansion takes is the Redshift and expansion work line, which the drift includes</li>
 </ul>
 <p>The Drift line is the change in the total, expansion work included, as a percentage of the run's energy scale.</p>
@@ -667,7 +653,7 @@ const REF_EN = {
 
     'ref.fieldExcitation.title': 'Scalar field dynamics',
     'ref.fieldExcitation.body': `
-<p>When particles merge, kinetic energy lost in the inelastic collision excites the active scalar fields (Higgs and/or Axion). These excitations propagate as wave packets — the simulation's analog of <b>Higgs bosons</b> and <b>axion particles</b>.</p>
+<p>When particles merge, kinetic energy lost in the inelastic collision excites the active scalar fields (Higgs and/or Dilaton). These excitations propagate as wave packets — the simulation's analog of <b>Higgs bosons</b> and <b>dilaton particles</b>.</p>
 
 <h3>Mechanism</h3>
 <p>The kinetic energy before and after an inelastic merge determines the excitation energy:</p>
@@ -681,20 +667,20 @@ const REF_EN = {
 <p>$$V(\\phi) = -\\frac{1}{2}\\mu^2\\phi^2 + \\frac{1}{4}\\lambda\\phi^4$$</p>
 <p>determines the oscillation frequency: $\\omega = m_H = \\mu\\sqrt{2}$.</p>
 
-<h3>Axion particle analog</h3>
-<p>When the Axion field is active, merge energy creates oscillations around the vacuum $\\langle a \\rangle = 0$. These propagating wave packets are the simulation's analog of axion particles — quanta of the axion-like scalar field. The quadratic potential:</p>
-<p>$$V(a) = \\frac{1}{2}m_a^2 a^2$$</p>
-<p>gives simple harmonic oscillation at frequency $\\omega = m_a$.</p>
+<h3>Dilaton particle analog</h3>
+<p>When the Dilaton field is active, merge energy creates oscillations around the vacuum $\\langle \\chi \\rangle = 0$. These propagating wave packets are the simulation's analog of dilaton particles, the quanta of the dilaton field. The quadratic potential:</p>
+<p>$$V(\\chi) = \\frac{1}{2}m_\\chi^2 \\chi^2$$</p>
+<p>gives simple harmonic oscillation at frequency $\\omega = m_\\chi$.</p>
 
 <h3>Physical motivation</h3>
-<p>In quantum field theory, particles <em>are</em> field excitations. The Higgs boson discovered at the LHC in 2012 is a quantum of the Higgs field; axions (if they exist) would be quanta of an axion-like field. This simulation captures the classical wave analog: localized disturbances that propagate, disperse, and interact with particles through the same coupling that governs the background field.</p>
+<p>In quantum field theory, particles <em>are</em> field excitations. The Higgs boson discovered at the LHC in 2012 is a quantum of the Higgs field; dilatons (if they exist) would be quanta of a dilaton field. This simulation captures the classical wave analog: localized disturbances that propagate, disperse, and interact with particles through the same coupling that governs the background field.</p>
 
 <h3>Higgs portal coupling</h3>
-<p>When both the Higgs and Axion fields are active, they interact through a <b>portal coupling</b>:</p>
-<p>$$V_{\\text{portal}} = \\tfrac{1}{2}\\lambda\\,\\phi^2 a^2$$</p>
-<p>This gauge-invariant quartic interaction is one of the most natural ways for an axion-like particle to couple to the Standard Model Higgs. It produces two effects:</p>
+<p>When both the Higgs and Dilaton fields are active, they interact through a <b>portal coupling</b>:</p>
+<p>$$V_{\\text{portal}} = \\tfrac{1}{2}\\lambda\\,\\phi^2 \\chi^2$$</p>
+<p>This gauge-invariant quartic interaction is one of the most natural ways for a light scalar to couple to the Standard Model Higgs. It produces two effects:</p>
 <ul>
-<li><b>Axion effective mass shift</b>: The Higgs VEV contributes to the axion mass — $m_{a,\\text{eff}}^2 = m_a^2 + \\lambda\\langle\\phi\\rangle^2$. During a Higgs phase transition ($\\langle\\phi\\rangle \\to 0$), the axion becomes lighter.</li>
+<li><b>Dilaton effective mass shift</b>: The Higgs VEV contributes to the dilaton mass — $m_{\\chi,\\text{eff}}^2 = m_\\chi^2 + \\lambda\\langle\\phi\\rangle^2$. During a Higgs phase transition ($\\langle\\phi\\rangle \\to 0$), the dilaton becomes lighter.</li>
 <li><b>Energy transfer</b>: Oscillations in one field can pump energy into the other, visible as correlated wave patterns in both field overlays.</li>
 </ul>
 <p>The coupling constant $\\lambda = 0.01$ is fixed. The portal energy contributes to total energy conservation.</p>
@@ -817,7 +803,7 @@ const REF_JA = {
 
 <h3>運動する電荷の場</h3>
 <p>$$\\mathbf{B} = \\frac{q\\,\\mathbf{v}\\times\\hat{\\mathbf{R}}}{R^2}$$</p>
-<p>$\\hat{\\mathbf{R}}$ は電荷から場の点へ向く単位ベクトルです（ビオ＝サバール、低速の極限）。平行な電流は引き合います。並んで運動する同符号の電荷は、磁気的な引力がクーロン反発の $v^2$ の割合を打ち消すため、静止時より弱く反発します。相対論を有効にすると、場は電荷の遅延状態から求めた完全なリエナール＝ヴィーヘルト場 $\\mathbf{B} = \\hat{\\mathbf{n}}\\times\\mathbf{E}$ になります（「特殊相対論」参照）。</p>
+<p>$\\hat{\\mathbf{R}}$ は電荷から場の点へ向く単位ベクトルです（ビオ＝サバール、低速の極限）。平行な電流は引き合います。並んで運動する同符号の電荷は、磁気的な引力がクーロン反発の $v^2$ の割合を打ち消すため、静止時より弱く反発します。Worldlineは電荷の遅延状態から求めた完全なリエナール＝ヴィーヘルト場 $\\mathbf{B} = \\hat{\\mathbf{n}}\\times\\mathbf{E}$ を用い、上の式はその主要項です。</p>
 
 <h3>磁気双極子</h3>
 <p>自転する帯電体は、平面に垂直なモーメント $\\mu = q r^2\\omega/5$（一様帯電球）の磁気双極子です。平面内での場は $B_z = -\\mu/r^3$ で、並んだ2つの双極子は</p>
@@ -914,7 +900,7 @@ const REF_JA = {
 <p>トーラスは向かい合う辺を実験室の同時刻で同一視するので、実験室が特別な座標系になります。長さ $L$ のトーラスを速さ $v$ で周回する旅人は、自分の系で自分の像を $\\gamma L$ 間隔に、時計を $\\gamma vL$ ずつずれて見ます。そして折り返すことなく、1周ごとに家に残った双子と出会い、そのたびに若くなっています（Barrow と Levin, 2001）。</p>
 
 <h3>制限</h3>
-<p>軌跡、力の矢印、ヒートマップ、場の表示は実験室系のみです。ボソンは放出点まで直線をさかのぼって描きます。クラインの壺と射影平面では各物体の主像のみを描きます。</p>
+<p>軌跡、力の矢印、ヒートマップ、場の表示は実験室系のみです。量子は放出点まで直線をさかのぼって描きます。クラインの壺と射影平面では各物体の主像のみを描きます。</p>
 `,
 
     'ref.lensing.title': '重力レンズ',
@@ -963,7 +949,7 @@ const REF_JA = {
 <p>第1ポストニュートン（1PN）補正は、2体の運動方程式の $O(v^2/c^2)$ の項のうち、他の力の部門がまだ含んでいないものです。相対論が必要で、各部門にはそれぞれの力が必要です。</p>
 
 <h3>アインシュタイン＝インフェルト＝ホフマン：重力</h3>
-<p>重力磁気が必要です。EIH方程式は相対論的な近日点移動を与えます。</p>
+<p>重力が必要です。EIH方程式は相対論的な近日点移動を与えます。</p>
 <p>$$\\Delta\\phi = \\frac{6\\pi M}{a(1-e^2)} \\text{（1周あたり）}$$</p>
 <p>水星では1世紀に43秒角です。WorldlineはEIHの加速度を2つに分けます。$\\mathbf{v}_1\\cdot\\mathbf{v}_2$ の部分は運動する質量の場による重力磁気ローレンツ力 $4m\\,\\mathbf{v}\\times\\mathbf{B}_g$ で、回転として適用します。残りは直接の力です。発信源（質量 $M$、速度 $\\mathbf{v}_2$）から物体（質量 $m$、速度 $\\mathbf{v}_1$）へ向く単位ベクトルを $\\mathbf{N}$ とすると</p>
 <p>$$\\mathbf{a} = \\frac{M}{r^2}\\Big\\{\\mathbf{N}\\Big[-v_1^2 - 2v_2^2 + \\tfrac{3}{2}(\\mathbf{N}\\cdot\\mathbf{v}_2)^2 + \\frac{5m+4M}{r}\\Big] + \\mathbf{v}_1\\big(4\\,\\mathbf{N}\\cdot\\mathbf{v}_1 - 3\\,\\mathbf{N}\\cdot\\mathbf{v}_2\\big) + 3\\,\\mathbf{v}_2\\,(\\mathbf{N}\\cdot\\mathbf{v}_2)\\Big\\}$$</p>
@@ -973,7 +959,7 @@ const REF_JA = {
 <p>ダーウィン項はありません。相対論を有効にすると電荷はリエナール＝ヴィーヘルト場で相互作用し、この場はダーウィン相互作用と $v$ のすべての高次を含みます。</p>
 
 <h3>バザンスキ：重力と電磁気の混合</h3>
-<p>重力磁気とクーロンが必要です。$Gq^2$ の次数で、2体の方程式にはどちらの力も単独では含まない静的な項があります。リエナール＝ヴィーヘルト場の分を除いた残りは、物体1への動径方向の力</p>
+<p>重力とクーロンが必要です。$Gq^2$ の次数で、2体の方程式にはどちらの力も単独では含まない静的な項があります。リエナール＝ヴィーヘルト場の分を除いた残りは、物体1への動径方向の力</p>
 <p>$$\\mathbf{F}_1 = \\frac{q_1 q_2(6m_1 + 5m_2) - (q_1^2 m_2 + q_2^2 m_1)}{r^3}\\,\\hat{\\mathbf{r}}$$</p>
 <p>です。$\\hat{\\mathbf{r}}$ は物体2へ向きます。</p>
 
@@ -1032,20 +1018,20 @@ const REF_JA = {
 <h3>フープ予想</h3>
 <p>崩壊のしきい値はソーンのフープ予想に従います。自然単位系 ($G = c = 1$) で、特性サイズ $r$ かつ全エネルギー $E$ の領域は次の条件で崩壊します：</p>
 <p>$$E > \\frac{r}{2}$$</p>
-<p>シミュレーションは集約後にボソンのバーンズ＝ハットツリーを走査して検出します。各ノードは部分木のボソン全エネルギー源とバウンディングボックスのサイズを保持。最小（最深）の閾値満足ノードから先に崩壊し、密なコアのみが満たすときに全ボソン群が一斉に崩壊することを防ぎます。</p>
+<p>シミュレーションは集約後に量子のバーンズ＝ハットツリーを走査して検出します。各ノードは部分木の量子の全エネルギー源とバウンディングボックスのサイズを保持。最小（最深）の閾値満足ノードから先に崩壊し、密なコアのみが満たすときに全量子群が一斉に崩壊することを防ぎます。</p>
 
 <h3>崩壊の解決</h3>
 <p>崩壊するノード内のすべての光子・パイオン・レプトンが消費され、エネルギー重み付き重心の単一の質量粒子に置き換えられます。生成粒子は次を継承します：</p>
 <ul>
-<li><b>質量</b> = ボソン全エネルギー（光子エネルギー＋質量を持つボソンの相対論的 $\\gamma m$）</li>
-<li><b>運動量</b> = 消費された全ボソン運動量のベクトル和</li>
+<li><b>質量</b> = 量子の全エネルギー（光子エネルギー＋質量を持つ量子の相対論的 $\\gamma m$）</li>
+<li><b>運動量</b> = 消費された全量子の運動量のベクトル和</li>
 <li><b>電荷</b> = パイオン／レプトンの電荷の和（光子は寄与なし）</li>
-<li><b>角運動量</b> = ボソン雲の重心まわりの軌道 $L$</li>
+<li><b>角運動量</b> = 量子雲の重心まわりの軌道 $L$</li>
 </ul>
-<p>結果の粒子は通常の物理に従います — ブラックホールモードが独立に有効な場合のみBHになります。最低 4 ボソンかつ全エネルギー $\\geq 0.2$ が必要で、自明な崩壊を防ぎます。</p>
+<p>結果の粒子は通常の物理に従います — ブラックホールモードが独立に有効な場合のみBHになります。最低 4 個の量子かつ全エネルギー $\\geq 0.2$ が必要で、自明な崩壊を防ぎます。</p>
 
 <h3>有効化</h3>
-<p>クーゲルブリッツ崩壊は、<b>重力</b>と<b>ボソン相互作用</b>の両方が有効なときに常に作動します。独立トグルは不要です。</p>
+<p>クーゲルブリッツ崩壊は、<b>重力</b>と<b>量子の相互作用</b>の両方が有効なときに常に作動します。独立トグルは不要です。</p>
 `,
 
     'ref.spinorbit.title': 'スピン軌道結合',
@@ -1103,46 +1089,32 @@ const REF_JA = {
 <p>湯川型はあらゆる物理に現れます：プラズマのデバイ遮蔽、金属内の遮蔽クーロンポテンシャル、修正重力理論における仮想第五力など。あらゆる質量を持つスカラーまたはベクトルボソン交換が、この特徴的な指数包絡を生みます。</p>
 `,
 
-    'ref.axion.title': 'アクシオン様スカラー場',
-    'ref.axion.body': `
-<p>アクシオンはもともと、量子色力学における強いCP問題 — 強い力に CP を保存する理由がないにもかかわらず保存しているという謎 — を解くために提唱された仮想粒子です。以来、有力なダークマター候補となっています。</p>
+    'ref.dilaton.title': 'ディラトン',
+    'ref.dilaton.body': `
+<p>ディラトンは、その場所での力の強さを決めるスカラー場です。弦理論はこれを持ち、軽いディラトンがあれば微細構造定数が空間と時間で変化します。原子時計の比較やオクロの天然原子炉はこれを強く制限しています。</p>
 
-<h3>動的場</h3>
-<p>アクシオン場 $a(\\mathbf{x},t)$ は 64×64 格子（CPU）または 128×128 格子（GPU）上に存在し、二次ポテンシャルを持つクライン＝ゴルドン方程式に従います：</p>
-<p>$$\\frac{\\partial^2 a}{\\partial t^2} = \\nabla^2 a - m_a^2\\,a - \\gamma\\dot{a} + \\text{源}$$</p>
-<p>ポテンシャル $V(a) = \\frac{1}{2}m_a^2 a^2$ は $a=0$ で極小をとります — ヒッグスと違って対称性の破れはありません。場は周波数 $m_a$ で零点まわりに振動し、宇宙論的アクシオンダークマターと同様に振る舞います。減衰 $g\\,m_a\\dot{a}$ は $Q = 1/g$ を与え、共鳴的増幅が結合強度をちょうど補償します ($g \\cdot Q = 1$)。自然界ではアクシオンの振動は本質的に減衰しません（宇宙論的減衰はハッブル摩擦 $3H\\dot{a}$ のみ）。</p>
+<h3>場</h3>
+<p>場 $\\chi(\\mathbf{x},t)$ は 128×128 格子上にあり、二次ポテンシャルを持つクライン＝ゴルドン方程式に従います：</p>
+<p>$$\\frac{\\partial^2 \\chi}{\\partial t^2} = \\nabla^2 \\chi - m_\\chi^2\\,\\chi - \\gamma\\dot{\\chi} + \\text{源}$$</p>
+<p>ポテンシャル $V(\\chi) = \\frac{1}{2}m_\\chi^2 \\chi^2$ は $\\chi=0$ で極小をとるので、ヒッグスと違って対称性の破れはなく、場は零点のまわりを周波数 $m_\\chi$ で振動します。減衰 $g\\,m_\\chi\\dot{\\chi}$ は $Q = 1/g$ を与え、共鳴的な増幅が結合を補償します ($g \\cdot Q = 1$)。膨張する宇宙ではハッブル摩擦 $3H\\dot{\\chi}$ が加わります。</p>
 
-<h3>電磁気へのスカラー結合</h3>
-<p>QCDアクシオンの擬スカラー結合 $a\\,F_{\\mu\\nu}\\tilde{F}^{\\mu\\nu} \\propto a\\,\\mathbf{E}\\cdot\\mathbf{B}$ は、$\\mathbf{E}$ が平面内、$\\mathbf{B}$ が垂直方向となる2次元では恒等的に消えます。代わりに本シミュレーションは、2次元で非ゼロでアクシオン様粒子 (ALP) として物理的に動機づけられる、EM 場不変量 $F_{\\mu\\nu}F^{\\mu\\nu}$ への<em>スカラー</em>結合を用います：</p>
-<p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\bigl(1 + g\\,a\\bigr)\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
-<p>これにより微細構造定数が位置依存になります：</p>
-<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\alpha\\left(1 + g\\,a(\\mathbf{x})\\right)$$</p>
-<p>すべての電磁力 — クーロン、磁気双極子、ビオ・サバール — は各粒子位置で評価された<em>局所</em>結合を用います。場の空間変化は、強弱の異なるEM相互作用領域を作り出します。</p>
+<h3>電磁気への結合</h3>
+<p>場は電磁気のラグランジアンに掛かります：</p>
+<p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\bigl(1 + g\\,\\chi\\bigr)\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
+<p>そのため微細構造定数が位置に依存します：</p>
+<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\alpha\\left(1 + g\\,\\chi(\\mathbf{x})\\right)$$</p>
+<p>自然界では、すべての電磁力が働く場所に依存することになります。Worldlineはまだ電荷どうしの力を結合でスケールしていません（以前のスケーリングはこのラグランジアンと逆向きでした）。場は各電荷に、その電荷自身の自己エネルギーを通して働きます（下記）。</p>
 
-<h3>源と勾配力 (EM)</h3>
-<p>$aF^2$ 頂点から、アクシオン場方程式は局所 EM 場エネルギーに比例する源を獲得します。点電荷では支配的な寄与はクーロン自己エネルギー ($\\propto q^2$) で、粒子はこれを PQS（三次Bスプライン）補間で堆積します。勾配力はこの自己エネルギーがアクシオン背景中で位置依存になることから生じます：</p>
-<p>$$\\text{源}_{\\text{EM}} = g\\,q^2, \\qquad \\mathbf{F}_{\\text{EM}} = +g\\,q^2\\,\\nabla a$$</p>
-<p>結合 $g = 0.05$ は場の高い品質係数 ($Q = 1/g = 20$) を補償します。自然界では $g \\sim \\alpha/f_a$ は途方もなく小さいです。</p>
+<h3>源と勾配力</h3>
+<p>$\\chi F^2$ 頂点から、場は局所的な電磁エネルギーを源とします。点電荷ではクーロン自己エネルギー ($\\propto q^2$) が主で、物体はこれを PQS（三次Bスプライン）補間で堆積します。同じ自己エネルギーが変化する場の中にあることで勾配力が生じます：</p>
+<p>$$\\text{源} = g\\,q^2, \\qquad \\mathbf{F} = +g\\,q^2\\,\\nabla \\chi$$</p>
+<p>結合 $g = 0.05$ は場の品質係数 ($Q = 1/g = 20$) を相殺します。$q^2$ は符号を見ないので、物質と反物質は同じように結合します。回転するブラックホール（下記）を除けば、中性の物体は場の源にならず、場を感じることもありません。</p>
 
-<h3>ペッチェイ＝クイン機構（湯川結合）</h3>
-<p>湯川ポテンシャルも有効なとき、アクシオン場はペッチェイ＝クイン機構を介して強い部門にも結合します。相互作用ラグランジアンは $aF^2$ EM 結合の擬スカラー版です：</p>
-<p>$$\\mathcal{L}_{\\text{PQ}} = \\frac{a}{f_a}\\,\\frac{g_s^2}{32\\pi^2}\\,G_{\\mu\\nu}^a\\tilde{G}^{a\\mu\\nu}$$</p>
-<p>QCD ではアクシオンをグルーオンのトポロジカル電荷密度 $G\\tilde{G}$ に結合させます。本シミュレーションでは強い部門を湯川ポテンシャルでモデル化しているので、この結合は湯川相互作用強度に作用します。スカラーEM結合（物質と反物質で同じ）と異なり、これはCP共役で符号反転する<em>擬スカラー</em>結合 — 物質と反物質を区別する鍵となる兆候です：</p>
-<p>$$\\text{源}_{\\text{PQ}} = \\pm g\\,m, \\qquad \\mathbf{F}_{\\text{PQ}} = \\pm g\\,m\\,\\nabla a$$</p>
-<p>物質は $+$、反物質は $-$。湯川結合は局所的に変調されます：</p>
-<p>$$g^2_{\\text{eff}} = g^2\\left(1 + ga\\right) \\text{ (物質)}, \\qquad g^2\\left(1 - ga\\right) \\text{ (反物質)}$$</p>
-<p>真空 $a = 0$ では両者は同一 — CPは保存されます。これがペッチェイ＝クインの強いCP問題への解：アクシオン場は動的にゼロへ緩和し、CP破れパラメータ $\\theta$ を消去します。場が真空から変位したとき（粒子源、場の励起、初期条件により）、物質と反物質は異なる核束縛強度を経験します。</p>
+<h3>超放射</h3>
+<p>地平面の回転が場の振動より速い ($\\Omega_H > m_\\chi$) 回転ブラックホールは、まわりの場を増幅して自転を失います。率は局所的な振幅とともに増えるので、すでにある励起ほど速く増幅されます。</p>
 
-<h3>検出実験</h3>
-<p>アクシオン－光子変換を探す主要実験：</p>
-<ul>
-<li><b>ADMX</b>: 強磁場中でダークマター・アクシオンを光子に変換する共鳴マイクロ波空洞</li>
-<li><b>ABRACADABRA</b>: アクシオン－光子結合により誘起される振動磁束を探索</li>
-<li><b>CASPEr</b>: アクシオン－核子相互作用に駆動される振動核スピン歳差を探索</li>
-</ul>
-
-<h3>場の可視化</h3>
-<p>場のオーバーレイは $a > 0$ をインディゴ、$a < 0$ を黄色で表示し、不透明度は場の振幅に比例します。粒子が場の励起を発生させ、$m_a$ で振動しながら外向きに伝播するさまを観察できます。クーロン有効時は場が局所EM結合を変調します。湯川有効時はペッチェイ＝クイン結合が物質と反物質の間にCP破れの非対称性を生みます。</p>
+<h3>場の表示</h3>
+<p>オーバーレイは $\\chi > 0$ を藍色、$\\chi < 0$ を黄色で示し、不透明度は振幅に比例します。電荷は外向きに広がり $m_\\chi$ で振動する励起を生み、場の勾配に沿って押されます。</p>
 `,
 
     'ref.higgs.title': 'ヒッグス・スカラー場',
@@ -1202,7 +1174,7 @@ const REF_JA = {
 <li>共動格子に対する運動である特異運動量は、どんな速さでも $1/a$ で減衰します。</li>
 <li>光子は赤方偏移し、エネルギーが $1/a$ で減ります。</li>
 <li>束縛系は大きさを保ちます。膨張が連星に及ぼすのは潮汐項 $(\\ddot a/a)\\,d$ だけで、連星自身の重力に比べてごく小さいものです。</li>
-<li>スカラー場はハッブル摩擦を受けます：$\\ddot\\phi + 3H\\dot\\phi - \\nabla^2\\phi + V'(\\phi) = 0$。$H$ が質量より大きい間は凍結していた場が、$H$ が質量を下回ると振動を始め、物質のように薄まります。これがアクシオンのミスアラインメント機構です。</li>
+<li>スカラー場はハッブル摩擦を受けます：$\\ddot\\phi + 3H\\dot\\phi - \\nabla^2\\phi + V'(\\phi) = 0$。$H$ が質量より大きい間は凍結していた場が、$H$ が質量を下回ると振動を始め、物質のように薄まります。これがディラトンのミスアラインメント機構です。</li>
 </ul>
 
 <h3>膨張宇宙の光</h3>
@@ -1331,7 +1303,7 @@ const REF_JA = {
 <p>電荷スライダーは新しく配置する粒子の電荷を設定します。電荷はクーロンと磁気相互作用の強さを決め、BHを完全に特徴づける3量（質量・電荷・スピン）の1つです。</p>
 
 <h3>量子化</h3>
-<p>すべての電荷は<b>ボソン電荷</b> $e$（既定値0.1）の単位で量子化されます。粒子電荷は生成時に最も近い $e$ の整数倍へ丸められます。すべての電荷移動過程 — パイオン放出、レプトン対生成、シュウィンガー放電、極限BHの電荷シェディング — は離散的な $\\pm e$ 増分で電荷を保存します。</p>
+<p>すべての電荷は<b>電荷量子</b> $e$（既定値0.1）の単位で量子化されます。粒子電荷は生成時に最も近い $e$ の整数倍へ丸められます。すべての電荷移動過程 — パイオン放出、レプトン対生成、シュウィンガー放電、極限BHの電荷シェディング — は離散的な $\\pm e$ 増分で電荷を保存します。</p>
 
 <h3>帰結</h3>
 <p>量子化は、BHが任意の割合で電荷を放出できないことを意味します。シュウィンガー放電は1事象で正確に $e$ を取り除くので、電荷 $Q$ のBHが中性になるには $|Q|/e$ 回の放電事象が必要です。極限検閲では、$M^2 \\geq a^2 + Q^2$ を回復するのに十分な同符号レプトン量子を放出し、最後のクランプは数値的バックストップとしてのみ働きます。パイオン放出も同様に $\\pm e$ または $0$（中性パイオン）を移します。この離散性は連続的な電荷ドリフトを防ぎ、保存を浮動小数点精度で厳密にします。</p>
@@ -1355,13 +1327,13 @@ const REF_JA = {
 <h3>何が保存されるか</h3>
 <p>各項は、適用されている力の保存エネルギーです。ラグランジアン $L$ に対して $E = \\sum_i \\mathbf{v}_i\\cdot\\partial L/\\partial\\mathbf{v}_i - L$ なので、速度について2次の項は $L$ と同じ符号で、静的な項は逆の符号で入ります。</p>
 <ul>
-<li><b>相対論なし</b>：磁気と重力磁気のローレンツ力は仕事をしないので、運動エネルギーとポテンシャルの和は積分器の誤差の範囲で保存されます。</li>
+<li><b>相対論なし</b>：磁気として働くのは外部の $B_z$ だけで、それは仕事をしないので、運動エネルギーとポテンシャルの和は積分器の誤差の範囲で保存されます。</li>
 <li><b>リエナール＝ヴィーヘルト</b>（相対論あり）：場は $O(v^2)$ でダーウィンの場に帰着するので、ダーウィンエネルギーが全エネルギーを保ちます。$O(v^3)$ では電荷の対が相互の放射により単位時間あたり $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ を失い、これはどの行にも計上されません。</li>
 <li><b>1PN</b>：二体のエネルギーは $v^2$ の次の次数まで保たれます。三体以上では、対ごとの力が EIH の三体項を含まないためドリフトします。</li>
 <li><b>電磁気以外の信号遅延</b>：重力・湯川・双極子力は遅延位置から働くため、同程度の質量の軌道に $O(v)$ でエネルギーを注ぎ込みます（ラプラスの光行差の議論）。</li>
 <li><b>放射</b>：エネルギーが物体から「放射」行へ移る</li>
 <li><b>バーンズ＝ハット</b>：近似的な力評価が厳密な対称性を破る — 小さなドリフト</li>
-<li><b>アクシオン</b>：外部振動場がエネルギーを注入・抽出する — 保存は期待されない</li>
+<li><b>ディラトン</b>：外部振動場がエネルギーを注入・抽出する — 保存は期待されない</li>
 <li><b>宇宙膨張</b>：膨張が奪うエネルギーは「赤方偏移と膨張の仕事」行に入り、ドリフトはそれを含む</li>
 </ul>
 <p>「ドリフト」行は、膨張の仕事を含む全エネルギーの変化を、その実行のエネルギースケールに対する百分率で示します。</p>
@@ -1401,7 +1373,7 @@ const REF_JA = {
 
     'ref.fieldExcitation.title': 'スカラー場の動力学',
     'ref.fieldExcitation.body': `
-<p>粒子が合体する際、非弾性衝突で失われる運動エネルギーは活性なスカラー場（ヒッグス・アクシオン）を励起します。これらの励起は波束として伝播し — シミュレーションにおける<b>ヒッグスボソン</b>と<b>アクシオン粒子</b>に相当します。</p>
+<p>粒子が合体する際、非弾性衝突で失われる運動エネルギーは活性なスカラー場（ヒッグス・ディラトン）を励起します。これらの励起は波束として伝播し — シミュレーションにおける<b>ヒッグスボソン</b>と<b>ディラトン粒子</b>に相当します。</p>
 
 <h3>機構</h3>
 <p>非弾性合体の前後の運動エネルギーが励起エネルギーを決めます：</p>
@@ -1415,20 +1387,20 @@ const REF_JA = {
 <p>$$V(\\phi) = -\\frac{1}{2}\\mu^2\\phi^2 + \\frac{1}{4}\\lambda\\phi^4$$</p>
 <p>が振動周波数を決めます：$\\omega = m_H = \\mu\\sqrt{2}$。</p>
 
-<h3>アクシオン粒子のアナロジー</h3>
-<p>アクシオン場が活性なとき、合体エネルギーは真空 $\\langle a \\rangle = 0$ まわりの振動を生みます。これらの伝播波束はアクシオン粒子のシミュレーション版 — アクシオン様スカラー場の量子です。二次ポテンシャル：</p>
-<p>$$V(a) = \\frac{1}{2}m_a^2 a^2$$</p>
-<p>は周波数 $\\omega = m_a$ の単振動を与えます。</p>
+<h3>ディラトン粒子のアナロジー</h3>
+<p>ディラトン場が活性なとき、合体エネルギーは真空 $\\langle \\chi \\rangle = 0$ まわりの振動を生みます。これらの伝播波束はディラトン粒子のシミュレーション版、つまりディラトン場の量子です。二次ポテンシャル：</p>
+<p>$$V(\\chi) = \\frac{1}{2}m_\\chi^2 \\chi^2$$</p>
+<p>は周波数 $\\omega = m_\\chi$ の単振動を与えます。</p>
 
 <h3>物理的動機</h3>
-<p>場の量子論において粒子<em>とは</em>場の励起です。2012年にLHCで発見されたヒッグスボソンはヒッグス場の量子で、アクシオン（存在するならば）はアクシオン様場の量子となります。本シミュレーションはこの古典波アナログを捉えています：局在化した擾乱が伝播し、分散し、背景場を支配する同じ結合を介して粒子と相互作用します。</p>
+<p>場の量子論において粒子<em>とは</em>場の励起です。2012年にLHCで発見されたヒッグスボソンはヒッグス場の量子で、ディラトン（存在するならば）はディラトン場の量子となります。本シミュレーションはこの古典波アナログを捉えています：局在化した擾乱が伝播し、分散し、背景場を支配する同じ結合を介して粒子と相互作用します。</p>
 
 <h3>ヒッグス・ポータル結合</h3>
-<p>ヒッグスとアクシオン両方の場が活性なとき、両者は<b>ポータル結合</b>を介して相互作用します：</p>
-<p>$$V_{\\text{portal}} = \\tfrac{1}{2}\\lambda\\,\\phi^2 a^2$$</p>
-<p>このゲージ不変な4次相互作用は、アクシオン様粒子が標準模型ヒッグスに結合する最も自然な方法の一つです。2つの効果を生みます：</p>
+<p>ヒッグスとディラトン両方の場が活性なとき、両者は<b>ポータル結合</b>を介して相互作用します：</p>
+<p>$$V_{\\text{portal}} = \\tfrac{1}{2}\\lambda\\,\\phi^2 \\chi^2$$</p>
+<p>このゲージ不変な4次相互作用は、軽いスカラーが標準模型ヒッグスに結合する最も自然な方法の一つです。2つの効果を生みます：</p>
 <ul>
-<li><b>アクシオンの有効質量シフト</b>：ヒッグスVEVがアクシオン質量に寄与 — $m_{a,\\text{eff}}^2 = m_a^2 + \\lambda\\langle\\phi\\rangle^2$。ヒッグス相転移時 ($\\langle\\phi\\rangle \\to 0$)、アクシオンは軽くなります。</li>
+<li><b>ディラトンの有効質量シフト</b>：ヒッグスVEVがディラトン質量に寄与 — $m_{\\chi,\\text{eff}}^2 = m_\\chi^2 + \\lambda\\langle\\phi\\rangle^2$。ヒッグス相転移時 ($\\langle\\phi\\rangle \\to 0$)、ディラトンは軽くなります。</li>
 <li><b>エネルギー輸送</b>：一方の場の振動が他方にエネルギーを送り込み、両方の場のオーバーレイで相関した波形として可視化されます。</li>
 </ul>
 <p>結合定数 $\\lambda = 0.01$ は固定。ポータルエネルギーは全エネルギー保存に寄与します。</p>

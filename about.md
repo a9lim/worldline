@@ -13,16 +13,20 @@ The scene is a slice of a 3+1-dimensional world. Bodies are 3D point masses conf
 
 ## Interactions
 
-The Laws tab sets the model. Seven of its ticks are interactions:
+The Laws tab sets the model. Five of its ticks are interactions:
 
 - **Gravity** is Newtonian with Plummer softening, F ∝ r/(r² + ε²)^{3/2} with ε = 8, and carries a tidal-locking torque.
-- **Gravitomagnetism** adds the field of moving and spinning masses, F = 4m v × B_g. Parallel mass currents repel, and a spinning mass slows prograde orbits. With Relativity on it also adds a frame-dragging torque.
 - **Coulomb** is electrostatics, softened in the same way.
-- **Magnetism** adds the Lorentz force from moving charges (Biot–Savart) and the dipole–dipole force between spinning charges.
 - **Yukawa** is a screened attraction e^(−μr)/r, whose quanta are massive pions.
-- **Higgs** and **Axion** are scalar fields (see below).
+- **Higgs** and **Dilaton** are scalar fields (see below).
 
-**Mechanics** is Newton's, relativity, or relativity with 1PN. Relativity gives bodies proper velocity w = γv and turns on signal delay. 1PN adds the O(v²) two-body terms the other sectors leave out: Einstein–Infeld–Hoffmann (with Gravitomagnetism), Bažański's gravity–charge term and the scalar Breit term. Electromagnetism needs no Darwin term, because under Relativity it already acts through each charge's full field. **Spin–orbit** kicks spinning bodies along field gradients (Stern–Gerlach F = μ∇B_z, Mathisson–Papapetrou F = 2L∇B_g). **Radiation** and **Black holes** are described below. **Bosons interact** lets photons, pions and leptons gravitate, and lets charged pions interact electrically. A boson cluster whose energy exceeds half its extent collapses into a body (a kugelblitz, by the hoop conjecture). **Expanding**, on the World tab and in the cosmos only, is not a force: it makes the domain an expanding universe. The World tab adds uniform gravity, electric field and B_z on top, the first two as arrows dragged to their strength and direction.
+**Mechanics** is Newton's, relativity, or relativity with 1PN. Newton's is rest-frame order: no force between bodies depends on their motion, and only the external B_z acts magnetically. Relativity gives bodies proper velocity w = γv, turns on signal delay, and brings what motion adds to the laws, which have no ticks of their own:
+
+- **Magnetism**: each charge's Liénard–Wiechert field carries B = n̂ × E, and spinning charges are dipoles, with a dipole–dipole force.
+- **Gravitomagnetism**: the field of moving and spinning masses, F = 4m v × B_g. Parallel mass currents repel, a spinning mass slows prograde orbits, and it drags frames, with a torque.
+- **Spin–orbit**: kicks on spinning bodies along field gradients (Stern–Gerlach F = μ∇B_z, Mathisson–Papapetrou F = 2L∇B_g).
+
+1PN adds the O(v²) two-body terms the other sectors leave out: Einstein–Infeld–Hoffmann, Bažański's gravity–charge term and the scalar Breit term. Electromagnetism needs no Darwin term, because under Relativity it already acts through each charge's full field. **Radiation** and **Black holes** are described below. **Quanta interact** lets photons, pions and leptons gravitate, and lets charged pions interact electrically. A quantum cluster whose energy exceeds half its extent collapses into a body (a kugelblitz, by the hoop conjecture). **Expanding**, on the World tab and in the cosmos only, is not a force: it makes the domain an expanding universe. The World tab adds uniform gravity, electric field and B_z on top, the first two as arrows dragged to their strength and direction.
 
 Collisions pass through, merge or bounce. A merge adds rest masses and conserves momentum and angular momentum. The kinetic energy it loses goes into the scalar fields if one is on, and otherwise leaves the books. Matter meeting antimatter in Merge mode annihilates into two photons.
 
@@ -60,7 +64,7 @@ The spoke is a transported axis, so it precesses even without spin:
 
 - Thomas precession, from non-gravitational forces only, turns it back by 2π(γ − 1) per circular orbit.
 - Geodetic precession turns it forward by 3πM/r per orbit, the effect Gravity Probe B measured.
-- With Gravitomagnetic on, a spinning mass drags it (Lense–Thirring).
+- With Relativity on, a spinning mass drags it (Lense–Thirring).
 
 1PN spin precession's two-body companion term is not modelled.
 
@@ -87,7 +91,7 @@ Gravity near a hole is the Paczyński–Wiita pseudo-potential Φ = −M/(r − 
 - **Hawking radiation** uses the Kerr–Newman temperature T = κ/2π and the Stefan–Boltzmann power σT⁴A (σ = π²/60), with none at extremality. Photons leave isotropically in the hole's rest frame, with recoil. Below mass 0.05 a hole sheds its charge as leptons and ends in two back-to-back photons carrying its four-momentum.
 - **Schwinger discharge** runs at a rate ∝ exp(−πE_c/E), with E = |Q|/(r₊² + a²) the horizon field. Each event emits one same-sign lepton and costs the hole one charge quantum and the lepton's rest mass, 0.01. The lepton's kinetic energy is not charged to the hole, since charging it makes the discharge run away, so each event creates that energy.
 - **Extremal shedding**: a hole charged past √(M² − a²) sheds same-sign leptons, one quantum each, at a rest-frame speed of 1/√3, with recoil. Their kinetic energy is also unpaid. If the lepton pool is full, the charge is clamped as a backstop.
-- **Superradiance** (with Axion): while Ω_H exceeds the axion mass μ_a, the hole pumps energy into the field at a rate ∝ α²(Ω_H − μ_a)(1 + φ²), with α = Mμ_a. It loses dM = dE and dJ = dE/μ_a, spinning down to Ω_H = μ_a. The real rate scales as α⁸, too slow to watch, so α² is a deliberate speed-up. It runs on dt/γ, valid only for slow holes.
+- **Superradiance** (with Dilaton): while Ω_H exceeds the dilaton mass m_χ, the hole pumps energy into the field at a rate ∝ α²(Ω_H − m_χ)(1 + χ²), with α = Mm_χ. It loses dM = dE and dJ = dE/m_χ, spinning down to Ω_H = m_χ. The real rate scales as α⁸, too slow to watch, so α² is a deliberate speed-up. It runs on dt/γ, valid only for slow holes.
 
 ## Charge
 
@@ -95,12 +99,12 @@ Charge comes in quanta of 0.1. Charges are rounded on creation, and emission, ab
 
 ## Scalar fields
 
-The Higgs and axion fields live on 128 × 128 grids with cubic B-spline deposition and interpolation, clamped to ±2. They step together, one Störmer–Verlet kick–drift–kick per substep, and their sources couple through proper time.
+The Higgs and dilaton fields live on 128 × 128 grids with cubic B-spline deposition and interpolation, clamped to ±2. They step together, one Störmer–Verlet kick–drift–kick per substep, and their sources couple through proper time.
 
 - **Higgs**: a Mexican-hat potential. A body's mass is its base mass times max(|φ|, 0.05), and the field scales the Yukawa range. Its Z₂ symmetry is biased toward the positive vacuum: the field resets there, and its source is positive.
-- **Axion**: a quadratic potential. It scales the electromagnetic couplings by 1 + g·a, is sourced by g·q², and modulates the Yukawa coupling with a sign that flips for antimatter.
+- **Dilaton**: a quadratic potential. It scales the electromagnetic couplings by 1 + g·χ, so charges source it by g·q² and are pushed along its gradient; matter and antimatter couple alike.
 
-Both fields carry an ether damping, on by default (2m_H and g·m_a). It is a friction relative to a preferred frame, and it dissolves self-bound lumps. A numerical viscosity damps modes near the grid scale.
+Both fields carry an ether damping, on by default (2m_H and g·m_χ). It is a friction relative to a preferred frame, and it dissolves self-bound lumps. A numerical viscosity damps modes near the grid scale.
 
 With Gravity on, the fields evolve in the metric ds² = −e^(2Φ)dt² + e^(−2Φ)dx², whose Klein–Gordon equation is φ̈ = e^(4Φ)∇²φ − e^(2Φ)V′ + 4Φ̇φ̇. Φ comes from the fields' energy and the bodies' rest mass, convolved by FFT with −1/√(r² + ℓ²), ℓ = 8: a Plummer kernel standing in for a slab, with periodic boundaries. The fields' share of Φ also pulls on the bodies, and oscillations near a mass slow by e^Φ.
 
@@ -110,10 +114,10 @@ A quench ramps the Higgs mass term through the transition over a quench time τ_
 
 Expansion belongs to the cosmos (the lab holds it off) and requires the torus: the periodic domain is the whole universe, a slab of comoving thickness 8 cut from flat 3D FRW. The Klein bottle and RP² aren't homogeneous, so a uniform background would pull on bodies there.
 
-- **History.** a(t) follows de Sitter, matter, radiation, ΛCDM (Ω_m = 0.3), or the Friedmann equation H² = (8π/3)ρ̄ + H_Λ². In the Friedmann case, ρ̄ is measured from bodies, bosons, radiation and the fields' slab energy, scaled as a⁻³ or a⁻⁴ between measurements. a stops at 1000.
+- **History.** a(t) follows de Sitter, matter, radiation, ΛCDM (Ω_m = 0.3), or the Friedmann equation H² = (8π/3)ρ̄ + H_Λ². In the Friedmann case, ρ̄ is measured from bodies, quanta, radiation and the fields' slab energy, scaled as a⁻³ or a⁻⁴ between measurements. a stops at 1000.
 - **Dynamics.** Positions stretch and peculiar momenta and photon energies fall as 1/a. The stretch is split symmetrically around substeps that run at the midpoint a, a Strang split once a step (H·dt ≤ 0.02). Bodies at rest keep their comoving places, and a bound pair feels only the tidal term (ä/a)d.
 - **Signals.** World lines are recorded in comoving coordinates and conformal time, where light cones are straight. Maxwell's equations are conformally invariant, so the flat-space field there gives the physical field over a², with radiation dimmed by 1/(1 + z). That field keeps every regularization listed under Signal delay and sees one image of each source. The other laws use the delayed physical position, without FRW corrections.
-- **Fields** feel Hubble friction, and their sources thin as 1/a. An axion field frozen while H exceeds its mass starts oscillating once H drops below it, then dilutes like cold matter (misalignment).
+- **Fields** feel Hubble friction, and their sources thin as 1/a. A dilaton field frozen while H exceeds its mass starts oscillating once H drops below it, then dilutes like cold matter (misalignment).
 - **Frames.** An expanding universe has no global inertial frames, so the non-lab frames turn off once a ≠ 1, and the spacetime view becomes a conformal diagram.
 - **Ledger.** The Measure tab shows a, H, c/H, the event horizon and the Friedmann density, and it books the energy expansion takes as W. The booking is exact for kinetic and photon redshift and for Hubble friction. For the potentials it is first order and lags a readback, and pending radiation isn't redshifted.
 
@@ -154,7 +158,7 @@ The Fields overlay prints fields the way a textbook figure does:
 - the out-of-plane magnetic field as ⊙ and ⊗ on a lattice whose spacing halves with each tenfold rise in strength;
 - Yukawa's potential as dotted contours.
 
-Higgs and axion fields are hatched one way above zero and the other below, with domain walls drawn in. A key names each mark in the scene, a scale bar gives lengths in units of c = 1, and the caption names the world and gives what is happening in it, with live values.
+Higgs and dilaton fields are hatched one way above zero and the other below, with domain walls drawn in. A key names each mark in the scene, a scale bar gives lengths in units of c = 1, and the caption names the world and gives what is happening in it, with live values.
 
 ## Worlds
 
@@ -187,7 +191,7 @@ The domain has a fixed size, 64 × 64 in the lab and 128 × 128 in the cosmos, a
 
 Worldline is for seeing effects one or a few at a time. Its analytic checks run against the same GPU code, in their own regimes, in the repository's `tests/physics-validation.html`. Several gravities coexist without defining one spacetime: the clocks' lapse, the fields' metric, the holes' pseudo-potential, the thin lens and FRW. Their combinations are not certified, and nothing inside the softening length is.
 
-WebGPU runs and draws everything. There is no CPU fallback, and browsers without WebGPU see a notice. Forces are summed pairwise, or, once an open Newtonian scene passes 1536 bodies, through a Barnes–Hut quadtree that the GPU builds every substep from sorted Morton codes, so the same positions always give the same tree. The choice is automatic and seamless: the tree's opening angle starts at 0.1, where its forces differ from the pairwise sum by about 0.01%, and grows with the count to 0.5 at 4096 bodies; it stays on until the count falls under 1152; periodic domains and Relativity always sum every pair; and the Measure tab says which method is in use. The world-line store grows with the number of bodies. Saves record the domain, each body's proper time and spoke angle, the laws and the parameters, but not fields, bosons or world lines. A lost GPU device is recreated and restored from the latest auto-save, and all state stays in the browser.
+WebGPU runs and draws everything. There is no CPU fallback, and browsers without WebGPU see a notice. Forces are summed pairwise, or, once an open Newtonian scene passes 1536 bodies, through a Barnes–Hut quadtree that the GPU builds every substep from sorted Morton codes, so the same positions always give the same tree. The choice is automatic and seamless: the tree's opening angle starts at 0.1, where its forces differ from the pairwise sum by about 0.01%, and grows with the count to 0.5 at 4096 bodies; it stays on until the count falls under 1152; periodic domains and Relativity always sum every pair; and the Measure tab says which method is in use. The world-line store grows with the number of bodies. Saves record the domain, each body's proper time and spoke angle, the laws and the parameters, but not fields, quanta or world lines. A lost GPU device is recreated and restored from the latest auto-save, and all state stays in the browser.
 
 ## Accessibility
 

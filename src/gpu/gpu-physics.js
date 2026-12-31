@@ -2,7 +2,7 @@
  * @fileoverview GPUPhysics — WebGPU compute pipeline orchestrator.
  *
  * Phase 2+3+4+5: Full force computation, Boris integrator, tree build, collisions,
- * dead GC, radiation, 1PN VV, boson lifecycle, boson gravity, signal delay history,
+ * dead GC, radiation, 1PN VV, quantum lifecycle, quantum gravity, signal delay history,
  * scalar fields, heatmap, expansion, extremal charge shedding.
  *
  * Dispatch sequence per substep:
@@ -24,12 +24,12 @@
  *  17-18. collisions          (Phase 3 — detect + resolve)
  *  19. fieldExcitations       (Phase 5 — merge KE → wave packets)
  *  20. shedExtremalCharge     (Phase 5 — black holes past the extremal limit shed leptons)
- *  21. bosonUpdate            (Phase 4 — photon/pion drift, absorption, decay)
+ *  21. quantumUpdate            (Phase 4 — photon/pion drift, absorption, decay)
  *  24. boundary
  *
  * Post-substep (once per step, update()):
  *  - heatmap compute + blur   (Phase 5 — every HEATMAP_INTERVAL steps)
- *  - bosonInteraction         (Phase 4 — build boson tree + particle/boson gravity + pion Coulomb)
+ *  - quantaInteraction         (Phase 4 — build quantum tree + particle/quantum gravity + pion Coulomb)
  *  - deadParticleGC           (Phase 3)
  *  World lines record at the end of every substep: a sample for every particle when the
  *  substep crosses a WORLDLINE_DT mark, else only merge breaks and new death snapshots.
@@ -39,13 +39,13 @@
  */
 import { PERF } from './gpu-profiler.js';
 import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, MERGE_RESULT_SIZE } from './gpu-buffers.js';
-import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createBosonDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
-import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, ONE_PN_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, AXION_BIT, BOSON_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT } from './gpu-constants.js';
+import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
+import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, ONE_PN_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
-import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, SOFTENING, BH_SOFTENING, SOFTENING_SQ, BH_SOFTENING_SQ, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, AXION_COUPLING, BOSON_CHARGE, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
+import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, SOFTENING, BH_SOFTENING, SOFTENING_SQ, BH_SOFTENING_SQ, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
 import Cosmology, { SCHEDULE_KEYS, slabVolume } from '../cosmology.js';
-import { GPU_PARAMETER_SLOTS } from '../physics-contract.js';
+import { GPU_PARAMETER_SLOTS, relativitySectors } from '../physics-contract.js';
 import { curveAt, packCurve, isKnown, CURVE_FLOATS } from '../prescribed.js';
 
 
@@ -55,10 +55,10 @@ const MAX_PARTICLES = GPU_MAX_PARTICLES;
 const TREE_SORT_BLOCK = 1024;
 const TREE_GROUP = 32;
 const PION_POOL_CAP = GPU_MAX_PIONS + GPU_MAX_LEPTONS;
-const BOSON_ARGS_PHOTON = 0;
-const BOSON_ARGS_PION = 12;
-const BOSON_ARGS_TOTAL = 24;
-const BOSON_ARGS_NODES = 36;
+const QUANTUM_ARGS_PHOTON = 0;
+const QUANTUM_ARGS_PION = 12;
+const QUANTUM_ARGS_TOTAL = 24;
+const QUANTUM_ARGS_NODES = 36;
 
 // A new slot's ink as update-colors.wgsl would give it, so a body spawned while paused
 // shows its charge before the first step: sienna positive, prussian negative, graphite
@@ -68,8 +68,8 @@ const _DEFAULT_SLATE_ABGR = _hexABGR(window._PALETTE.light.textMuted);
 function _inkABGR(charge, dark, hole) {
     const T = dark ? window._PALETTE.dark : window._PALETTE.light;
     if (hole) return _hexABGR(T.text);
-    if (charge > 0.5 * BOSON_CHARGE) return _hexABGR(T.inks.sienna);
-    if (charge < -0.5 * BOSON_CHARGE) return _hexABGR(T.inks.prussian);
+    if (charge > 0.5 * CHARGE_QUANTUM) return _hexABGR(T.inks.sienna);
+    if (charge < -0.5 * CHARGE_QUANTUM) return _hexABGR(T.inks.prussian);
     return _hexABGR(T.textMuted);
 }
 
@@ -101,7 +101,7 @@ const _addParticleAuxData = new ArrayBuffer(20);     // PARTICLE_AUX_SIZE
 const _addParticleAuxF32 = new Float32Array(_addParticleAuxData);
 const _addParticleAuxU32 = new Uint32Array(_addParticleAuxData);
 const _addParticleColorData = new Uint32Array(1);
-const _addParticleModData = new Float32Array(4);
+const _addParticleModData = new Float32Array(1);
 const _addParticleClockData = new Float32Array(4);   // τ, ring phase, θ, lapse
 const _birthSampleData = new Float32Array(12);
 const _lensData = new ArrayBuffer(96);               // lens-deflection.wgsl LensParams
@@ -118,7 +118,7 @@ const LENS_WG = 32;      // cells a lens-deflection.wgsl workgroup covers a side
 const LENS_WORK = LENS_RES * LENS_RES * 512;
 const LENS_MIN_RES = 128;
 const PROBE_RES = 1024;   // the probe's ray-shooting grid, finer: magnifications to ~1%
-const _ledgerAData = new Float32Array(4);           // boson-ledger.wgsl LedgerA
+const _ledgerAData = new Float32Array(4);           // quanta-ledger.wgsl LedgerA
 const _ledgerAU32 = new Uint32Array(_ledgerAData.buffer);
 // The energy accounts the stats can't see (stats-display.js): escaped radiation (redshifting),
 // escaped leptons (matter), and the work the expansion has done
@@ -187,7 +187,7 @@ const _dsAuxData    = new ArrayBuffer(_DS_MAX * 20);  // PARTICLE_AUX_SIZE = 20
 const _dsAuxF32     = new Float32Array(_dsAuxData);
 const _dsAuxU32     = new Uint32Array(_dsAuxData);
 const _dsColorData  = new Uint32Array(_DS_MAX);        // 4 bytes each
-const _dsModData    = new Float32Array(_DS_MAX * 4);   // VEC4_SIZE = 16
+const _dsModData    = new Float32Array(_DS_MAX);       // dilatonSq, f32
 const _dsRadData    = new Float32Array(_DS_MAX * RADIATION_STATE_WORDS);
 const _dsMetaData   = new ArrayBuffer(_DS_MAX * 32);  // wlMeta: WL_META_STRIDE (8) u32 per particle
 const _dsMetaF32    = new Float32Array(_dsMetaData);
@@ -208,7 +208,7 @@ export default class GPUPhysics {
         this.domainW = domainW;
         this.domainH = domainH;
         this.cosmology = new Cosmology();
-        // What the stats can't see: escaped radiation (culled boson pools, which redshift
+        // What the stats can't see: escaped radiation (culled quanta, which redshift
         // with everything else) and the energy the expansion has taken (stats-display.js)
         this.ledger = Object.assign({}, EMPTY_LEDGER);
         this.substepsRun = 0;         // substeps since construction (the ?perf profiler reads it)
@@ -322,7 +322,7 @@ export default class GPUPhysics {
         this._onePNEnabled = false;
         this._radiationEnabled = false;
         this._yukawaEnabled = false;
-        this._bosonInterEnabled = false;
+        this._quantaInterEnabled = false;
 
         // Toggle state
         this._toggles0 = 0;
@@ -337,7 +337,7 @@ export default class GPUPhysics {
         this._yukawaCoupling = 14;
         this._yukawaMu = 0.15;
         this._higgsMass = 0.5;
-        this._axionMass = 0.05;
+        this._dilatonMass = 0.05;
         this._extGravity = 0;
         this._extGravityAngle = 0;
         this._extElectric = 0;
@@ -349,19 +349,19 @@ export default class GPUPhysics {
         this._cachedExtEy = 0;
         this._bounceFriction = 0.4;
         this._collisionMode = 0;
-        this._axionCoupling = AXION_COUPLING;
+        this._dilatonCoupling = DILATON_COUPLING;
         this._higgsCoupling = HIGGS_COUPLING;
         this._dispatchPlan = createGPUDispatchPlan();
 
         // Phase 5: Scalar field buffers (lazy-allocated on first toggle-on)
         this._higgsBuffers = null;
-        this._axionBuffers = null;
+        this._dilatonBuffers = null;
         this._atomicGrid = null;
         this._heatmapBuffers = null;
         this._excitationBuffers = null;
-        this._bosonDispatchArgs = null;
+        this._quantumDispatchArgs = null;
         this._higgsEnabled = false;
-        this._axionEnabled = false;
+        this._dilatonEnabled = false;
         this._expansionEnabled = false;
         this._hubbleParam = 0.001;
         this._cosmoSchedule = 0;
@@ -390,7 +390,7 @@ export default class GPUPhysics {
         this._heatmapPipelines = null;
         this._expansionPipeline = null;
         this._extremalPipeline = null;
-        this._bosonDispatchArgsPipeline = null;
+        this._quantumDispatchArgsPipeline = null;
 
         // Phase 5: Bind groups (lazy-created per field)
         this._fieldDepositBGs = {};
@@ -404,7 +404,7 @@ export default class GPUPhysics {
         this._heatmapBlurBGs = {};
         this._expansionBG = null;
         this._extremalBGs = null;
-        this._bosonDispatchArgsBG = null;
+        this._quantumDispatchArgsBG = null;
 
         // Phase 5: FieldUniforms buffer (shared)
         this._fieldUniformBuffer = null;
@@ -447,7 +447,7 @@ export default class GPUPhysics {
         this._statsDataSel = -1; // the selection _statsData was computed for
         this._statsStagingFlip = false; // double-buffer flip
         this._statsFieldHasHiggs = false;
-        this._statsFieldHasAxion = false;
+        this._statsFieldHasDilaton = false;
 
         // Free slot management: CPU-side mirror of GPU free stack
         this._cpuFreeSlots = [];
@@ -512,12 +512,12 @@ export default class GPUPhysics {
         });
 
         // --- All pipelines: fetch shaders in parallel ---
-        const [phase2, ghostGen, treeBuild, bosonTreeBuild, treeForce, collisionPipelines, mergePhotons, deadGC, phase4, updateColors, hitTest, computeStats] =
+        const [phase2, ghostGen, treeBuild, quantumTreeBuild, treeForce, collisionPipelines, mergePhotons, deadGC, phase4, updateColors, hitTest, computeStats] =
             await Promise.all([
                 createPhase2Pipelines(this.device, wgslConstants),
                 createGhostGenPipeline(this.device, wgslConstants),
                 createTreeBuildPipelines(this.device, wgslConstants, 'bodies'),
-                createTreeBuildPipelines(this.device, wgslConstants, 'bosons'),
+                createTreeBuildPipelines(this.device, wgslConstants, 'quanta'),
                 createTreeForcePipeline(this.device, wgslConstants),
                 createCollisionPipelines(this.device, wgslConstants),
                 createMergePhotonPipeline(this.device, wgslConstants),
@@ -538,9 +538,9 @@ export default class GPUPhysics {
         this._trimGhostsPipeline = ghostGen.trim;
         this._createGhostGenBindGroups(ghostGen.bindGroupLayouts);
 
-        // --- Tree builds: the bodies' (every substep) and the bosons' (boson interaction) ---
+        // --- Tree builds: the bodies' (every substep) and the quanta' (quantum interaction) ---
         this._treeBuild = treeBuild;
-        this._bosonTreeBuild = bosonTreeBuild;
+        this._quantumTreeBuild = quantumTreeBuild;
         this._createTreeBuildBindGroups();
 
         // --- Tree force ---
@@ -642,7 +642,7 @@ export default class GPUPhysics {
                 label: 'ledgerA', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
             this._ledgerBindGroup = this.device.createBindGroup({
-                label: 'bosonLedger',
+                label: 'quantumLedger',
                 layout: computeStats.ledger.layout,
                 entries: [
                     { binding: 0, resource: { buffer: this.buffers.photonPool } },
@@ -665,7 +665,7 @@ export default class GPUPhysics {
                 label: 'pionScratch', size: this.buffers.pionPool.size, usage: GPUBufferUsage.STORAGE,
             });
             this._compactBindGroup = this.device.createBindGroup({
-                label: 'bosonCompact',
+                label: 'quantumCompact',
                 layout: computeStats.compact.layout,
                 entries: [
                     { binding: 0, resource: { buffer: this.buffers.photonPool } },
@@ -980,9 +980,9 @@ export default class GPUPhysics {
                 entries: buffers.map((buf, i) => ({ binding: i, resource: { buffer: buf } })),
             });
 
-        // cacheDerived: uniforms + particleState (packed) + derived + particleAux + axYukMod
+        // cacheDerived: uniforms + particleState (packed) + derived + particleAux + dilatonSq
         this._bg_cacheDerived = bg('cacheDerived', p2.cacheDerived.bindGroupLayouts[0],
-            [this.uniformBuffer, b.particleState, b.derived, b.particleAux, b.axYukMod]);
+            [this.uniformBuffer, b.particleState, b.derived, b.particleAux, b.dilatonSq]);
 
         // pairForce: 4 bind groups (packed structs)
         this._bg_pairForce0 = bg('pairForce_g0', p2.pairForce.bindGroupLayouts[0],
@@ -1162,7 +1162,7 @@ export default class GPUPhysics {
         // writeBuffer per step would land before the whole encoder): entry 0 is unused; then
         // for each width k past a block, its steps j ≥ SORT_BLOCK and its in-block merge (j = 0)
         const steps = [[0, 0]];
-        for (let k = 2 * TREE_SORT_BLOCK; k <= Math.max(b.TREE_KEYS, b.BOSON_TREE_KEYS); k *= 2) {
+        for (let k = 2 * TREE_SORT_BLOCK; k <= Math.max(b.TREE_KEYS, b.QUANTUM_TREE_KEYS); k *= 2) {
             for (let j = k / 2; j >= TREE_SORT_BLOCK; j /= 2) steps.push([k, j]);
             steps.push([k, 0]);
         }
@@ -1190,9 +1190,9 @@ export default class GPUPhysics {
         };
         this._treeBuildBGs = groups('treeBuild', this._treeBuild, b.qtNodeBuffer, b.qtNodeCounter, b.qtBoundsBuffer,
             [b.particleState, b.derived, b.particleAux], b.treeKeys, b.treeRadix, b.treePlan);
-        this._bosonTreeBuildBGs = groups('bosonTreeBuild', this._bosonTreeBuild, b.bosonTreeNodes, b.bosonTreeCounter,
-            b.bosonTreeBounds, [b.photonPool, b.phCount, b.pionPool, b.piCount],
-            b.bosonTreeKeys, b.bosonTreeRadix, b.bosonTreePlan);
+        this._quantumTreeBuildBGs = groups('quantumTreeBuild', this._quantumTreeBuild, b.quantumTreeNodes, b.quantumTreeCounter,
+            b.quantumTreeBounds, [b.photonPool, b.phCount, b.pionPool, b.piCount],
+            b.quantumTreeKeys, b.quantumTreeRadix, b.quantumTreePlan);
     }
 
     /**
@@ -1214,7 +1214,7 @@ export default class GPUPhysics {
             ],
         });
 
-        // Group 1: packed particle structs + derived + axYukMod
+        // Group 1: packed particle structs + derived + dilatonSq
         this._treeForceGroup1 = this.device.createBindGroup({
             label: 'treeForce_g1',
             layout: layouts[1],
@@ -1380,39 +1380,39 @@ export default class GPUPhysics {
         this._phase4BindGroups.radG3 = bg('radiation_g3', p4.larmorRadiation.bindGroupLayouts[3],
             [b.pionPool, b.piCount]);
 
-        // ── Bosons (updatePhotons, updatePions, decayPions) ──
-        this._phase4BindGroups.bosG0 = bg('bosons_g0', p4.updatePhotons.bindGroupLayouts[0],
+        // ── Quanta (updatePhotons, updatePions, decayPions) ──
+        this._phase4BindGroups.bosG0 = bg('quanta_g0', p4.updatePhotons.bindGroupLayouts[0],
             [this.uniformBuffer, b.poolMgmt]);
-        this._phase4BindGroups.bosG1 = bg('bosons_g1', p4.updatePhotons.bindGroupLayouts[1],
+        this._phase4BindGroups.bosG1 = bg('quanta_g1', p4.updatePhotons.bindGroupLayouts[1],
             [b.particleState, b.particleAux]);
-        this._phase4BindGroups.bosG2 = bg('bosons_g2', p4.updatePhotons.bindGroupLayouts[2],
+        this._phase4BindGroups.bosG2 = bg('quanta_g2', p4.updatePhotons.bindGroupLayouts[2],
             [b.photonPool, b.phCount]);
-        this._phase4BindGroups.bosG3 = bg('bosons_g3', p4.updatePhotons.bindGroupLayouts[3],
+        this._phase4BindGroups.bosG3 = bg('quanta_g3', p4.updatePhotons.bindGroupLayouts[3],
             [b.pionPool, b.piCount]);
 
-        // ── Boson Tree Walk (updatePhotonsTree, updatePionsTree) ──
+        // ── Quantum Tree Walk (updatePhotonsTree, updatePionsTree) ──
         // Group 1 adds tree nodes buffer at binding 2; groups 0,2,3 shared with non-tree variants.
-        this._phase4BindGroups.bosTreeG1 = bg('bosonsTree_g1', p4.updatePhotonsTree.bindGroupLayouts[1],
+        this._phase4BindGroups.bosTreeG1 = bg('quantaTree_g1', p4.updatePhotonsTree.bindGroupLayouts[1],
             [b.particleState, b.particleAux, b.qtNodeBuffer]);
 
-        // ── Boson absorption (claimPhotons, claimPions and their tree walks, applyAbsorption) ──
+        // ── Quantum absorption (claimPhotons, claimPions and their tree walks, applyAbsorption) ──
         // Groups 2 and 3 are the pools' (bosG2, bosG3).
-        this._phase4BindGroups.absorbG0 = bg('bosonAbsorb_g0', p4.applyAbsorption.bindGroupLayouts[0],
+        this._phase4BindGroups.absorbG0 = bg('quantumAbsorb_g0', p4.applyAbsorption.bindGroupLayouts[0],
             [this.uniformBuffer, b.absorbClaims]);
-        this._phase4BindGroups.absorbG1 = bg('bosonAbsorb_g1', p4.applyAbsorption.bindGroupLayouts[1],
+        this._phase4BindGroups.absorbG1 = bg('quantumAbsorb_g1', p4.applyAbsorption.bindGroupLayouts[1],
             [b.particleState, b.particleAux, b.qtNodeBuffer, b.ghostOriginalIdx]);
 
-        // ── Boson tree walks (applyBosonBosonGravity, applyPionPionCoulomb, annihilatePions) ──
+        // ── Quantum tree walks (applyMutualQuantaGravity, applyPionPionCoulomb, annihilatePions) ──
         // Group 0: uniforms + tree nodes (atomic) + counter + visitor flags
-        this._phase4BindGroups.btG0 = bg('bosonTree_g0', p4.applyBosonBosonGravity.bindGroupLayouts[0],
-            [this.uniformBuffer, b.bosonTreeNodes, b.bosonTreeCounter, b.bosonVisitorFlags]);
-        this._phase4BindGroups.btG1 = bg('bosonTree_g1', p4.applyBosonBosonGravity.bindGroupLayouts[1],
+        this._phase4BindGroups.btG0 = bg('quantumTree_g0', p4.applyMutualQuantaGravity.bindGroupLayouts[0],
+            [this.uniformBuffer, b.quantumTreeNodes, b.quantumTreeCounter, b.quantumVisitorFlags]);
+        this._phase4BindGroups.btG1 = bg('quantumTree_g1', p4.applyMutualQuantaGravity.bindGroupLayouts[1],
             [b.photonPool, b.phCount]);
-        this._phase4BindGroups.btG2 = bg('bosonTree_g2', p4.applyBosonBosonGravity.bindGroupLayouts[2],
+        this._phase4BindGroups.btG2 = bg('quantumTree_g2', p4.applyMutualQuantaGravity.bindGroupLayouts[2],
             [b.pionPool, b.piCount, b.pionClaims]);
 
         // ── Kugelblitz Collapse ──
-        // Groups 0-2 reuse boson tree bind groups; group 3 is kugelblitz event output
+        // Groups 0-2 reuse quantum tree bind groups; group 3 is kugelblitz event output
         if (p4.checkKugelblitz) {
             if (!this._kbBuffers) {
                 this._kbBuffers = createKugelblitzBuffers(this.device);
@@ -1548,10 +1548,10 @@ export default class GPUPhysics {
     }
 
     /**
-     * Dispatch boson update passes (Phase 4, Pass 21): photon and pion drift, then absorption.
+     * Dispatch quantum update passes (Phase 4, Pass 21): photon and pion drift, then absorption.
      */
-    _dispatchBosonUpdate(encoder) {
-        // Every substep, whatever emitted them: bosons outlive their sources' switches, and the
+    _dispatchQuantumUpdate(encoder) {
+        // Every substep, whatever emitted them: quanta outlive their sources' switches, and the
         // indirect dispatch sizes each pass by its pool's count. Without bodies there is no
         // tree (and nothing to absorb), so lensing takes the pairwise loop over none.
         const p4 = this._phase4;
@@ -1564,7 +1564,7 @@ export default class GPUPhysics {
         const piUpdatePipeline = useBHTree ? p4.updatePionsTree.pipeline : p4.updatePions.pipeline;
         const g1 = useBHTree ? bgs.bosTreeG1 : bgs.bosG1;
 
-        const useIndirect = this._writeBosonDispatchArgs(encoder);
+        const useIndirect = this._writeQuantumDispatchArgs(encoder);
 
         {
             // updatePhotons: drift + lensing
@@ -1574,7 +1574,7 @@ export default class GPUPhysics {
             passPhotons.setBindGroup(1, g1);
             passPhotons.setBindGroup(2, bgs.bosG2);
             passPhotons.setBindGroup(3, bgs.bosG3);
-            if (useIndirect) passPhotons.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_PHOTON);
+            if (useIndirect) passPhotons.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PHOTON);
             else passPhotons.dispatchWorkgroups(Math.ceil(GPU_MAX_PHOTONS / 64));
             passPhotons.end();
         }
@@ -1587,7 +1587,7 @@ export default class GPUPhysics {
             passPions.setBindGroup(1, g1);
             passPions.setBindGroup(2, bgs.bosG2);
             passPions.setBindGroup(3, bgs.bosG3);
-            if (useIndirect) passPions.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_PION);
+            if (useIndirect) passPions.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PION);
             else passPions.dispatchWorkgroups(Math.ceil(PION_POOL_CAP / 64));
             passPions.end();
         }
@@ -1596,9 +1596,9 @@ export default class GPUPhysics {
     }
 
     /**
-     * Absorption (boson-absorb.wgsl): each boson claims its absorber in parallel, read-only on
+     * Absorption (quanta-absorb.wgsl): each quantum claims its absorber in parallel, read-only on
      * the bodies, then one workgroup per body sums its claims and takes them. The tree walk
-     * resolves ghost copies to their originals; both searches fold bosons into the domain and
+     * resolves ghost copies to their originals; both searches fold quanta into the domain and
      * take minimum images on a periodic boundary, so they find the same absorbers.
      */
     _dispatchAbsorption(encoder, useTree, useIndirect) {
@@ -1615,11 +1615,11 @@ export default class GPUPhysics {
             pass.end();
         };
         stage('claimPhotons', (useTree ? p4.claimPhotonsTree : p4.claimPhotons).pipeline, (pass) => {
-            if (useIndirect) pass.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_PHOTON);
+            if (useIndirect) pass.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PHOTON);
             else pass.dispatchWorkgroups(Math.ceil(GPU_MAX_PHOTONS / 64));
         });
         stage('claimPions', (useTree ? p4.claimPionsTree : p4.claimPions).pipeline, (pass) => {
-            if (useIndirect) pass.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_PION);
+            if (useIndirect) pass.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PION);
             else pass.dispatchWorkgroups(Math.ceil(PION_POOL_CAP / 64));
         });
         stage('applyAbsorption', p4.applyAbsorption.pipeline, (pass) => pass.dispatchWorkgroups(this.aliveCount));
@@ -1632,64 +1632,64 @@ export default class GPUPhysics {
     _dispatchPionDecay(encoder) {
         const p4 = this._phase4;
         const bgs = this._phase4BindGroups;
-        const useIndirect = this._writeBosonDispatchArgs(encoder);
+        const useIndirect = this._writeQuantumDispatchArgs(encoder);
         const passDecay = encoder.beginComputePass({ label: 'decayPions' });
         passDecay.setPipeline(p4.decayPions.pipeline);
         passDecay.setBindGroup(0, bgs.bosG0);
         passDecay.setBindGroup(1, bgs.bosG1);
         passDecay.setBindGroup(2, bgs.bosG2);
         passDecay.setBindGroup(3, bgs.bosG3);
-        if (useIndirect) passDecay.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_PION);
+        if (useIndirect) passDecay.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PION);
         else passDecay.dispatchWorkgroups(Math.ceil(PION_POOL_CAP / 64));
         passDecay.end();
     }
 
     /**
-     * Dispatch boson interaction passes (Phase 4).
-     * Runs once per step after its substeps: build boson tree, gravity, Coulomb, annihilation.
+     * Dispatch quantum interaction passes (Phase 4).
+     * Runs once per step after its substeps: build quantum tree, gravity, Coulomb, annihilation.
      */
-    _dispatchBosonInteraction(encoder, plan = updateGPUDispatchPlan(this, this._dispatchPlan)) {
-        if (!plan.bosonInteraction) return;
+    _dispatchQuantumInteraction(encoder, plan = updateGPUDispatchPlan(this, this._dispatchPlan)) {
+        if (!plan.quantaInteraction) return;
 
         const p4 = this._phase4;
         const bgs = this._phase4BindGroups;
         const b = this.buffers;
 
-        const totalBosons = GPU_MAX_PHOTONS + PION_POOL_CAP;
-        const useIndirect = this._writeBosonDispatchArgs(encoder);
-        const bosonWG = Math.ceil(totalBosons / 64);
+        const totalQuanta = GPU_MAX_PHOTONS + PION_POOL_CAP;
+        const useIndirect = this._writeQuantumDispatchArgs(encoder);
+        const quantumWG = Math.ceil(totalQuanta / 64);
 
-        // The bosons' quadtree, from sorted keys like the bodies'
-        this._buildTree(encoder, 'bosonTree', this._bosonTreeBuild, this._bosonTreeBuildBGs, b.bosonTreeBounds,
-            b.bosonTreePlan, totalBosons);
+        // The quanta' quadtree, from sorted keys like the bodies'
+        this._buildTree(encoder, 'quantumTree', this._quantumTreeBuild, this._quantumTreeBuildBGs, b.quantumTreeBounds,
+            b.quantumTreePlan, totalQuanta);
 
-        // Bodies don't feel the bosons' gravity: a pull that answered the lensing reciprocally
-        // needs each boson's projected impulse (docs/MODEL.md)
+        // Bodies don't feel the quanta' gravity: a pull that answered the lensing reciprocally
+        // needs each quantum's projected impulse (docs/MODEL.md)
         if (this._gravityEnabled) {
-            // applyBosonBosonGravity: boson <-> boson mutual gravity
-            const passBosonBoson = encoder.beginComputePass({ label: 'applyBosonBosonGravity' });
-            passBosonBoson.setPipeline(p4.applyBosonBosonGravity.pipeline);
-            passBosonBoson.setBindGroup(0, bgs.btG0);
-            passBosonBoson.setBindGroup(1, bgs.btG1);
-            passBosonBoson.setBindGroup(2, bgs.btG2);
-            if (useIndirect) passBosonBoson.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_TOTAL);
-            else passBosonBoson.dispatchWorkgroups(bosonWG);
-            passBosonBoson.end();
+            // applyMutualQuantaGravity: quantum <-> quantum mutual gravity
+            const passQuantaMutual = encoder.beginComputePass({ label: 'applyMutualQuantaGravity' });
+            passQuantaMutual.setPipeline(p4.applyMutualQuantaGravity.pipeline);
+            passQuantaMutual.setBindGroup(0, bgs.btG0);
+            passQuantaMutual.setBindGroup(1, bgs.btG1);
+            passQuantaMutual.setBindGroup(2, bgs.btG2);
+            if (useIndirect) passQuantaMutual.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_TOTAL);
+            else passQuantaMutual.dispatchWorkgroups(quantumWG);
+            passQuantaMutual.end();
         }
 
-        // applyPionPionCoulomb: pion <-> pion Coulomb via boson tree (only when Coulomb enabled)
+        // applyPionPionCoulomb: pion <-> pion Coulomb via quantum tree (only when Coulomb enabled)
         if (this._coulombEnabled) {
             const passPiCoulomb = encoder.beginComputePass({ label: 'applyPionPionCoulomb' });
             passPiCoulomb.setPipeline(p4.applyPionPionCoulomb.pipeline);
             passPiCoulomb.setBindGroup(0, bgs.btG0);
             passPiCoulomb.setBindGroup(1, bgs.btG1);
             passPiCoulomb.setBindGroup(2, bgs.btG2);
-            if (useIndirect) passPiCoulomb.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_PION);
+            if (useIndirect) passPiCoulomb.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PION);
             else passPiCoulomb.dispatchWorkgroups(Math.ceil(PION_POOL_CAP / 64));
             passPiCoulomb.end();
         }
 
-        // π⁺π⁻ → 2 photons: proposals, then the pairs whose proposal was kept (boson-tree.wgsl)
+        // π⁺π⁻ → 2 photons: proposals, then the pairs whose proposal was kept (quanta-tree.wgsl)
         {
             // Reset pion claim buffer (must use clearBuffer within encoder, not queue.writeBuffer)
             encoder.clearBuffer(b.pionClaims);
@@ -1699,14 +1699,14 @@ export default class GPUPhysics {
                 passAnnihilate.setBindGroup(0, bgs.btG0);
                 passAnnihilate.setBindGroup(1, bgs.btG1);
                 passAnnihilate.setBindGroup(2, bgs.btG2);
-                if (useIndirect) passAnnihilate.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_PION);
+                if (useIndirect) passAnnihilate.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PION);
                 else passAnnihilate.dispatchWorkgroups(Math.ceil(PION_POOL_CAP / 64));
             }
             passAnnihilate.end();
         }
 
-        // Kugelblitz: boson energy density exceeds hoop conjecture → massive particle. A collapse
-        // consumes its bosons on the GPU and leaves the body for the host to spawn from the frame's
+        // Kugelblitz: quantum energy density exceeds hoop conjecture → massive particle. A collapse
+        // consumes its quanta on the GPU and leaves the body for the host to spawn from the frame's
         // readback, so it waits for a frame with a free readback slot rather than be lost
         if (this._gravityEnabled && p4.checkKugelblitz && this._kbBuffers && bgs.kbG3 &&
             this._frameReadback.some((r) => !r.busy)) {
@@ -1717,8 +1717,8 @@ export default class GPUPhysics {
             passKB.setBindGroup(1, bgs.btG1);
             passKB.setBindGroup(2, bgs.btG2);
             passKB.setBindGroup(3, bgs.kbG3);
-            if (useIndirect) passKB.dispatchWorkgroupsIndirect(this._bosonDispatchArgs, BOSON_ARGS_NODES);
-            else passKB.dispatchWorkgroups(Math.ceil(totalBosons * 2 / 64));
+            if (useIndirect) passKB.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_NODES);
+            else passKB.dispatchWorkgroups(Math.ceil(totalQuanta * 2 / 64));
             passKB.end();
         }
     }
@@ -1899,7 +1899,7 @@ export default class GPUPhysics {
     }
 
     /**
-     * Build a quadtree over `slots` item slots (tree-build.wgsl): the bodies, or the bosons.
+     * Build a quadtree over `slots` item slots (tree-build.wgsl): the bodies, or the quanta.
      * The bounds reset is an encoder op, not queue.writeBuffer, because the bodies' tree is
      * built twice in a substep with 1PN's velocity-Verlet correction under Barnes–Hut.
      */
@@ -1975,7 +1975,7 @@ export default class GPUPhysics {
         _addParticleStateF32[2] = vx;         // velWX
         _addParticleStateF32[3] = vy;         // velWY
         _addParticleStateF32[4] = m;          // mass
-        _addParticleStateF32[5] = Math.round(q / BOSON_CHARGE) * BOSON_CHARGE; // charge (quantized)
+        _addParticleStateF32[5] = Math.round(q / CHARGE_QUANTUM) * CHARGE_QUANTUM; // charge (quantized)
         _addParticleStateF32[6] = angw;       // angW
         _addParticleStateF32[7] = m;          // baseMass
         let flags = FLAG_ALIVE;
@@ -1999,12 +1999,9 @@ export default class GPUPhysics {
         this.device.queue.writeBuffer(this.buffers.color, idx * 4, _addParticleColorData);
 
         // cacheDerived shader computes derived state before forces each substep.
-        // No need to initialize derived here; axYukMod starts as cacheDerived resets it.
-        _addParticleModData[0] = 1.0;
-        _addParticleModData[1] = 1.0;
-        _addParticleModData[2] = 1.0;
-        _addParticleModData[3] = 0.0; // φ_a²
-        this.device.queue.writeBuffer(this.buffers.axYukMod, idx * 16, _addParticleModData);
+        // No need to initialize derived here; dilatonSq starts as cacheDerived resets it.
+        _addParticleModData[0] = 0.0; // χ²
+        this.device.queue.writeBuffer(this.buffers.dilatonSq, idx * 4, _addParticleModData);
 
         // Initialize radiationState to zero (jerk, accumulators, display force)
         _addParticleRadData.fill(0);
@@ -2186,18 +2183,20 @@ export default class GPUPhysics {
         let t0 = 0;
         if (physics.gravityEnabled) t0 |= GRAVITY_BIT;
         if (physics.coulombEnabled) t0 |= COULOMB_BIT;
-        if (physics.magneticEnabled) t0 |= MAGNETIC_BIT;
-        if (physics.gravitomagEnabled) t0 |= GRAVITOMAG_BIT;
+        // Magnetism, gravitomagnetism and spin–orbit come with Relativity (physics-contract.js)
+        const sectors = relativitySectors(physics);
+        if (sectors.magnetic) t0 |= MAGNETIC_BIT;
+        if (sectors.gravitomag) t0 |= GRAVITOMAG_BIT;
         if (physics.onePNEnabled) t0 |= ONE_PN_BIT;
         if (physics.relativityEnabled) t0 |= RELATIVITY_BIT;
-        if (physics.spinOrbitEnabled) t0 |= SPIN_ORBIT_BIT;
+        if (sectors.spinOrbit) t0 |= SPIN_ORBIT_BIT;
         if (physics.radiationEnabled) t0 |= RADIATION_BIT;
         if (physics.blackHoleEnabled) t0 |= BLACK_HOLE_BIT;
         if (physics.expansionEnabled) t0 |= EXPANSION_BIT;
         if (physics.yukawaEnabled) t0 |= YUKAWA_BIT;
         if (physics.higgsEnabled) t0 |= HIGGS_BIT;
-        if (physics.axionEnabled) t0 |= AXION_BIT;
-        if (physics.bosonInterEnabled) t0 |= BOSON_INTER_BIT;
+        if (physics.dilatonEnabled) t0 |= DILATON_BIT;
+        if (physics.quantaInterEnabled) t0 |= QUANTA_INTER_BIT;
         this._toggles0 = t0;
 
         let t1 = 0;
@@ -2207,21 +2206,21 @@ export default class GPUPhysics {
         this._isDarkTheme = document.documentElement.dataset.theme === 'dark';
         this._gravityEnabled = physics.gravityEnabled;
         this._coulombEnabled = physics.coulombEnabled;
-        this._magneticEnabled = physics.magneticEnabled;
-        this._gravitomagEnabled = physics.gravitomagEnabled;
-        this._spinOrbitEnabled = physics.spinOrbitEnabled;
+        this._magneticEnabled = sectors.magnetic;
+        this._gravitomagEnabled = sectors.gravitomag;
+        this._spinOrbitEnabled = sectors.spinOrbit;
         this._blackHoleEnabled = physics.blackHoleEnabled;
         this._relativityEnabled = physics.relativityEnabled;
         this._chooseForceSum();
         this._onePNEnabled = physics.onePNEnabled;
         this._radiationEnabled = physics.radiationEnabled;
         this._yukawaEnabled = physics.yukawaEnabled;
-        this._bosonInterEnabled = physics.bosonInterEnabled;
+        this._quantaInterEnabled = physics.quantaInterEnabled;
         this._yukawaCoupling = physics.yukawaCoupling ?? 14;
 
         this._yukawaMu = physics.yukawaMu;
         this._higgsMass = physics.higgsMass ?? 0.5;
-        this._axionMass = physics.axionMass ?? 0.05;
+        this._dilatonMass = physics.dilatonMass ?? 0.05;
         this._extGravity = physics.extGravity;
         this._extGravityAngle = physics.extGravityAngle;
         this._extElectric = physics.extElectric;
@@ -2236,12 +2235,12 @@ export default class GPUPhysics {
         this._cachedExtEy = (physics.extElectric || 0) * Math.sin(elecAngle);
         this._bounceFriction = physics.bounceFriction;
         this._collisionMode = physics.collisionMode || 0;
-        this._axionCoupling = AXION_COUPLING;
+        this._dilatonCoupling = DILATON_COUPLING;
         this._higgsCoupling = HIGGS_COUPLING;
 
         // Phase 5 toggle state
         this._higgsEnabled = physics.higgsEnabled;
-        this._axionEnabled = physics.axionEnabled;
+        this._dilatonEnabled = physics.dilatonEnabled;
         // Expansion switched on: the imposed schedules start from the current a
         if (physics.expansionEnabled && !this._expansionEnabled) this.cosmology.start();
         this._expansionEnabled = physics.expansionEnabled;
@@ -2257,12 +2256,12 @@ export default class GPUPhysics {
         if (physics.higgsEnabled && !this._higgsBuffers) {
             this._ensureFieldBuffers('higgs');
         }
-        if (physics.axionEnabled && !this._axionBuffers) {
-            this._ensureFieldBuffers('axion');
+        if (physics.dilatonEnabled && !this._dilatonBuffers) {
+            this._ensureFieldBuffers('dilaton');
         }
 
         // Lazily initialize Phase 5 pipelines when any Phase 5 feature is enabled
-        const needsPhase5 = physics.higgsEnabled || physics.axionEnabled ||
+        const needsPhase5 = physics.higgsEnabled || physics.dilatonEnabled ||
             physics.expansionEnabled || physics.blackHoleEnabled || this._heatmapEnabled;
         if (needsPhase5 && !this._fieldDeposit) {
             this._ensurePhase5Pipelines();
@@ -2272,8 +2271,8 @@ export default class GPUPhysics {
     /**
      * Lazily allocate GPU buffers for a scalar field.
      * Also ensures shared atomic deposit grid buffer is allocated.
-     * Initializes field values: Higgs=1.0 (VEV), Axion=0.0.
-     * @param {'higgs'|'axion'} which
+     * Initializes field values: Higgs=1.0 (VEV), Dilaton=0.0.
+     * @param {'higgs'|'dilaton'} which
      */
     _ensureFieldBuffers(which) {
         if (!this._atomicGrid) {
@@ -2285,14 +2284,14 @@ export default class GPUPhysics {
                 size: 256,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
-            // Per-field uniform buffers: eliminate encoder split when both Higgs + Axion enabled
+            // Per-field uniform buffers: eliminate encoder split when both Higgs + Dilaton enabled
             this._higgsUniformBuffer = this.device.createBuffer({
                 label: 'higgsFieldUniforms',
                 size: 256,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
-            this._axionUniformBuffer = this.device.createBuffer({
-                label: 'axionFieldUniforms',
+            this._dilatonUniformBuffer = this.device.createBuffer({
+                label: 'dilatonFieldUniforms',
                 size: 256,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
@@ -2312,12 +2311,12 @@ export default class GPUPhysics {
             this._initFieldToVacuum('higgs');
             this._gravBGs = null; // its field group references this field's buffers
             // Invalidate other field's evolve bind groups (portal coupling references this buffer)
-            this._fieldEvolveBGs['axion'] = null;
-            this._fieldGradBGs['axion'] = null;
+            this._fieldEvolveBGs['dilaton'] = null;
+            this._fieldGradBGs['dilaton'] = null;
         }
-        if (which === 'axion' && !this._axionBuffers) {
-            this._axionBuffers = createFieldBuffers(this.device, 'axion', MAX_PARTICLES);
-            this._initFieldToVacuum('axion');
+        if (which === 'dilaton' && !this._dilatonBuffers) {
+            this._dilatonBuffers = createFieldBuffers(this.device, 'dilaton', MAX_PARTICLES);
+            this._initFieldToVacuum('dilaton');
             this._gravBGs = null;
             this._fieldEvolveBGs['higgs'] = null;
             this._fieldGradBGs['higgs'] = null;
@@ -2335,7 +2334,7 @@ export default class GPUPhysics {
         const wgslConstants = buildWGSLConstants();
 
         // Initialize all Phase 5 pipelines in parallel
-        const [deposit, evolve, forces, particleGrav, selfGrav, fft, excitation, heatmap, expansion, extremal, bosonDispatchArgs] =
+        const [deposit, evolve, forces, particleGrav, selfGrav, fft, excitation, heatmap, expansion, extremal, quantumDispatchArgs] =
             await Promise.all([
                 createFieldDepositPipelines(this.device, wgslConstants),
                 createFieldEvolvePipelines(this.device, wgslConstants),
@@ -2347,7 +2346,7 @@ export default class GPUPhysics {
                 createHeatmapPipelines(this.device, wgslConstants),
                 createExpansionPipeline(this.device, wgslConstants),
                 createExtremalPipeline(this.device, wgslConstants),
-                createBosonDispatchArgsPipeline(this.device, wgslConstants),
+                createQuantumDispatchArgsPipeline(this.device, wgslConstants),
             ]);
 
         this._fieldDeposit = deposit;
@@ -2360,7 +2359,7 @@ export default class GPUPhysics {
         this._heatmapPipelines = heatmap;
         this._expansionPipeline = expansion;
         this._extremalPipeline = extremal;
-        this._bosonDispatchArgsPipeline = bosonDispatchArgs;
+        this._quantumDispatchArgsPipeline = quantumDispatchArgs;
         this._phase5Ready = true;
     }
 
@@ -2518,34 +2517,34 @@ export default class GPUPhysics {
         p.end();
     }
 
-    _ensureBosonDispatchArgs() {
-        if (!this._bosonDispatchArgs) {
-            this._bosonDispatchArgs = this.device.createBuffer({
-                label: 'boson-dispatch-args',
+    _ensureQuantumDispatchArgs() {
+        if (!this._quantumDispatchArgs) {
+            this._quantumDispatchArgs = this.device.createBuffer({
+                label: 'quantum-dispatch-args',
                 size: 48, // four indirect dispatch records, 3 × u32 each
                 usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT,
             });
         }
-        if (!this._bosonDispatchArgsBG && this._bosonDispatchArgsPipeline) {
+        if (!this._quantumDispatchArgsBG && this._quantumDispatchArgsPipeline) {
             const b = this.buffers;
-            this._bosonDispatchArgsBG = this.device.createBindGroup({
-                label: 'bosonDispatchArgs_g0',
-                layout: this._bosonDispatchArgsPipeline.bindGroupLayout,
+            this._quantumDispatchArgsBG = this.device.createBindGroup({
+                label: 'quantumDispatchArgs_g0',
+                layout: this._quantumDispatchArgsPipeline.bindGroupLayout,
                 entries: [
                     { binding: 0, resource: { buffer: b.phCount } },
                     { binding: 1, resource: { buffer: b.piCount } },
-                    { binding: 2, resource: { buffer: this._bosonDispatchArgs } },
+                    { binding: 2, resource: { buffer: this._quantumDispatchArgs } },
                 ],
             });
         }
-        return this._bosonDispatchArgs && this._bosonDispatchArgsBG;
+        return this._quantumDispatchArgs && this._quantumDispatchArgsBG;
     }
 
-    _writeBosonDispatchArgs(encoder) {
-        if (!this._bosonDispatchArgsPipeline || !this._ensureBosonDispatchArgs()) return false;
-        const pass = encoder.beginComputePass({ label: 'buildBosonDispatchArgs' });
-        pass.setPipeline(this._bosonDispatchArgsPipeline.pipeline);
-        pass.setBindGroup(0, this._bosonDispatchArgsBG);
+    _writeQuantumDispatchArgs(encoder) {
+        if (!this._quantumDispatchArgsPipeline || !this._ensureQuantumDispatchArgs()) return false;
+        const pass = encoder.beginComputePass({ label: 'buildQuantumDispatchArgs' });
+        pass.setPipeline(this._quantumDispatchArgsPipeline.pipeline);
+        pass.setBindGroup(0, this._quantumDispatchArgsBG);
         pass.dispatchWorkgroups(1);
         pass.end();
         return true;
@@ -2801,24 +2800,24 @@ export default class GPUPhysics {
      * universe grows.
      */
     _fieldStepRate() {
-        if (!this._fieldDeposit || !(this._higgsEnabled || this._axionEnabled)) return 0;
+        if (!this._fieldDeposit || !(this._higgsEnabled || this._dilatonEnabled)) return 0;
         const cw = this.domainW / GPU_SCALAR_GRID, ch = this.domainH / GPU_SCALAR_GRID;
         let m2 = 0;
         if (this._higgsEnabled) m2 += this._higgsMass * this._higgsMass;
-        if (this._axionEnabled) m2 += this._axionMass * this._axionMass;
+        if (this._dilatonEnabled) m2 += this._dilatonMass * this._dilatonMass;
         return Math.sqrt(4 / (cw * cw) + 4 / (ch * ch) + m2) / STEP_ETA_FIELD;
     }
 
     /**
-     * Run one step: its substeps, each the whole body, field and boson step in its own command
-     * buffer, then the step's own passes (pool culls and packing, pion decay, boson
+     * Run one step: its substeps, each the whole body, field and quantum step in its own command
+     * buffer, then the step's own passes (pool culls and packing, pion decay, quantum
      * interaction, dead-slot collection) and the readback.
      * When paused, the caller does not call update() — no compute dispatches are issued.
      * @param {number} dt - Simulated time to advance: a grid unit, or a step over 2^s of them
      * @param {number} numSubsteps - its substeps (the step's level), else from the rate
      */
     update(dt, numSubsteps = this.substepsFor(dt)) {
-        // Fields and bosons step without bodies: every body pass is sized by aliveCount
+        // Fields and quanta step without bodies: every body pass is sized by aliveCount
         if (!this._ready || dt <= 0) return;
         this._chooseForceSum();
         const dtSub = dt / numSubsteps;
@@ -2862,7 +2861,7 @@ export default class GPUPhysics {
             yukawaCoupling: this._yukawaCoupling,
             yukawaMu: this._yukawaMu,
             higgsMass: this._higgsMass,
-            axionMass: this._axionMass,
+            dilatonMass: this._dilatonMass,
             boundaryMode: this.boundaryMode,
             topologyMode: this.topologyMode,
             collisionMode: this._collisionMode,
@@ -2878,7 +2877,7 @@ export default class GPUPhysics {
             extGy: this._cachedExtGy,
             extEx: this._cachedExtEx,
             extEy: this._cachedExtEy,
-            axionCoupling: this._axionCoupling,
+            dilatonCoupling: this._dilatonCoupling,
             higgsCoupling: this._higgsCoupling,
             particleCount: this.aliveCount + this._ghostSlots(),
             bhTheta: this.forceSum.theta,
@@ -2911,22 +2910,22 @@ export default class GPUPhysics {
             // The second half of the stretch; the domain follows after submit
             if (half !== 1) this._stretch(encoder, half, this._frameA);
 
-            // Pool culls: the removed energy becomes escaped radiation (boson-ledger.wgsl)
+            // Pool culls: the removed energy becomes escaped radiation (quanta-ledger.wgsl)
             if (this._ledgerPipelines) {
                 _ledgerAData[0] = half !== 1 ? this._frameA * half : this.scaleA;
                 this.device.queue.writeBuffer(this._ledgerAUniform, 0, _ledgerAData);
-                const p = encoder.beginComputePass({ label: 'cullBosons' });
+                const p = encoder.beginComputePass({ label: 'cullQuanta' });
                 p.setPipeline(this._ledgerPipelines.cull);
                 p.setBindGroup(0, this._ledgerBindGroup);
                 p.dispatchWorkgroups(Math.ceil(Math.max(GPU_MAX_PHOTONS, PION_POOL_CAP) / 64));
                 p.end();
             }
 
-            // Pack the boson pools so their counts are live and freed slots reusable before this
-            // frame's decays, annihilations and emissions append (boson-compact.wgsl); what dies
+            // Pack the pools of quanta so their counts are live and freed slots reusable before this
+            // frame's decays, annihilations and emissions append (quanta-compact.wgsl); what dies
             // later in the frame is packed the next one
             if (this._compactPipeline) {
-                const p = encoder.beginComputePass({ label: 'compactBosons' });
+                const p = encoder.beginComputePass({ label: 'compactQuanta' });
                 p.setPipeline(this._compactPipeline);
                 p.setBindGroup(0, this._compactBindGroup);
                 p.dispatchWorkgroups(1);
@@ -2939,13 +2938,13 @@ export default class GPUPhysics {
                 this.dispatchHeatmap(encoder, this._lastCamera);
             }
 
-            // Pion decay and boson interaction: once per step, on the step's whole dt
+            // Pion decay and quantum interaction: once per step, on the step's whole dt
             _postSubDt[0] = dt;
             this.device.queue.writeBuffer(this.uniformBuffer, UNIFORM_DT_OFFSET, _postSubDt);
             this._dispatchPionDecay(encoder);
 
-            // Boson interaction (if enabled): build boson tree + particle<-boson + boson<->boson + pion Coulomb + annihilation
-            this._dispatchBosonInteraction(encoder, this._dispatchPlan);
+            // Quantum interaction (if enabled): build quantum tree + particle<-quantum + quantum<->quantum + pion Coulomb + annihilation
+            this._dispatchQuantumInteraction(encoder, this._dispatchPlan);
 
             // Pending radiation of bodies that died, then dead-slot garbage collection
             this._dispatchFlushRetiredRadiation(encoder);
@@ -2980,7 +2979,7 @@ export default class GPUPhysics {
         // Merge events go only to the fields' excitation (gpu-fields.js), so they are read only
         // while it can consume them, and only after a frame whose collision pass reset the counter
         slot.merges = this._collisionMode === COL_MERGE && this.aliveCount > 0 &&
-            !!this._fieldExcitation && (this._higgsEnabled || this._axionEnabled);
+            !!this._fieldExcitation && (this._higgsEnabled || this._dilatonEnabled);
         slot.kugelblitz = this._dispatchPlan.kugelblitzReadback;
         const b = this.buffers, dst = slot.buf, max = b.maxParticles;
         // The step's rate since the last readback, then cleared, so no step's goes unread
@@ -3062,16 +3061,16 @@ export default class GPUPhysics {
         let encoder = this.device.createCommandEncoder({ label: 'physics-substep' });
 
         // Passes 0–14, the bodies: forces, kicks, drift, clocks (skipped without bodies, whose
-        // passes would all be empty; the fields and bosons below step regardless)
+        // passes would all be empty; the fields and quanta below step regardless)
         const bodies = workgroups > 0;
         if (bodies) this._dispatchBodyStep(encoder, dtSub, workgroups, plan);
 
-        // Pass 15: scalar field evolution (Higgs, Axion), one joint KDK.
+        // Pass 15: scalar field evolution (Higgs, Dilaton), one joint KDK.
         // Per-field uniform buffers carry each field's currentFieldType, so both
         // fields share one encoder.
         if (this._fieldDeposit) {
             if (this._higgsEnabled) this._writeFieldUniforms(dtSub, 0);
-            if (this._axionEnabled) this._writeFieldUniforms(dtSub, 1);
+            if (this._dilatonEnabled) this._writeFieldUniforms(dtSub, 1);
             // Hubble friction, its own operator, half a step either side of the KDK (Strang),
             // each half metered by the ledger; the Higgs's Langevin bath, once per substep
             const friction = this.expanding && this._frameH > 0 && this._phase5Ready;
@@ -3093,8 +3092,8 @@ export default class GPUPhysics {
         // Pass 20: extremal charge shedding
         this._dispatchExtremal(encoder);
 
-        // Pass 21: boson update (photon/pion drift, absorption, decay)
-        this._dispatchBosonUpdate(encoder);
+        // Pass 21: quantum update (photon/pion drift, absorption, decay)
+        this._dispatchQuantumUpdate(encoder);
 
         // Pass 24: boundary
         if (bodies) {
@@ -3193,10 +3192,10 @@ export default class GPUPhysics {
             pass5b.end();
         }
 
-        // Pass 5c: scalar field forces (Higgs gradient + mass mod, axion gradient, φ_a² at holes)
+        // Pass 5c: scalar field forces (Higgs gradient + mass mod, dilaton gradient, χ² at holes)
         // Must run BEFORE Boris so gradient forces are included in totalForce for half-kicks.
         // Uses previous substep's field gradients (computed at end of field evolve).
-        if (this._fieldDeposit && (this._higgsEnabled || this._axionEnabled)) {
+        if (this._fieldDeposit && (this._higgsEnabled || this._dilatonEnabled)) {
             this._writeFieldUniforms(dtSub);
         }
         this._dispatchFieldForces(encoder);
@@ -3355,19 +3354,17 @@ export default class GPUPhysics {
         const t1 = this._toggles1;
         state.toggles.gravityEnabled = !!(t0 & GRAVITY_BIT);
         state.toggles.coulombEnabled = !!(t0 & COULOMB_BIT);
-        state.toggles.magneticEnabled = !!(t0 & MAGNETIC_BIT);
-        state.toggles.gravitomagEnabled = !!(t0 & GRAVITOMAG_BIT);
         state.toggles.onePNEnabled = !!(t0 & ONE_PN_BIT);
         state.toggles.relativityEnabled = !!(t0 & RELATIVITY_BIT);
-        state.toggles.spinOrbitEnabled = !!(t0 & SPIN_ORBIT_BIT);
         state.toggles.radiationEnabled = !!(t0 & RADIATION_BIT);
         state.toggles.blackHoleEnabled = !!(t0 & BLACK_HOLE_BIT);
         state.toggles.expansionEnabled = !!(t0 & EXPANSION_BIT);
         state.toggles.yukawaEnabled = !!(t0 & YUKAWA_BIT);
         state.toggles.higgsEnabled = !!(t0 & HIGGS_BIT);
-        state.toggles.axionEnabled = !!(t0 & AXION_BIT);
-        state.toggles.bosonInterEnabled = !!(t0 & BOSON_INTER_BIT);
-        // field gravity follows gravity (no separate toggle)
+        state.toggles.dilatonEnabled = !!(t0 & DILATON_BIT);
+        state.toggles.quantaInterEnabled = !!(t0 & QUANTA_INTER_BIT);
+        // field gravity follows gravity, and magnetism, gravitomagnetism and spin–orbit
+        // Relativity (no separate toggles)
 
         for (const [key, slot] of Object.entries(GPU_PARAMETER_SLOTS)) {
             state[key] = this[slot];
@@ -3380,11 +3377,11 @@ export default class GPUPhysics {
      * Read back scalar field data from GPU for CPU fallback on backend switch.
      * Returns Float32Arrays at GPU resolution (FIELD_GRID_RES × FIELD_GRID_RES).
      * Caller must downsample from GPU grid (128×128) to CPU grid (64×64).
-     * @returns {Promise<{higgsField, higgsFieldDot, axionField, axionFieldDot}>}
+     * @returns {Promise<{higgsField, higgsFieldDot, dilatonField, dilatonFieldDot}>}
      */
     async readbackFieldData() {
         const gridBytes = FIELD_GRID_RES * FIELD_GRID_RES * 4;
-        const result = { higgsField: null, higgsFieldDot: null, axionField: null, axionFieldDot: null };
+        const result = { higgsField: null, higgsFieldDot: null, dilatonField: null, dilatonFieldDot: null };
 
         const readBuffer = async (gpuBuffer) => {
             const staging = this.device.createBuffer({
@@ -3407,9 +3404,9 @@ export default class GPUPhysics {
                 result.higgsField = await readBuffer(this._higgsBuffers.field);
                 result.higgsFieldDot = await readBuffer(this._higgsBuffers.fieldDot);
             }
-            if (this._axionBuffers) {
-                result.axionField = await readBuffer(this._axionBuffers.field);
-                result.axionFieldDot = await readBuffer(this._axionBuffers.fieldDot);
+            if (this._dilatonBuffers) {
+                result.dilatonField = await readBuffer(this._dilatonBuffers.field);
+                result.dilatonFieldDot = await readBuffer(this._dilatonBuffers.fieldDot);
             }
         } catch (e) {
             console.warn('[physsim] Field readback failed:', e);
@@ -3470,12 +3467,8 @@ export default class GPUPhysics {
             // Pack color (1 u32)
             _dsColorData[idx] = _DEFAULT_SLATE_ABGR; // default slate (update-colors will refresh)
 
-            // Pack axYukMod (4 f32 = 16 bytes), as cacheDerived resets it
-            const mBase = idx * 4;
-            _dsModData[mBase + 0] = 1.0;
-            _dsModData[mBase + 1] = 1.0;
-            _dsModData[mBase + 2] = 1.0;
-            _dsModData[mBase + 3] = 0.0;
+            // dilatonSq (1 f32), as cacheDerived resets it
+            _dsModData[idx] = 0.0;
 
             // RadiationState: all zero (accumulator reset)
             const rBase = idx * RADIATION_STATE_WORDS;
@@ -3506,7 +3499,7 @@ export default class GPUPhysics {
             this.device.queue.writeBuffer(b.particleState,  0, _dsStateData,  0, count * PARTICLE_STATE_SIZE);   // ArrayBuffer, bytes
             this.device.queue.writeBuffer(b.particleAux,    0, _dsAuxData,    0, count * PARTICLE_AUX_SIZE);      // ArrayBuffer, bytes
             this.device.queue.writeBuffer(b.color,          0, _dsColorData,  0, count);                          // Uint32Array, elements (1 u32 per particle)
-            this.device.queue.writeBuffer(b.axYukMod,       0, _dsModData,    0, count * 4);                      // Float32Array, elements (4 f32 per particle)
+            this.device.queue.writeBuffer(b.dilatonSq,      0, _dsModData,    0, count);                          // Float32Array, elements (1 f32 per particle)
             this.device.queue.writeBuffer(b.radiationState, 0, _dsRadData,    0, count * RADIATION_STATE_WORDS);  // Float32Array, elements (RADIATION_STATE_WORDS f32 per particle)
             this.device.queue.writeBuffer(b.wlMeta, 0, _dsMetaData, 0, count * WL_META_STRIDE * 4);          // ArrayBuffer, bytes
             this.device.queue.writeBuffer(b.clocks, 0, _dsClockData, 0, count * 4);                            // Float32Array, elements
@@ -3590,7 +3583,7 @@ export default class GPUPhysics {
             this.device.queue.writeBuffer(this.buffers.freeTop, 0, _zeroU32);
         }
         this.resetFields();
-        // Clear boson pools (reuse pre-allocated zero buffer)
+        // Clear the pools of quanta (reuse pre-allocated zero buffer)
         if (this.buffers.phCount) {
             this.device.queue.writeBuffer(this.buffers.phCount, 0, _zeroU32);
         }
@@ -3632,9 +3625,9 @@ export default class GPUPhysics {
             yukawaCoupling: this._yukawaCoupling,
             yukawaMu: this._yukawaMu,
             higgsMass: this._higgsMass,
-            axionMass: this._axionMass,
+            dilatonMass: this._dilatonMass,
             higgsCoupling: this._higgsCoupling,
-            axionCoupling: this._axionCoupling,
+            dilatonCoupling: this._dilatonCoupling,
             extGravity: this._extGravity,
             extGravityAngle: this._extGravityAngle,
             extElectric: this._extElectric,
@@ -3654,7 +3647,7 @@ export default class GPUPhysics {
     /** Reset field buffers to vacuum when a scene loads */
     resetFields() {
         if (this._higgsBuffers) this._initFieldToVacuum('higgs');
-        if (this._axionBuffers) this._initFieldToVacuum('axion');
+        if (this._dilatonBuffers) this._initFieldToVacuum('dilaton');
     }
 
     /**
@@ -3731,7 +3724,7 @@ export default class GPUPhysics {
         if (!this._statsGroup1Layout) return;
         const dummy = this._statsDummyBuffer;
         const hb = this._higgsBuffers;
-        const ab = this._axionBuffers;
+        const ab = this._dilatonBuffers;
         this._statsBindGroup1 = this.device.createBindGroup({
             label: 'computeStats_g1',
             layout: this._statsGroup1Layout,
@@ -3761,7 +3754,7 @@ export default class GPUPhysics {
         _statsUniformF32[4] = this.domainH;
         _statsUniformF32[5] = this._yukawaMu;
         _statsUniformF32[6] = this._higgsMass;
-        _statsUniformF32[7] = this._axionMass || 0.05;
+        _statsUniformF32[7] = this._dilatonMass || 0.05;
         _statsUniformU32[8] = FIELD_GRID_RES; // fieldGridRes (GPU_SCALAR_GRID)
         _statsUniformU32[9] = this.boundaryMode;
         _statsUniformU32[10] = this.topologyMode;
@@ -3771,10 +3764,10 @@ export default class GPUPhysics {
         // Rebuild field bind group if needed (field buffers may have been lazily allocated)
         if (!this._statsBindGroup1 ||
             (this._higgsBuffers && !this._statsFieldHasHiggs) ||
-            (this._axionBuffers && !this._statsFieldHasAxion)) {
+            (this._dilatonBuffers && !this._statsFieldHasDilaton)) {
             this._rebuildStatsFieldBindGroup();
             this._statsFieldHasHiggs = !!this._higgsBuffers;
-            this._statsFieldHasAxion = !!this._axionBuffers;
+            this._statsFieldHasDilaton = !!this._dilatonBuffers;
         }
 
         // Each pass writes per-workgroup partials and statsReduce adds them in a fixed order
@@ -3798,13 +3791,13 @@ export default class GPUPhysics {
             statsPass('statsPE', sp.statsPE, Math.ceil(n / OBSERVERS_PER_GROUP));
         }
         // The scalar fields' energy and momentum, a cell a thread
-        if (this._toggles0 & (HIGGS_BIT | AXION_BIT)) {
+        if (this._toggles0 & (HIGGS_BIT | DILATON_BIT)) {
             statsPass('statsField', sp.statsField, STATS_LAYOUT.fieldGroups);
         }
-        // The boson pools and pending radiation (bodies below the aliveCount)
+        // The pools of quanta and pending radiation (bodies below the aliveCount)
         _ledgerAU32[1] = n;
         this.device.queue.writeBuffer(this._ledgerAUniform, 0, _ledgerAData);
-        const p5 = encoder.beginComputePass({ label: 'statsBosons' });
+        const p5 = encoder.beginComputePass({ label: 'statsQuanta' });
         p5.setPipeline(this._ledgerPipelines.stats);
         p5.setBindGroup(0, this._ledgerBindGroup);
         p5.dispatchWorkgroups(STATS_LAYOUT.ledgerGroups);
@@ -3868,8 +3861,8 @@ export default class GPUPhysics {
             pe: d[10],
             fieldEnergy: d[11], // Darwin
             fieldPx: d[12], fieldPy: d[13], // Darwin momentum
-            higgsFieldEnergy: d[14], axionFieldEnergy: d[15],
-            pfiEnergy: d[16] + d[17], // higgs + axion particle-field interaction
+            higgsFieldEnergy: d[14], dilatonFieldEnergy: d[15],
+            pfiEnergy: d[16] + d[17], // higgs + dilaton particle-field interaction
             scalarFieldMomX: d[18], scalarFieldMomY: d[19],
             photonE: d[20], photonPx: d[21], photonPy: d[22],
             pionE: d[23], pionPx: d[24], pionPy: d[25],
@@ -3907,7 +3900,7 @@ export default class GPUPhysics {
                 forceYukawa:     { x: d[62], y: d[63] },
                 forceExternal:   { x: d[64], y: d[65] },
                 forceHiggs:      { x: d[66], y: d[67] },
-                forceAxion:      { x: d[68], y: d[69] },
+                forceDilaton:      { x: d[68], y: d[69] },
                 tau: d[73], lapse: d[74], theta: d[75],
             };
         }
@@ -3943,12 +3936,12 @@ export default class GPUPhysics {
 
         // Scalar field buffers
         _dObj(this._higgsBuffers);
-        _dObj(this._axionBuffers);
+        _dObj(this._dilatonBuffers);
         _dObj(this._gravGrid);
         _d(this._atomicGrid);
         _d(this._fieldUniformBuffer);
         _d(this._higgsUniformBuffer);
-        _d(this._axionUniformBuffer);
+        _d(this._dilatonUniformBuffer);
         _d(this._dummyFieldBuffer);
         _d(this._fieldParticleGravUniform);
 
@@ -3959,7 +3952,7 @@ export default class GPUPhysics {
 
         // Excitation
         _dObj(this._excitationBuffers);
-        _d(this._bosonDispatchArgs);
+        _d(this._quantumDispatchArgs);
 
         // Expansion
         _d(this._expansionUniformBuffer);
@@ -3985,18 +3978,18 @@ export default class GPUPhysics {
 
         // Null out references
         this._higgsBuffers = null;
-        this._axionBuffers = null;
+        this._dilatonBuffers = null;
         this._gravGrid = null;
         this._gravBGs = null;
         this._atomicGrid = null;
         this._heatmapBuffers = null;
         this._excitationBuffers = null;
         this._extremalBGs = null;
-        this._bosonDispatchArgs = null;
-        this._bosonDispatchArgsBG = null;
+        this._quantumDispatchArgs = null;
+        this._quantumDispatchArgsBG = null;
         this._fieldUniformBuffer = null;
         this._higgsUniformBuffer = null;
-        this._axionUniformBuffer = null;
+        this._dilatonUniformBuffer = null;
         this._dummyFieldBuffer = null;
         this._fieldParticleGravUniform = null;
         this._heatmapUniformBuffer = null;

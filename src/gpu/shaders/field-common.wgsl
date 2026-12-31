@@ -13,12 +13,12 @@ struct FieldUniforms {
     higgsCoupling: f32,
     higgsMassFloor: f32,
     higgsMassMaxDelta: f32,
-    // Axion params
-    axionMass: f32,
-    axionCoupling: f32,
+    // Dilaton params
+    dilatonMass: f32,
+    dilatonCoupling: f32,
     // Toggle bits
     higgsEnabled: u32,
-    axionEnabled: u32,
+    dilatonEnabled: u32,
     coulombEnabled: u32,
     yukawaEnabled: u32,
     gravityEnabled: u32,      // gravity (enables field self-gravity + particle-field gravity)
@@ -26,7 +26,7 @@ struct FieldUniforms {
     blackHoleEnabled: u32,
     particleCount: u32,
     gravAccumulate: u32,    // packFieldEnergy adds to (1) or sets (0) the gravity FFT input
-    currentFieldType: u32,  // 0=higgs, 1=axion (set before each field's dispatch)
+    currentFieldType: u32,  // 0=higgs, 1=dilaton (set before each field's dispatch)
     // Precomputed cell dimensions (avoids per-thread division)
     cellW: f32,
     cellH: f32,

@@ -77,9 +77,14 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
    1. **Renames and folds.** The axion becomes the dilaton, without the Peccei–Quinn channel. The
       pools' collective name, "bosons", took in the leptons, which are fermions, so they become
       **quanta** (a field's quanta, as against the bodies; ja 量子) in visitor text, docs and code.
-      Magnetic and Gravitomagnetic fold into Relativity, and spin–orbit's prerequisite becomes
-      Relativity. 1PN's own fold waits for part 4: over delayed gravity it would switch EIH's double
-      count on by default (Aims 6).
+      Magnetic, Gravitomagnetic and Spin–orbit fold into Relativity. 1PN's own fold waits for
+      part 4: over delayed gravity it would switch EIH's double count on by default (Aims 6).
+      *Landed 2026-12-30.* The three sectors are derived from the laws (`relativitySectors()` in
+      `physics-contract.js`); the shaders still read their bits, and the Newtonian Biot–Savart
+      branches they guard became unreachable, left for parts 3–4 to rewrite. The dilaton's
+      per-body buffer is one f32 (χ² at a hole, superradiance's only reader). The magnetism and
+      clock-effect oracles moved under Relativity (0.002% and 2.0%; the clock's 2% is the same
+      start-up eccentricity the Newtonian case showed at −1.4%).
    2. **Research and derivation for everything after,** written into `docs/DERIVATIONS.md`, checked
       independently before any code, and moved into MODEL.md as each part lands:
       - the N-body Bažański terms from the literature, reducing to the shaders' two-body force; the
@@ -94,7 +99,7 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
       - the Higgs action: mass from φ, Yukawa's μ ∝ √|φ| with a symmetric rule for a pair (the
         geometric mean of the two bodies' μ, say), and the pair energy's ∂V/∂φ fed back to the
         field as a source, without which the ledger leaks;
-      - the dilaton's action, its force g·q²∇φ, its source and its energy one function's
+      - the dilaton's action, its force g·q²∇χ, its source and its energy one function's
         derivatives;
       - the holes' pseudo-potential search (step 3);
       - each later part's oracle.
@@ -109,6 +114,9 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
       and momentum: the 1PN momentum Σm_a v_a(1 + ½v_a² − ½Σ_b m_b/r_ab) −
       ½Σ_{a≠b}(m_a m_b/r_ab)(n_ab·v_a)n_ab absorbs the static pair's F₁ + F₂ = m₁m₂(m₁ − m₂)/r³
       exactly (checked by hand, 2026-12-30), as Darwin's field momentum already does for charges.
+      The eccentric-binary oracle for the booked EIH energy returns here: it had run EIH under
+      Newtonian kinetics, a path the laws never reached, and after part 1 EIH runs only over
+      delayed gravity, where its energy can't hold (it measured 0.94 of T + V's swing).
    5. **Barnes–Hut for gravity under Relativity,** so only charges pay the pairwise light-cone
       cost.
    6. **The Higgs action,** its force the derivative of the discrete energy, with Yukawa's μ set

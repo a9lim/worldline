@@ -1,15 +1,15 @@
 // ─── Kugelblitz Collapse ───
-// Detect boson energy concentrations exceeding the hoop conjecture threshold
+// Detect quantum energy concentrations exceeding the hoop conjecture threshold
 // (E > r/2 in natural units) and condense them into a new massive particle.
 //
-// Runs after boson tree aggregation. One thread per tree node checks the
+// Runs after quantum tree aggregation. One thread per tree node checks the
 // collapse condition. The deepest (smallest) qualifying node wins via
 // child-disqualification: a node only collapses if none of its children
 // also qualify. Max 1 event per substep.
 //
 // Prepended with wgslConstants + shared-structs.wgsl + shared-topology.wgsl + shared-rng.wgsl.
 
-// Boson tree node layout (same as boson-tree.wgsl)
+// Quantum tree node layout (same as quanta-tree.wgsl)
 const NODE_WORDS: u32 = 20u;
 const NONE: i32 = -1;
 
@@ -26,13 +26,13 @@ const N_NE: u32 = 13u;
 const N_SW: u32 = 14u;
 const N_SE: u32 = 15u;
 const N_PARTICLE_IDX: u32 = 16u;
-const N_PARTICLE_COUNT: u32 = 17u;   // bosons under the node
+const N_PARTICLE_COUNT: u32 = 17u;   // quanta under the node
 
-// Group 0: uniforms + boson tree (read_write for shared layout compat)
+// Group 0: uniforms + quantum tree (read_write for shared layout compat)
 @group(0) @binding(0) var<uniform> u: SimUniforms;
-@group(0) @binding(1) var<storage, read_write> bosonTree: array<atomic<u32>>;
-@group(0) @binding(2) var<storage, read_write> bosonNodeCounter: atomic<u32>;
-@group(0) @binding(3) var<storage, read_write> bosonVisitorFlags: array<atomic<u32>>;
+@group(0) @binding(1) var<storage, read_write> quantumTree: array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> quantumNodeCounter: atomic<u32>;
+@group(0) @binding(3) var<storage, read_write> quantumVisitorFlags: array<atomic<u32>>;
 
 // Group 1: photon pool
 @group(1) @binding(0) var<storage, read_write> photons: array<Photon>;
@@ -48,14 +48,14 @@ const N_PARTICLE_COUNT: u32 = 17u;   // bosons under the node
 @group(3) @binding(1) var<storage, read_write> kbCounter: atomic<u32>;
 
 fn nodeF32(nodeIdx: u32, field: u32) -> f32 {
-    return bitcast<f32>(atomicLoad(&bosonTree[nodeIdx * NODE_WORDS + field]));
+    return bitcast<f32>(atomicLoad(&quantumTree[nodeIdx * NODE_WORDS + field]));
 }
 
 fn nodeU32(nodeIdx: u32, field: u32) -> u32 {
-    return atomicLoad(&bosonTree[nodeIdx * NODE_WORDS + field]);
+    return atomicLoad(&quantumTree[nodeIdx * NODE_WORDS + field]);
 }
 
-// Check if a node meets the collapse condition: at least MIN_KUGELBLITZ_COUNT bosons (a leaf
+// Check if a node meets the collapse condition: at least MIN_KUGELBLITZ_COUNT quanta (a leaf
 // is one, with a point's bounds) whose energy exceeds half the cell's extent.
 fn qualifies(nodeIdx: u32) -> bool {
     if (nodeU32(nodeIdx, N_PARTICLE_COUNT) < MIN_KUGELBLITZ_COUNT) { return false; }
@@ -79,8 +79,8 @@ fn childQualifies(nodeIdx: u32) -> bool {
 @compute @workgroup_size(64)
 fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
     let nodeIdx = gid.x;
-    // The tree's nodes: 2n − 1 over n bosons (tree-build.wgsl), the counter holding n
-    let n = atomicLoad(&bosonNodeCounter);
+    // The tree's nodes: 2n − 1 over n quanta (tree-build.wgsl), the counter holding n
+    let n = atomicLoad(&quantumNodeCounter);
     if (n == 0u || nodeIdx >= 2u * n - 1u) { return; }
 
     // Only the deepest qualifying node collapses
@@ -103,7 +103,7 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
     var radiatedPy: f32 = 0.0;
     var comX: f32 = 0.0;
     var comY: f32 = 0.0;
-    var bosonCount: f32 = 0.0;
+    var quantaCount: f32 = 0.0;
 
     var stack: array<u32, 64>;
     var top: i32 = 0;
@@ -124,11 +124,11 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
                 }
             }
         } else {
-            // Leaf node — check each boson stored here
+            // Leaf node — check each quantum stored here
             let pidx = bitcast<i32>(nodeU32(nIdx, N_PARTICLE_IDX));
             if (pidx < 0) { continue; }
             let ui = u32(pidx);
-            let isPion = (ui & BOSON_PION_TAG) != 0u;
+            let isPion = (ui & QUANTUM_PION_TAG) != 0u;
 
             if (!isPion) {
                 if ((photons[ui].flags & 1u) != 0u) {
@@ -141,10 +141,10 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
                     radiatedEnergy += e;
                     radiatedPx += e * photons[ui].velX;
                     radiatedPy += e * photons[ui].velY;
-                    bosonCount += 1.0;
+                    quantaCount += 1.0;
                 }
             } else {
-                let pi = ui & ~BOSON_PION_TAG;
+                let pi = ui & ~QUANTUM_PION_TAG;
                 if (pi < piN && (pions[pi].flags & 1u) != 0u) {
                     let wx = pions[pi].wX; let wy = pions[pi].wY;
                     let gamma = sqrt(1.0 + wx * wx + wy * wy);
@@ -161,7 +161,7 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
                         radiatedPx += re * pions[pi].wX / gamma;
                         radiatedPy += re * pions[pi].wY / gamma;
                     }
-                    bosonCount += 1.0;
+                    quantaCount += 1.0;
                 }
             }
         }
@@ -177,7 +177,7 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
     comX *= invE;
     comY *= invE;
 
-    // Pass 2: Angular momentum about COM + kill bosons
+    // Pass 2: Angular momentum about COM + kill quanta
     var totalAngL: f32 = 0.0;
     top = 0;
     stack[0] = nodeIdx;
@@ -200,7 +200,7 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
             let pidx = bitcast<i32>(nodeU32(nIdx, N_PARTICLE_IDX));
             if (pidx < 0) { continue; }
             let ui = u32(pidx);
-            let isPion = (ui & BOSON_PION_TAG) != 0u;
+            let isPion = (ui & QUANTUM_PION_TAG) != 0u;
 
             if (!isPion) {
                 if ((photons[ui].flags & 1u) != 0u) {
@@ -212,7 +212,7 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
                     photons[ui].flags &= ~1u;
                 }
             } else {
-                let pi = ui & ~BOSON_PION_TAG;
+                let pi = ui & ~QUANTUM_PION_TAG;
                 if (pi < piN && (pions[pi].flags & 1u) != 0u) {
                     let dx = pions[pi].posX - comX;
                     let dy = pions[pi].posY - comY;
@@ -232,7 +232,7 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
     kbEvents[4] = totalEnergy;
     kbEvents[5] = totalCharge;
     kbEvents[6] = totalAngL;
-    kbEvents[7] = bosonCount;
+    kbEvents[7] = quantaCount;
     kbEvents[8] = radiatedEnergy;
     kbEvents[9] = radiatedPx;
     kbEvents[10] = radiatedPy;

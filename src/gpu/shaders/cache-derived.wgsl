@@ -7,7 +7,7 @@
 @group(0) @binding(1) var<storage, read_write> particles: array<ParticleState>;
 @group(0) @binding(2) var<storage, read_write> derived: array<ParticleDerived>;
 @group(0) @binding(3) var<storage, read_write> particleAux: array<ParticleAux>;
-@group(0) @binding(4) var<storage, read_write> axYukMod: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read_write> dilatonSq: array<f32>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -74,6 +74,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     d.bodyRSq = bodyRSq;
     derived[idx] = d;
 
-    // Reset axYukMod; field-forces writes .w (φ_a² at a hole) when the axion is on
-    axYukMod[idx] = vec4<f32>(1.0, 1.0, 1.0, 0.0);
+    // Reset dilatonSq; field-forces writes χ² at a hole when the dilaton is on
+    dilatonSq[idx] = 0.0;
 }

@@ -136,7 +136,7 @@ fn vs_main(
     out.body = vec4(r, clocks[instanceIndex].z, omega, drawR);
     out.clock = clocks[instanceIndex].y;
     out.centre = centre;
-    let q = select(0.0, sign(p.charge), abs(p.charge) > 0.5 * BOSON_CHARGE);
+    let q = select(0.0, sign(p.charge), abs(p.charge) > 0.5 * CHARGE_QUANTUM);
     out.kind = vec2(q, select(0.0, 1.0, (p.flags & FLAG_ANTIMATTER) != 0u));
 
     // Unpack RGBA from u32 (ABGR packed); colors stay per slot in a frame's view

@@ -1,7 +1,7 @@
 // ─── Prescribed bodies ───
 // A prescribed body's world line is given (src/prescribed.js, shared-prescribed.wgsl): it
 // sources every law and responds to nothing. Once a substep, after everything that moves a
-// body (the kicks, the drift, 1PN's correction, collisions, bosons, the boundary) and before
+// body (the kicks, the drift, 1PN's correction, collisions, quanta, the boundary) and before
 // the world lines record it, this pass puts each prescribed body back on its curve at the
 // substep's end, u.simTime: its position (through the slot's deck, so on a torus the curve lives
 // on the covering plane), its proper velocity, its clock, and in totalForce the curve's own

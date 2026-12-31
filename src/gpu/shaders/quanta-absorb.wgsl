@@ -1,20 +1,20 @@
-// ─── Boson absorption ───
+// ─── Quantum absorption ───
 // Photons and pions that overlap a body hand it their four-momentum (and a pion its charge).
 // Two stages, so no float is written by two threads:
 //
-//   claimPhotons, claimPions (…Tree)  one thread per boson, read-only on the bodies: find
-//       the absorber, the nearest body whose radius the boson is inside (ties to the lower
-//       slot), not its emitter, and able to take it. A claimed boson dies here, its claim
+//   claimPhotons, claimPions (…Tree)  one thread per quantum, read-only on the bodies: find
+//       the absorber, the nearest body whose radius the quantum is inside (ties to the lower
+//       slot), not its emitter, and able to take it. A claimed quantum dies here, its claim
 //       (slot + 1, or 0) goes into its claims entry, and its absorber's count rises by one.
 //   applyAbsorption   one workgroup per body slot: a slot with claims sums the four-momenta
-//       and charge of the bosons that chose it, in a fixed reduction order, and takes them
+//       and charge of the quanta that chose it, in a fixed reduction order, and takes them
 //       at once. Absorption adds four-momenta, so taking the sum is taking them one by one.
 //
-// A claim is checked against the body alone: the body plus that one boson must leave a
-// mass above MIN_MASS. Bodies and bosons are future-directed, so adding more of them only
+// A claim is checked against the body alone: the body plus that one quantum must leave a
+// mass above MIN_MASS. Bodies and quanta are future-directed, so adding more of them only
 // raises the invariant mass, and a sum of valid claims is valid too.
 //
-// On a periodic boundary bosons never wrap (they drift past the domain until the pool culls
+// On a periodic boundary quanta never wrap (they drift past the domain until the pool culls
 // them), so each is folded into the fundamental domain and measured to every body by minimum
 // image. The tree walk reaches across a seam through the ghost copies and resolves each to
 // its original, which takes the four-momentum (a ghost's slot is rewritten every substep).
@@ -67,7 +67,7 @@ fn foldIntoDomain(x: f32, y: f32) -> vec2f {
     return vec2(px, py);
 }
 
-// The boson's position as the search sees it, and its displacement to body j
+// The quantum's position as the search sees it, and its displacement to body j
 fn searchPos(x: f32, y: f32) -> vec2f {
     return select(vec2(x, y), foldIntoDomain(x, y), periodic());
 }
@@ -88,12 +88,12 @@ fn canAbsorb(p: ParticleState, energy: f32, px: f32, py: f32) -> bool {
     return mSq > EPSILON && sqrt(mSq) > MIN_MASS;
 }
 
-struct Boson { pos: vec2f, emitter: u32, energy: f32, px: f32, py: f32 };
+struct Quantum { pos: vec2f, emitter: u32, energy: f32, px: f32, py: f32 };
 
-// Squared distance from boson b to body j if j can absorb it, else -1
-fn candidate(b: Boson, j: u32) -> f32 {
+// Squared distance from quantum b to body j if j can absorb it, else -1
+fn candidate(b: Quantum, j: u32) -> f32 {
     let pj = particles[j];
-    // A prescribed body is transparent to bosons: it responds to nothing
+    // A prescribed body is transparent to quanta: it responds to nothing
     if ((pj.flags & (FLAG_ALIVE | FLAG_GHOST | FLAG_PRESCRIBED)) != FLAG_ALIVE) { return -1.0; }
     let aux = particleAux[j];
     if (aux.particleId == b.emitter) { return -1.0; }   // no self-absorption
@@ -105,7 +105,7 @@ fn candidate(b: Boson, j: u32) -> f32 {
 }
 
 // The nearest absorber, as slot + 1 (0 for none); ties go to the lower slot either way
-fn findAbsorber(b: Boson, useTree: bool) -> u32 {
+fn findAbsorber(b: Quantum, useTree: bool) -> u32 {
     var best = 0u;
     var bestSq = 3.4e38;
     if (!useTree) {
@@ -134,7 +134,7 @@ fn findAbsorber(b: Boson, useTree: bool) -> u32 {
             if (pIdx < 0) { continue; }
             var j = u32(pIdx);
             if (j >= u.aliveCount) {
-                // A ghost copy: its original takes the boson, measured by minimum image
+                // A ghost copy: its original takes the quantum, measured by minimum image
                 let g = j - u.aliveCount;
                 if (g >= u.particleCount - u.aliveCount || (particles[j].flags & FLAG_GHOST) == 0u) { continue; }
                 j = ghostOriginalIdx[g];
@@ -161,8 +161,8 @@ fn claimPhoton(i: u32, useTree: bool) {
     if (i >= min(atomicLoad(&phCount), MAX_PHOTONS)) { return; }
     var absorber = 0u;
     let ph = photons[i];
-    if ((ph.flags & 1u) != 0u && ph.lifetime >= BOSON_MIN_AGE_TIME) {
-        let b = Boson(searchPos(ph.posX, ph.posY), ph.emitterId,
+    if ((ph.flags & 1u) != 0u && ph.lifetime >= QUANTUM_MIN_AGE_TIME) {
+        let b = Quantum(searchPos(ph.posX, ph.posY), ph.emitterId,
                       ph.energy, ph.energy * ph.velX, ph.energy * ph.velY);
         absorber = findAbsorber(b, useTree);
         if (absorber != 0u) {
@@ -178,9 +178,9 @@ fn claimPion(i: u32, useTree: bool) {
     var absorber = 0u;
     let pi = pions[i];
     // Leptons are not absorbed
-    if ((pi.flags & 1u) != 0u && pi.kind == 0u && pi.age >= BOSON_MIN_AGE_TIME) {
+    if ((pi.flags & 1u) != 0u && pi.kind == 0u && pi.age >= QUANTUM_MIN_AGE_TIME) {
         let energy = pi.mass * sqrt(1.0 + pi.wX * pi.wX + pi.wY * pi.wY);
-        let b = Boson(searchPos(pi.posX, pi.posY), pi.emitterId, energy, pi.mass * pi.wX, pi.mass * pi.wY);
+        let b = Quantum(searchPos(pi.posX, pi.posY), pi.emitterId, energy, pi.mass * pi.wX, pi.mass * pi.wY);
         absorber = findAbsorber(b, useTree);
         if (absorber != 0u) {
             pions[i].flags = pi.flags & ~1u;

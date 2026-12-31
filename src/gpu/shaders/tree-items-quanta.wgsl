@@ -1,7 +1,7 @@
-// The bosons as tree items (tree-build.wgsl): the photon pool's live entries, then the pion
+// The quanta as tree items (tree-build.wgsl): the photon pool's live entries, then the pion
 // and lepton pool's, item i < phCount the photon i and the rest pion i − phCount. A photon
-// weighs its energy; a pion or lepton m·γ and carries its charge. A leaf names its boson as
-// the photon's index, or the pion's with BOSON_PION_TAG, since passes after the build add
+// weighs its energy; a pion or lepton m·γ and carries its charge. A leaf names its quantum as
+// the photon's index, or the pion's with QUANTUM_PION_TAG, since passes after the build add
 // photons (annihilation) and the split moves.
 
 // Group 1: the pools and their counts (read_write for encoder compat)
@@ -38,7 +38,7 @@ fn itemPos(i: u32) -> vec2<f32> {
 
 fn itemId(i: u32) -> u32 {
     let phN = photonsLive();
-    return select(i, BOSON_PION_TAG | (i - phN), i >= phN);
+    return select(i, QUANTUM_PION_TAG | (i - phN), i >= phN);
 }
 
 fn itemLeaf(i: u32) -> Leaf {

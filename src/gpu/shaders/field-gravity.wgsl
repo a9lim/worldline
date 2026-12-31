@@ -46,8 +46,8 @@ fn packFieldEnergy(@builtin(global_invocation_id) gid: vec3<u32>) {
         let muSq = 0.5 * uniforms.higgsMass * uniforms.higgsMass;
         rho += muSq * (-0.5 * f * f + 0.25 * f * f * f * f) + 0.25 * muSq;
     } else {
-        // V(a) = ½m_a²a²
-        rho += 0.5 * uniforms.axionMass * uniforms.axionMass * f * f;
+        // V(χ) = ½m_χ²χ²
+        rho += 0.5 * uniforms.dilatonMass * uniforms.dilatonMass * f * f;
     }
 
     let val = rho * uniforms.cellW * uniforms.cellH * uniforms.scaleA;

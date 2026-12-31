@@ -1,11 +1,11 @@
-// ─── Boson pool compaction ───
+// ─── Compaction of the pools of quanta ───
 // Every emitter appends to a pool (atomicAdd on its count), and a culled, absorbed, decayed,
-// annihilated or collapsed boson only clears its flag, so without this the counts were
+// annihilated or collapsed quantum only clears its flag, so without this the counts were
 // high-water marks and a pool filled for good after its capacity in emissions. Once a frame,
 // right after the culls (so the frame's decays and emissions find room; what dies later is
 // packed the next frame), one workgroup packs each pool's live entries to its front in their
 // order (so the result is the same every run), clears the stale tail and sets
-// the count to the live number. No boson state outlives a frame by index (the claim buffers
+// the count to the live number. No quantum state outlives a frame by index (the claim buffers
 // are cleared before each use and the trees rebuilt), so moving entries is safe.
 //
 // Each thread takes a contiguous chunk: it counts its live entries, a workgroup scan gives
@@ -37,7 +37,7 @@ fn exclusiveOffset(lid: u32, count: u32) -> u32 {
 }
 
 @compute @workgroup_size(CW)
-fn compactBosons(@builtin(local_invocation_index) lid: u32) {
+fn compactQuanta(@builtin(local_invocation_index) lid: u32) {
     // Photons
     let nPh = min(atomicLoad(&phCount), arrayLength(&photons));
     let cPh = (nPh + CW - 1u) / CW;

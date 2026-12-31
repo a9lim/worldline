@@ -1,17 +1,17 @@
-// ─── Boson pools in the energy ledger ───
+// ─── The pools of quanta in the energy ledger ───
 // The pools are particles too: their energy and momentum count toward the totals, and the
 // pool culls hand what they remove to an escaped-radiation
 // account instead of deleting it.
 //
 // Entry points:
-//   cullBosons   — once per step: photons past PHOTON_CULL_AGE and leptons past
+//   cullQuanta   — once per step: photons past PHOTON_CULL_AGE and leptons past
 //                  LEPTON_CULL_AGE leave the pools into cosmoAccum (f32 bits, by
 //                  compare-and-swap), which the stats readback collects and clears:
 //                  [1] the culled energy that redshifts (photons, and leptons' kinetic
 //                  energy, taken as relativistic) at the cull, [2–4] its comoving a·(E, px,
 //                  py) with all culled momentum, so the escaped background redshifts exactly
 //                  whenever it is read; [5] leptons' rest mass, which stays matter
-//   statsBosons  — with the stats, STATS_LEDGER_GROUPS workgroups, a slot of each pool a
+//   statsQuanta  — with the stats, STATS_LEDGER_GROUPS workgroups, a slot of each pool a
 //                  thread: per-workgroup pool totals at STATS_LEDGER_PART + 8g, which
 //                  compute-stats.wgsl statsReduce adds into stats[20..25] (photon E, px, py;
 //                  pion and lepton E = m√(1 + w²), px, py) and stats[27], the radiation the
@@ -21,12 +21,12 @@
 @group(0) @binding(1) var<storage, read_write> pions: array<Pion>;
 @group(0) @binding(2) var<storage, read_write> cosmoAccum: array<atomic<u32>>;
 @group(0) @binding(3) var<storage, read_write> stats: array<f32>;
-// The pools' counts, live once boson-compact.wgsl has packed them; entries past them are stale
+// The pools' counts, live once quanta-compact.wgsl has packed them; entries past them are stale
 @group(0) @binding(4) var<storage, read_write> phCount: atomic<u32>;
 @group(0) @binding(5) var<storage, read_write> piCount: atomic<u32>;
 @group(0) @binding(6) var<storage, read_write> particles: array<ParticleState>;
 @group(0) @binding(7) var<storage, read_write> radState: array<RadiationState>;
-// scaleA for the culls; aliveCount for statsBosons (slots past it are stale: a reset keeps them)
+// scaleA for the culls; aliveCount for statsQuanta (slots past it are stale: a reset keeps them)
 struct LedgerA { scaleA: f32, aliveCount: u32, _p1: f32, _p2: f32 };
 @group(0) @binding(8) var<uniform> la: LedgerA;
 
@@ -57,7 +57,7 @@ fn reduce3(lid: u32, v: vec3<f32>) -> vec3<f32> {
 }
 
 @compute @workgroup_size(LEDGER_WG)
-fn cullBosons(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) lid: u32) {
+fn cullQuanta(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) lid: u32) {
     let i = gid.x;
     var photon = vec3(0.0);   // what redshifts: E, px, py
     var restMass = 0.0;
@@ -91,7 +91,7 @@ fn cullBosons(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocati
 }
 
 @compute @workgroup_size(LEDGER_WG)
-fn statsBosons(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) wid: vec3u,
+fn statsQuanta(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) wid: vec3u,
                @builtin(local_invocation_index) lid: u32) {
     var ph = vec3(0.0);
     var pi = vec3(0.0);
@@ -110,7 +110,7 @@ fn statsBosons(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id)
             pi += p.mass * vec3(sqrt(1.0 + dot(w, w)), w);
         }
     }
-    // Energy taken from bodies and waiting for a whole boson: Larmor, Hawking (rest frame)
+    // Energy taken from bodies and waiting for a whole quantum: Larmor, Hawking (rest frame)
     // and pion emission
     var pending = 0.0;
     for (var i = gid.x; i < nBodies; i += stride) {

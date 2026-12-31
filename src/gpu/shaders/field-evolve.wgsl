@@ -116,11 +116,11 @@ fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let fdLap = (fdL + fdR - 2.0 * fdC) * invCWsq + (fdT + fdB - 2.0 * fdC) * invCHsq;
     let viscosity = 0.5 * inverseSqrt(invCWsq + invCHsq) * fdLap;
 
-    // −V′ (thermally shifted) and the Higgs–axion portal −λa²φ
+    // −V′ (thermally shifted) and the Higgs–dilaton portal −λa²φ
     var force = muSqEff * phi - muSq * phi * phi * phi;
-    if (uniforms.higgsEnabled != 0u && uniforms.axionEnabled != 0u) {
+    if (uniforms.higgsEnabled != 0u && uniforms.dilatonEnabled != 0u) {
         let portalA = otherField[idx];
-        force -= HIGGS_AXION_COUPLING * portalA * portalA * phi;
+        force -= HIGGS_DILATON_COUPLING * portalA * portalA * phi;
     }
 
     let mc = metricCoeffs(idx);
@@ -136,11 +136,11 @@ fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     fieldDot[idx] = newFdot;
 }
 
-// ─── Axion KDK Half-Kick (Fused: inline Laplacian + NaN guard) ───
-// V(a) = ½m_a²a², vacuum at a=0
-// ddA = e^{4Φ}∇²a - e^{2Φ}·m_a²·a + e^{5Φ}·source/cellArea - e^{Φ}·g·m_a·ȧ + 4Φ̇ȧ
+// ─── Dilaton KDK Half-Kick (Fused: inline Laplacian + NaN guard) ───
+// V(χ) = ½m_χ²χ², vacuum at χ=0
+// χ̈ = e^{4Φ}∇²χ - e^{2Φ}·m_χ²·χ + e^{5Φ}·source/cellArea - e^{Φ}·g·m_χ·χ̇ + 4Φ̇χ̇
 @compute @workgroup_size(8, 8)
-fn axionHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn dilatonHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ix = gid.x;
     let iy = gid.y;
     if (ix >= GRID || iy >= GRID) { return; }
@@ -154,9 +154,9 @@ fn axionHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let invCWsq = uniforms.invCellWSq;
     let invCHsq = uniforms.invCellHSq;
 
-    let mA = uniforms.axionMass;
+    let mA = uniforms.dilatonMass;
     let mASq = mA * mA;
-    let damp = select(0.0, uniforms.axionCoupling * mA, uniforms.damping != 0u);  // ζ=g/2, Q=1/g → damp = g*m_a
+    let damp = select(0.0, uniforms.dilatonCoupling * mA, uniforms.damping != 0u);  // ζ=g/2, Q=1/g → damp = g*m_χ
 
     let aVal = field[idx];
     let lapI = inlineLaplacian(ix, iy, idx, invCWsq, invCHsq);
@@ -187,11 +187,11 @@ fn axionHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let fdLap = (fdL + fdR - 2.0 * fdC) * invCWsq + (fdT + fdB - 2.0 * fdC) * invCHsq;
     let viscosity = 0.5 * inverseSqrt(invCWsq + invCHsq) * fdLap;
 
-    // −V′ and the Higgs–axion portal −λφ²a
+    // −V′ and the Higgs–dilaton portal −λφ²a
     var force = -mASq * aVal;
-    if (uniforms.higgsEnabled != 0u && uniforms.axionEnabled != 0u) {
+    if (uniforms.higgsEnabled != 0u && uniforms.dilatonEnabled != 0u) {
         let portalPhi = otherField[idx];
-        force -= HIGGS_AXION_COUPLING * portalPhi * portalPhi * aVal;
+        force -= HIGGS_DILATON_COUPLING * portalPhi * portalPhi * aVal;
     }
 
     let mc = metricCoeffs(idx);
@@ -199,7 +199,7 @@ fn axionHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
             - mc.z * damp * fdC + viscosity + 4.0 * mc.w * fdC;
 
     var newFdot = fdC + ddA * (uniforms.dt * 0.5);
-    // NaN/Inf guard on fieldDot only (Axion vacuum is 0.0, handled by drift fixup)
+    // NaN/Inf guard on fieldDot only (Dilaton vacuum is 0.0, handled by drift fixup)
     if (newFdot != newFdot || abs(newFdot) > 1e6) { newFdot = 0.0; }
     fieldDot[idx] = newFdot;
 }

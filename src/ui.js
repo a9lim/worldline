@@ -16,26 +16,22 @@ let antimatterMode = false;
 export function getAntimatterMode() { return antimatterMode; }
 
 // The laws' prerequisites, in order, parents before children, so one pass settles the cascade
-// (a black hole before the axion it can enable). A law whose prerequisite fails is turned off
+// (a black hole before the dilaton it can enable). A law whose prerequisite fails is turned off
 // in the store and its tick disabled.
 const LAWS = [
-    ['gravitomagEnabled', (s) => s.gravityEnabled],
-    ['magneticEnabled', (s) => s.coulombEnabled],
     ['radiationEnabled', (s) => s.gravityEnabled || s.coulombEnabled || s.yukawaEnabled],
     ['blackHoleEnabled', (s) => s.relativityEnabled && s.gravityEnabled],
-    ['axionEnabled', (s) => s.coulombEnabled || s.yukawaEnabled || s.blackHoleEnabled],
-    ['onePNEnabled', (s) => s.relativityEnabled && (s.magneticEnabled || s.gravitomagEnabled || s.yukawaEnabled)],
-    ['spinOrbitEnabled', (s) => s.magneticEnabled || s.gravitomagEnabled],
-    ['bosonInterEnabled', (s) => s.gravityEnabled || s.coulombEnabled],
+    ['dilatonEnabled', (s) => s.coulombEnabled || s.blackHoleEnabled],
+    ['onePNEnabled', (s) => s.relativityEnabled && (s.gravityEnabled || s.yukawaEnabled)],
+    ['quantaInterEnabled', (s) => s.gravityEnabled || s.coulombEnabled],
 ];
 
 // The ticks over store keys (relativity and 1PN are the Mechanics choice, expansion the Universe)
 const TICKS = {
-    'gravity-toggle': 'gravityEnabled', 'gravitomag-toggle': 'gravitomagEnabled',
-    'coulomb-toggle': 'coulombEnabled', 'magnetic-toggle': 'magneticEnabled',
-    'spinorbit-toggle': 'spinOrbitEnabled', 'yukawa-toggle': 'yukawaEnabled',
-    'radiation-toggle': 'radiationEnabled', 'bosoninter-toggle': 'bosonInterEnabled',
-    'higgs-toggle': 'higgsEnabled', 'axion-toggle': 'axionEnabled', 'blackhole-toggle': 'blackHoleEnabled',
+    'gravity-toggle': 'gravityEnabled', 'coulomb-toggle': 'coulombEnabled',
+    'yukawa-toggle': 'yukawaEnabled',
+    'radiation-toggle': 'radiationEnabled', 'quantainter-toggle': 'quantaInterEnabled',
+    'higgs-toggle': 'higgsEnabled', 'dilaton-toggle': 'dilatonEnabled', 'blackhole-toggle': 'blackHoleEnabled',
 };
 
 // Edges: open, a wall, or the plane glued into a torus, Klein bottle or projective plane
@@ -176,7 +172,7 @@ export function setupUI(sim) {
     const storeScales = [
         { prop: 'bounceFriction', id: 'friction' },
         { prop: 'yukawaMu', id: 'yukawaMu' },
-        { prop: 'axionMass', id: 'axionMass' },
+        { prop: 'dilatonMass', id: 'dilatonMass' },
         { prop: 'hubbleParam', id: 'hubble', ...LOG, fmt: (v) => (10 ** v).toPrecision(2) },
         { prop: 'higgsMass', id: 'higgsMass' },
         { prop: 'quenchTime', id: 'quench', ...LOG, fmt: (v) => String(Math.round(10 ** v)) },
@@ -303,7 +299,7 @@ export function setupUI(sim) {
         });
     });
 
-    // The fields' ether damping (Higgs 2m_H, axion g·m_a); Hubble friction applies regardless
+    // The fields' ether damping (Higgs 2m_H, dilaton g·m_χ); Hubble friction applies regardless
     const dampingToggle = $('fieldDampingToggle');
     _forms.bindToggle(dampingToggle, (v) => { S.fieldDamping = v ? 1 : 0; syncGPU(); });
 
@@ -330,7 +326,7 @@ export function setupUI(sim) {
             el.closest('.tick').classList.toggle('ctrl-disabled', el.disabled);
         }
         showChoice(mechChoice, mechOf());
-        enableChoice(mechChoice, 'onepn', S.magneticEnabled || S.gravitomagEnabled || S.yukawaEnabled);
+        enableChoice(mechChoice, 'onepn', S.gravityEnabled || S.yukawaEnabled);
 
         showChoice(collisionChoice, COL_NAMES[sim.collisionMode]);
         for (const v of COL_NAMES) enableChoice(collisionChoice, v, !S.blackHoleEnabled || v === 'merge');
@@ -342,10 +338,10 @@ export function setupUI(sim) {
         showWorld();
 
         $('yukawa-sliders').hidden = !S.yukawaEnabled;
-        $('axion-sliders').hidden = !S.axionEnabled;
+        $('dilaton-sliders').hidden = !S.dilatonEnabled;
         $('higgs-sliders').hidden = !S.higgsEnabled;
         $('higgs-quench-row').hidden = !S.higgsEnabled;
-        $('field-damping-group').hidden = !(S.axionEnabled || S.higgsEnabled);
+        $('field-damping-group').hidden = !(S.dilatonEnabled || S.higgsEnabled);
         $('backdrop-section').hidden = !S.gravityEnabled;
         $('friction-group').hidden = !(sim.collisionMode === COL_BOUNCE || sim.boundaryMode === BOUND_BOUNCE);
         $('cosmo-schedule-group').hidden = !S.expansionEnabled;
@@ -638,9 +634,9 @@ export function setupUI(sim) {
 
     // ─── Info tips (hover a law's formula, or a section's ?) ───
     const INFO_KEYS = [
-        'energy', 'conserved', 'gravity', 'coulomb', 'magnetic', 'gravitomag', 'relativity',
-        'radiation', 'spinorbit', 'barneshut', 'collision', 'topology', 'blackhole', 'yukawa',
-        'axion', 'expansion', 'higgs', 'external', 'fieldExcitation', 'bosoninter', 'frames', 'lensing',
+        'energy', 'conserved', 'gravity', 'coulomb', 'relativity',
+        'radiation', 'barneshut', 'collision', 'topology', 'blackhole', 'yukawa',
+        'dilaton', 'expansion', 'higgs', 'external', 'fieldExcitation', 'quantainter', 'frames', 'lensing',
     ];
     const _buildInfoData = () => {
         const data = {};

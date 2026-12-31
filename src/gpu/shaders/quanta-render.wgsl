@@ -1,9 +1,9 @@
-// ─── Boson Rendering ───
+// ─── Quantum Rendering ───
 // Photons are wave packets: a hairline sinusoid under a Gaussian envelope, drawn along the
 // photon's direction, its wavelength on screen falling as its energy rises (λ ∝ E′^−½, so a
 // blueshifted photon has more wiggles in the same span: pattern before hue). Ochre for light, madder for
 // gravitons, alpha fading over their pool age. Pions mulberry, leptons verdigris, as dots.
-// In a non-lab frame each boson is drawn where its straight path crosses the observer's
+// In a non-lab frame each quantum is drawn where its straight path crosses the observer's
 // slice (frame-slice.wgsl), back no further than its emission; photons take the Doppler
 // factor E′/E = γ(1 − u·v̂) in their size. Lensing inside the lag window is ignored.
 
@@ -69,11 +69,11 @@ const WAVE_E_REF: f32 = 0.05;     // the energy drawn at 6 px a wavelength
 const DARK_QUAD_SCALE: f32 = 1.0;
 
 /**
- * A boson at lab position pos with coordinate velocity v, emitted age ago, seen in the
+ * A quantum at lab position pos with coordinate velocity v, emitted age ago, seen in the
  * current frame: (x′, y′) in the observer's coordinates, whether it is on the slice, and
  * γ(1 − u·v̂) for photons. In the lab frame it is just (pos, 1, 1).
  */
-fn bosonInFrame(pos: vec2f, v: vec2f, age: f32) -> vec4f {
+fn quantumInFrame(pos: vec2f, v: vec2f, age: f32) -> vec4f {
     if (camera.frameOn < 0.5) { return vec4f(pos, 1.0, 1.0); }
     if (frame.valid < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
     var d = pos - frame.aNow;
@@ -145,7 +145,7 @@ fn vertexPhoton(
     let isDark = camera.isDarkMode;
     let alpha = rawAlpha * select(0.85, 0.95, isDark > 0.5);
 
-    let seen = bosonInFrame(vec2f(ph.posX, ph.posY), vec2f(ph.velX, ph.velY), ph.lifetime);
+    let seen = quantumInFrame(vec2f(ph.posX, ph.posY), vec2f(ph.velX, ph.velY), ph.lifetime);
     if (seen.z < 0.5) {
         out.position = vec4f(0.0, 0.0, -2.0, 1.0);
         return out;
@@ -204,7 +204,7 @@ fn vertexPion(
     let worldRadius = select(clamp(0.25 + 2.0 * pi.energy, 0.25, 5.0), clamp(0.25 + 2.0 * pi.mass, 0.25, 5.0), pi.kind == 1u);
     let pixelRadius = max(worldRadius * camera.zoom, 2.0);
     let wp = vec2f(pi.wX, pi.wY);
-    let seen = bosonInFrame(vec2f(pi.posX, pi.posY), wp * inverseSqrt(1.0 + dot(wp, wp)), 1e30);
+    let seen = quantumInFrame(vec2f(pi.posX, pi.posY), wp * inverseSqrt(1.0 + dot(wp, wp)), 1e30);
     if (seen.z < 0.5) {
         out.position = vec4f(0.0, 0.0, -2.0, 1.0);
         return out;
@@ -215,9 +215,9 @@ fn vertexPion(
 
     // Pion: mulberry, lepton: verdigris (theme-paired inks), alpha 0.7 light / 0.9 dark
     let dk = isDark > 0.5;
-    let bosonAlpha = select(0.7, 0.9, dk);
+    let quantumAlpha = select(0.7, 0.9, dk);
     let isLepton = pi.kind == 1u;
-    out.color = vec4f(select(select(INK_MULBERRY_L, INK_MULBERRY_D, dk), select(INK_VERDIGRIS_L, INK_VERDIGRIS_D, dk), isLepton), bosonAlpha);
+    out.color = vec4f(select(select(INK_MULBERRY_L, INK_MULBERRY_D, dk), select(INK_VERDIGRIS_L, INK_VERDIGRIS_D, dk), isLepton), quantumAlpha);
     out.uv = qOff * quadScale;
     out.isDark = isDark;
     out.wave = vec2f(0.0);
@@ -248,7 +248,7 @@ fn fragmentPhoton(
 }
 
 @fragment
-fn fragmentBoson(
+fn fragmentQuantum(
     @location(0) color: vec4f,
     @location(1) uv: vec2f,
     @location(2) isDark: f32,

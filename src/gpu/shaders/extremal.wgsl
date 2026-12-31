@@ -33,11 +33,11 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let q0 = p.charge;
     let absQ = abs(q0);
-    if (absQ < BOSON_CHARGE - EPSILON) { return; }
+    if (absQ < CHARGE_QUANTUM - EPSILON) { return; }
 
     let a = abs(d.angMomentum) / m;   // a = J/M
     let qLimit = sqrt(max(m * m - a * a, 0.0));
-    let targetAbs = floor((qLimit + EPSILON) / BOSON_CHARGE) * BOSON_CHARGE;
+    let targetAbs = floor((qLimit + EPSILON) / CHARGE_QUANTUM) * CHARGE_QUANTUM;
     if (absQ <= targetAbs + EPSILON) { return; }
 
     let sign = select(-1.0, 1.0, q0 > 0.0);
@@ -57,7 +57,7 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
         // Stop at the first whole-quantum charge the lightened hole can hold
         let rSqLeft = pow(mLeft, 2.0 / 3.0);
         let aLeft = INERTIA_K * rSqLeft * abs(p.angW / sqrt(1.0 + p.angW * p.angW * rSqLeft));
-        let limLeft = floor((sqrt(max(mLeft * mLeft - aLeft * aLeft, 0.0)) + EPSILON) / BOSON_CHARGE) * BOSON_CHARGE;
+        let limLeft = floor((sqrt(max(mLeft * mLeft - aLeft * aLeft, 0.0)) + EPSILON) / CHARGE_QUANTUM) * CHARGE_QUANTUM;
         if (qLeft <= limLeft + EPSILON) { break; }
         let li = atomicAdd(&piCount, 1u);
         if (li >= PION_POOL_CAP) {
@@ -77,7 +77,7 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
         lep.wX = lab.y / ELECTRON_MASS;
         lep.wY = lab.z / ELECTRON_MASS;
         lep.mass = ELECTRON_MASS;
-        lep.charge = sign * BOSON_CHARGE;
+        lep.charge = sign * CHARGE_QUANTUM;
         lep.energy = 0.0;
         lep.emitterId = particleAux[pid].particleId;
         lep.age = 0.0;
@@ -86,14 +86,14 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
         lep._pad1 = 0u;
         pions[li] = lep;
         emitted++;
-        qLeft -= BOSON_CHARGE;
+        qLeft -= CHARGE_QUANTUM;
         mLeft = max(mLeft - ELECTRON_MASS, MIN_MASS);
     }
 
     let emittedF = f32(emitted);
     let massLoss = min(ELECTRON_MASS * emittedF, max(m - MIN_MASS, 0.0));
     let newMass = m - massLoss;
-    var newCharge = q0 - sign * BOSON_CHARGE * emittedF;
+    var newCharge = q0 - sign * CHARGE_QUANTUM * emittedF;
 
     particles[pid].mass = newMass;
     if (m > EPSILON) {
@@ -108,7 +108,7 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
     let newBodyRSq = pow(max(newMass, EPSILON), 2.0 / 3.0);
     let newAngVel = p.angW / sqrt(1.0 + p.angW * p.angW * newBodyRSq);
     let newA = INERTIA_K * newBodyRSq * abs(newAngVel);
-    let finalTargetAbs = floor((sqrt(max(newMass * newMass - newA * newA, 0.0)) + EPSILON) / BOSON_CHARGE) * BOSON_CHARGE;
+    let finalTargetAbs = floor((sqrt(max(newMass * newMass - newA * newA, 0.0)) + EPSILON) / CHARGE_QUANTUM) * CHARGE_QUANTUM;
     if (abs(newCharge) > finalTargetAbs + EPSILON) {
         newCharge = sign * finalTargetAbs;
     }

@@ -6,7 +6,7 @@
 //   schwingerDischarge — Vacuum e+e- pair production (requires Black Hole + Coulomb)
 //
 // All kernels accumulate energy into per-particle accumulators and emit
-// photons/pions via atomic append to boson pool buffers.
+// photons/pions via atomic append to the pools of quanta.
 //
 // Prepended with: wgslConstants + shared-structs.wgsl
 // Shared structs (ParticleState, ParticleAux, ParticleDerived, AllForces,
@@ -278,14 +278,14 @@ fn hawkingRadiation(@builtin(global_invocation_id) gid: vec3u) {
             let csign = select(-1.0, 1.0, remQ > 0.0);
             var seed = (i * 7654321u) ^ u.frameCount;
             for (var ci = 0u; ci < 16u; ci++) {
-                if (abs(remQ) < BOSON_CHARGE - EPSILON) { break; }
+                if (abs(remQ) < CHARGE_QUANTUM - EPSILON) { break; }
                 seed = seed * 747796405u + 2891336453u;
                 let lAngle = f32(seed) / 4294967296.0 * TWO_PI;
                 // Fixed toy rest-frame speed 1/√3
                 let lep = emitBoostedLepton(pos, w, 0.57735, vec2<f32>(cos(lAngle), sin(lAngle)),
-                                            csign * BOSON_CHARGE, SPAWN_OFFSET_FLOOR, emitter);
+                                            csign * CHARGE_QUANTUM, SPAWN_OFFSET_FLOOR, emitter);
                 if (lep.x == 0.0) { break; }
-                remQ -= csign * BOSON_CHARGE;
+                remQ -= csign * CHARGE_QUANTUM;
                 particles[i].mass -= ELECTRON_MASS;
             }
             particles[i].charge = remQ;
@@ -449,7 +449,7 @@ fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
                 let emitterIsCharged = abs(particles[i].charge) >= EPSILON;
                 if (rng > 0.5 && emitterIsCharged) {
                     let rng2 = pcgRand((i * 54321u) ^ (u.frameCount * 6789u));
-                    piChg = select(-BOSON_CHARGE, BOSON_CHARGE, rng2 < 0.5);
+                    piChg = select(-CHARGE_QUANTUM, CHARGE_QUANTUM, rng2 < 0.5);
                     // Transfer charge from emitter (particleState is rw)
                     particles[i].charge -= piChg;
                 }
@@ -519,7 +519,7 @@ fn schwingerDischarge(@builtin(global_invocation_id) gid: vec3u) {
     if (M <= MIN_MASS) { return; }
     let Q = particles[i].charge;
     let absQ = abs(Q);
-    if (absQ < BOSON_CHARGE - EPSILON) { return; }
+    if (absQ < CHARGE_QUANTUM - EPSILON) { return; }
 
     let bodyRSq = pow(M, 2.0 / 3.0);
     let angw = particles[i].angW;
@@ -553,20 +553,20 @@ fn schwingerDischarge(@builtin(global_invocation_id) gid: vec3u) {
     // eΦ_H - m_e, with Φ_H = |Q|r₊/(r₊² + a²) for Kerr-Newman.
     let angle = pcgRand((i * 3456789u) ^ u.frameCount) * TWO_PI;
     let offset = max(particleAux[i].radius * SPAWN_OFFSET_MUL, SPAWN_OFFSET_FLOOR);
-    let ePhi = BOSON_CHARGE * absQ * rPlus / sigma;
+    let ePhi = CHARGE_QUANTUM * absQ * rPlus / sigma;
     let ke = max(ePhi - ELECTRON_MASS, 0.0);
     let restSpeed = select(sqrt(max(ke * (ke + 2.0 * ELECTRON_MASS), 0.0)) / max(ke + ELECTRON_MASS, EPSILON), 0.0, ke <= 0.0);
     let sign = select(-1.0, 1.0, Q > 0.0);
     let pos = vec2<f32>(particles[i].posX, particles[i].posY);
     let lep = emitBoostedLepton(pos, w, restSpeed, vec2<f32>(cos(angle), sin(angle)),
-                                sign * BOSON_CHARGE, offset, particleAux[i].particleId);
+                                sign * CHARGE_QUANTUM, offset, particleAux[i].particleId);
     if (lep.x == 0.0) { return; } // pool full
     let pLep = lep.yz;
 
     // BH loses charge + one electron rest mass (not the lepton's kinetic
     // energy: charging that too makes the discharge run away). Lab momentum
     // is conserved exactly through the recoil.
-    particles[i].charge -= sign * BOSON_CHARGE;
+    particles[i].charge -= sign * CHARGE_QUANTUM;
     let preMass = particles[i].mass;
     particles[i].mass -= ELECTRON_MASS;
     if (preMass > EPSILON) {

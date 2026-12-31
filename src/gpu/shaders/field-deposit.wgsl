@@ -1,7 +1,7 @@
 // ─── PQS Single-Pass Atomic Deposition ───
 // One thread per particle. Computes PQS weights and atomically deposits
 // into the target grid using fixed-point i32 encoding (FP_SCALE = 2^20).
-// Axion sources can be negative (PQ coupling), so we use atomic<i32>.
+// Fixed-point atomic<i32>, so a source of either sign deposits.
 // A separate finalize pass converts atomic i32 → f32.
 
 // Struct definition (ParticleState) provided by shared-structs.wgsl.
@@ -13,7 +13,7 @@
 @group(1) @binding(1) var<storage, read_write> targetGrid: array<f32>;          // GRID_SQ (f32 output)
 @group(1) @binding(2) var<uniform> uniforms: FieldUniforms;
 
-@group(2) @binding(0) var<storage, read> axYukMod: array<vec4<f32>>;  // .w = φ² (set by field-forces)
+@group(2) @binding(0) var<storage, read> dilatonSq: array<f32>;  // χ² at a hole (set by field-forces)
 
 // Fixed-point scale: 2^20 ≈ 1M. Gives ~6 decimal digits of precision.
 // Max representable value: 2^31 / 2^20 ≈ 2048 — well above any deposit sum.
@@ -117,11 +117,11 @@ fn depositHiggsSource(@builtin(global_invocation_id) gid: vec3<u32>) {
     atomicDeposit(pqs, value, uniforms.boundaryMode, uniforms.topologyMode);
 }
 
-// ─── Axion Source Deposit ───
-// Deposits g*q² (EM, when Coulomb on) + g*m*sign/γ (PQ, when Yukawa on; scalar,
-// so through the particle's proper time). Can be negative (PQ flips for antimatter).
+// ─── Dilaton Source Deposit ───
+// Deposits g*q² when Coulomb is on: a charge's Coulomb self-energy, which the dilaton's χF²
+// coupling sees.
 @compute @workgroup_size(256)
-fn depositAxionSource(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn depositDilatonSource(@builtin(global_invocation_id) gid: vec3<u32>) {
     let pid = gid.x;
     if (pid >= uniforms.particleCount) { return; }
 
@@ -133,21 +133,13 @@ fn depositAxionSource(@builtin(global_invocation_id) gid: vec3<u32>) {
     let cellH = uniforms.domainH / f32(GRID);
     if (cellW < EPSILON || cellH < EPSILON) { return; }
 
-    let g = uniforms.axionCoupling;
+    let g = uniforms.dilatonCoupling;
     var value: f32 = 0.0;
     if (uniforms.coulombEnabled != 0u) {
         let qSq = p.charge * p.charge;
         if (qSq > EPSILON) { value += g * qSq; }
     }
-    if (uniforms.yukawaEnabled != 0u) {
-        let m = p.mass;
-        if (m > EPSILON) {
-            let isAntimatter = (flag & 4u) != 0u;
-            let sign = select(1.0, -1.0, isAntimatter);
-            value += g * m * sign * restFrameDt(1.0, vec2<f32>(p.velWX, p.velWY), uniforms.relativityEnabled != 0u);
-        }
-    }
-    if (abs(value) < EPSILON) { return; }
+    if (value < EPSILON) { return; }
 
     let pqs = pqsWeights(p.posX, p.posY, 1.0 / cellW, 1.0 / cellH);
     atomicDeposit(pqs, value, uniforms.boundaryMode, uniforms.topologyMode);
@@ -173,17 +165,17 @@ fn depositMass(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // ─── Superradiant Instability ───
-// Spinning BH pumps axion field. One thread per particle.
-// Γ = C · (M·μ_a)² · max(Ω_H - μ_a, 0) · (1 + φ²).
+// Spinning BH pumps dilaton field. One thread per particle.
+// Γ = C · (M·m_χ)² · max(Ω_H - m_χ, 0) · (1 + χ²).
 // Deposits a normalized fieldDot impulse whose immediate field energy gain is dE.
 // (1 + φ²) gives exponential cloud growth (stimulated) with vacuum seed (spontaneous).
-// Back-reaction: BH loses mass dM = dE and angular momentum dJ = dE/μ_a.
+// Back-reaction: BH loses mass dM = dE and angular momentum dJ = dE/m_χ.
 @compute @workgroup_size(256)
 fn depositSuperradiance(@builtin(global_invocation_id) gid: vec3<u32>) {
     let pid = gid.x;
     if (pid >= uniforms.particleCount) { return; }
     if (uniforms.blackHoleEnabled == 0u) { return; }
-    if (uniforms.currentFieldType != 1u) { return; } // axion only
+    if (uniforms.currentFieldType != 1u) { return; } // dilaton only
 
     let p = particles[pid];
     if ((p.flags & 1u) == 0u) { return; }  // not alive
@@ -201,20 +193,20 @@ fn depositSuperradiance(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (sigma < EPSILON) { return; }
     let omegaH = a / sigma;
 
-    let muA = uniforms.axionMass;
+    let muA = uniforms.dilatonMass;
     if (muA <= EPSILON) { return; }
     if (omegaH <= muA) { return; }
 
     let alphaG = M * muA;
-    // Stimulated amplification: φ² from field-forces shader stored in axYukMod.w
-    let phiSq = axYukMod[pid].w;
+    // Stimulated amplification: χ² from the field-forces shader
+    let phiSq = dilatonSq[pid];
     let rate = alphaG * alphaG * (omegaH - muA) * (1.0 + phiSq);
 
     let I_bh = INERTIA_K * bodyRSq * M;
     if (I_bh < EPSILON) { return; }
     let maxByMass = max(0.0, M - MIN_MASS);
     let maxBySpin = abs(angw) * I_bh * muA;
-    // On the hole's clock (dτ = dt/γ). Ω_H > μ_a is itself frame-dependent for a
+    // On the hole's clock (dτ = dt/γ). Ω_H > m_χ is itself frame-dependent for a
     // hole moving through the lab-grid field, so this holds for slow holes only.
     let dTau = restFrameDt(uniforms.dt, vec2<f32>(p.velWX, p.velWY), uniforms.relativityEnabled != 0u);
     let dE = min(rate * dTau, min(maxByMass, maxBySpin));
@@ -239,7 +231,7 @@ fn depositSuperradiance(@builtin(global_invocation_id) gid: vec3<u32>) {
     atomicDeposit(pqs, amp, uniforms.boundaryMode, uniforms.topologyMode);
 
     // Back-reaction: BH loses mass and angular momentum
-    // dJ = (m/ω)·dE ≈ dE/μ_a for the dominant m=1 mode (ω ≈ μ_a).
+    // dJ = (m/ω)·dE ≈ dE/m_χ for the dominant m=1 mode (ω ≈ m_χ).
     // J = I·angW loses exactly dJ, with the new mass's moment of inertia
     let dJ = acceptedE / muA;
     let newM = M - acceptedE;

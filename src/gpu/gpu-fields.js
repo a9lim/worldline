@@ -1,5 +1,5 @@
 /**
- * The scalar fields' half of GPUPhysics: the Higgs and axion grids' deposition, their joint
+ * The scalar fields' half of GPUPhysics: the Higgs and dilaton grids' deposition, their joint
  * Störmer–Verlet step, the forces they put on the bodies, grid gravity (the Φ convolution by
  * FFT), merge excitations, Hubble friction, the Langevin bath and the field ledger, and the
  * scenes' handles on them (setField, setHiggsQuench, readHiggsField).
@@ -30,11 +30,11 @@ const _greenHatUploadData = new Float32Array(_FIELD_GRID_SQ * 2);
 const FieldMethods = {
     /**
      * Initialize field buffers to vacuum values.
-     * Higgs VEV = 1.0, Axion vacuum = 0.0. All other arrays zeroed.
+     * Higgs VEV = 1.0, Dilaton vacuum = 0.0. All other arrays zeroed.
      */
     _initFieldToVacuum(which) {
         const gridSq = FIELD_GRID_RES * FIELD_GRID_RES;
-        const fb = which === 'higgs' ? this._higgsBuffers : this._axionBuffers;
+        const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
         if (!fb) return;
 
         // G15: Use encoder.clearBuffer() for zero-fills (8 writeBuffer calls → 1 encoder submit).
@@ -48,14 +48,14 @@ const FieldMethods = {
         this.device.queue.submit([enc.finish()]);
         this._resetGravityGrid();
 
-        // Write non-zero vacuum value for the main field array (Higgs VEV=1, Axion=0).
-        // Axion vacuum is zero — covered by clearBuffer above, so skip the writeBuffer.
+        // Write non-zero vacuum value for the main field array (Higgs VEV=1, Dilaton=0).
+        // Dilaton vacuum is zero — covered by clearBuffer above, so skip the writeBuffer.
         if (which === 'higgs') {
             _vacuumFieldData.fill(1.0, 0, gridSq);
             this.device.queue.writeBuffer(fb.field, 0, _vacuumFieldData, 0, gridSq);
         } else {
-            // Axion field vacuum = 0 — use a second encoder clearBuffer to stay consistent
-            const enc2 = this.device.createCommandEncoder({ label: 'axion-field-clear' });
+            // Dilaton field vacuum = 0 — use a second encoder clearBuffer to stay consistent
+            const enc2 = this.device.createCommandEncoder({ label: 'dilaton-field-clear' });
             enc2.clearBuffer(fb.field);
             this.device.queue.submit([enc2.finish()]);
         }
@@ -75,15 +75,15 @@ const FieldMethods = {
 
     /**
      * Write FieldUniforms to a target buffer.
-     * When fieldType >= 0, writes to per-field buffer (higgs=0, axion=1).
+     * When fieldType >= 0, writes to per-field buffer (higgs=0, dilaton=1).
      * When fieldType < 0, writes to shared field uniform buffer (fieldType defaults to 0).
      * @param {number} dt
-     * @param {number} [fieldType=-1] - -1=shared buffer, 0=higgs, 1=axion
+     * @param {number} [fieldType=-1] - -1=shared buffer, 0=higgs, 1=dilaton
      */
     _writeFieldUniforms(dt, fieldType = -1) {
         const buf = fieldType < 0
             ? this._fieldUniformBuffer
-            : (fieldType === 0 ? this._higgsUniformBuffer : this._axionUniformBuffer);
+            : (fieldType === 0 ? this._higgsUniformBuffer : this._dilatonUniformBuffer);
         if (!buf) return;
         const f = _fieldUniformF32;
         const u = _fieldUniformU32;
@@ -97,17 +97,17 @@ const FieldMethods = {
         f[6] = this._higgsCoupling;
         f[7] = HIGGS_MASS_FLOOR;
         f[8] = HIGGS_MASS_MAX_DELTA;
-        f[9] = this._axionMass;
-        f[10] = this._axionCoupling;
+        f[9] = this._dilatonMass;
+        f[10] = this._dilatonCoupling;
         u[11] = this._higgsEnabled ? 1 : 0;
-        u[12] = this._axionEnabled ? 1 : 0;
+        u[12] = this._dilatonEnabled ? 1 : 0;
         u[13] = this._coulombEnabled ? 1 : 0;
         u[14] = this._yukawaEnabled ? 1 : 0;
         u[15] = this._gravityEnabled ? 1 : 0;
         u[16] = this._relativityEnabled ? 1 : 0;
         u[17] = this._blackHoleEnabled ? 1 : 0;
         u[18] = this.aliveCount;
-        // gravAccumulate: the axion's energy adds to the Higgs's in the gravity FFT input
+        // gravAccumulate: the dilaton's energy adds to the Higgs's in the gravity FFT input
         u[19] = fieldType === 1 && this._higgsEnabled ? 1 : 0;
         u[20] = fieldType < 0 ? 0 : fieldType;
         // Precomputed cell dimensions (G17: avoids per-thread division in shaders)
@@ -134,7 +134,7 @@ const FieldMethods = {
      */
     _ensureDepositBindGroups(which) {
         if (this._fieldDepositBGs[which]) return;
-        const fb = which === 'higgs' ? this._higgsBuffers : this._axionBuffers;
+        const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
         if (!fb || !this._fieldDeposit) return;
         const b = this.buffers;
         const dep = this._fieldDeposit;
@@ -150,7 +150,7 @@ const FieldMethods = {
         });
 
         // Use per-field uniform buffer
-        const uBuf = which === 'higgs' ? this._higgsUniformBuffer : this._axionUniformBuffer;
+        const uBuf = which === 'higgs' ? this._higgsUniformBuffer : this._dilatonUniformBuffer;
 
         // Group 1: atomicGrid + target grid + uniforms (for source deposition)
         const g1Source = this.device.createBindGroup({
@@ -174,7 +174,7 @@ const FieldMethods = {
             ],
         });
 
-        // Group 1 for superradiance fieldDot impulse (axion only)
+        // Group 1 for superradiance fieldDot impulse (dilaton only)
         const g1FieldDot = this.device.createBindGroup({
             label: `fieldDeposit_g1_fieldDot_${which}`,
             layout: dep.bindGroupLayouts[1],
@@ -185,12 +185,12 @@ const FieldMethods = {
             ],
         });
 
-        // Group 2: axYukMod (read-only, for superradiance stimulated amplification)
+        // Group 2: dilatonSq (read-only, for superradiance stimulated amplification)
         const g2 = this.device.createBindGroup({
             label: `fieldDeposit_g2_${which}`,
             layout: dep.bindGroupLayouts[2],
             entries: [
-                { binding: 0, resource: { buffer: b.axYukMod } },
+                { binding: 0, resource: { buffer: b.dilatonSq } },
             ],
         });
 
@@ -202,14 +202,14 @@ const FieldMethods = {
      */
     _ensureEvolveBindGroups(which) {
         if (this._fieldEvolveBGs[which]) return;
-        const fb = which === 'higgs' ? this._higgsBuffers : this._axionBuffers;
+        const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
         if (!fb || !this._fieldEvolve) return;
 
         // Use per-field uniform buffer to avoid encoder split when both fields active
-        const uBuf = which === 'higgs' ? this._higgsUniformBuffer : this._axionUniformBuffer;
+        const uBuf = which === 'higgs' ? this._higgsUniformBuffer : this._dilatonUniformBuffer;
 
         // Other field's buffer for portal coupling (or dummy zeros if not allocated)
-        const otherFb = which === 'higgs' ? this._axionBuffers : this._higgsBuffers;
+        const otherFb = which === 'higgs' ? this._dilatonBuffers : this._higgsBuffers;
         const otherFieldBuf = otherFb ? otherFb.field : this._dummyFieldBuffer;
 
         const g = this._gravGrid;
@@ -248,9 +248,9 @@ const FieldMethods = {
                 g.phiP, g.metricPhi, g.metricPhiPrev, g.metricPhiDot, g.massGrid,
             ]),
             packHiggs: bg('grav_pack_higgs', grav.packLayout, [this._higgsUniformBuffer, g.fftA]),
-            packAxion: bg('grav_pack_axion', grav.packLayout, [this._axionUniformBuffer, g.fftA]),
+            packDilaton: bg('grav_pack_dilaton', grav.packLayout, [this._dilatonUniformBuffer, g.fftA]),
             higgs: fieldBG(this._higgsBuffers),
-            axion: fieldBG(this._axionBuffers),
+            dilaton: fieldBG(this._dilatonBuffers),
             massDeposit: bg('grav_mass_deposit', this._fieldDeposit.bindGroupLayouts[1],
                 [this._atomicGrid, g.massGrid, this._fieldUniformBuffer]),
         };
@@ -395,7 +395,7 @@ const FieldMethods = {
 
         // Φ_F: field energy of every active field
         if (this._higgsEnabled) this._gravPass(encoder, `packHiggs_${stage}`, grav.packFieldEnergy, [bgs.packHiggs, bgs.higgs]);
-        if (this._axionEnabled) this._gravPass(encoder, `packAxion_${stage}`, grav.packFieldEnergy, [bgs.packAxion, bgs.axion]);
+        if (this._dilatonEnabled) this._gravPass(encoder, `packDilaton_${stage}`, grav.packFieldEnergy, [bgs.packDilaton, bgs.dilaton]);
         this._dispatchFFTConvolve(encoder);
         this._gravPass(encoder, `unpackPhiF_${stage}`, grav.unpackPhiF, [bgs.grid]);
 
@@ -404,7 +404,7 @@ const FieldMethods = {
             if (this.aliveCount > 0) {
                 const p = encoder.beginComputePass({ label: 'depositMass' });
                 p.setPipeline(this._fieldDeposit.depositMass);
-                p.setBindGroup(0, this._fieldDepositBGs[this._higgsEnabled ? 'higgs' : 'axion'].g0);
+                p.setBindGroup(0, this._fieldDepositBGs[this._higgsEnabled ? 'higgs' : 'dilaton'].g0);
                 p.setBindGroup(1, bgs.massDeposit);
                 p.dispatchWorkgroups(Math.ceil(this.aliveCount / 256));
                 p.end();
@@ -413,7 +413,7 @@ const FieldMethods = {
                 const gridWG = Math.ceil(FIELD_GRID_RES / 8);
                 const p = encoder.beginComputePass({ label: 'finalizeMass' });
                 p.setPipeline(this._fieldDeposit.finalizeDeposit);
-                p.setBindGroup(0, this._fieldDepositBGs[this._higgsEnabled ? 'higgs' : 'axion'].g0);
+                p.setBindGroup(0, this._fieldDepositBGs[this._higgsEnabled ? 'higgs' : 'dilaton'].g0);
                 p.setBindGroup(1, bgs.massDeposit);
                 p.dispatchWorkgroups(gridWG, gridWG);
                 p.end();
@@ -435,14 +435,14 @@ const FieldMethods = {
     },
 
     /**
-     * Ensure field forces bind groups exist (shared for both Higgs and Axion).
+     * Ensure field forces bind groups exist (shared for both Higgs and Dilaton).
      */
     _ensureFieldForcesBGs() {
         if (this._fieldForcesBGs) return;
-        if (!this._fieldForces || !this._higgsBuffers || !this._axionBuffers) return;
+        if (!this._fieldForces || !this._higgsBuffers || !this._dilatonBuffers) return;
         // Need both field buffers — use dummy if one missing
         const hb = this._higgsBuffers;
-        const ab = this._axionBuffers;
+        const ab = this._dilatonBuffers;
         // If one field is missing, we can't create force BGs yet
         // They'll be created when both are available, or on first use with dummies
         if (!hb || !ab) return;
@@ -476,7 +476,7 @@ const FieldMethods = {
             layout: ff.bindGroupLayouts[2],
             entries: [
                 { binding: 0, resource: { buffer: b.allForces } },
-                { binding: 1, resource: { buffer: b.axYukMod } },
+                { binding: 1, resource: { buffer: b.dilatonSq } },
             ],
         });
 
@@ -493,7 +493,7 @@ const FieldMethods = {
 
     /**
      * Dispatch one substep of scalar-field evolution for every active field, as a
-     * joint Störmer–Verlet KDK so the Higgs–axion portal and the shared metric are
+     * joint Störmer–Verlet KDK so the Higgs–dilaton portal and the shared metric are
      * evaluated at matching times:
      * sources → [metric 'pre'] → half-kick → drift → [gradients, metric 'mid'] →
      * half-kick → gradients.
@@ -502,7 +502,7 @@ const FieldMethods = {
         if (!this._phase5Ready || !this._fieldDeposit || !this._fieldEvolve) return;
         const active = [];
         if (this._higgsEnabled && this._higgsBuffers) active.push('higgs');
-        if (this._axionEnabled && this._axionBuffers) active.push('axion');
+        if (this._dilatonEnabled && this._dilatonBuffers) active.push('dilaton');
         if (active.length === 0) return;
 
         const dep = this._fieldDeposit;
@@ -524,13 +524,13 @@ const FieldMethods = {
 
             // Atomic source deposit, then finalize (atomic i32 → f32, clears the atomic grid)
             if (this.aliveCount > 0) {
-                pass(`deposit_${which}`, which === 'axion' ? dep.depositAxionSource : dep.depositHiggsSource,
+                pass(`deposit_${which}`, which === 'dilaton' ? dep.depositDilatonSource : dep.depositHiggsSource,
                     [depBGs.g0, depBGs.g1Source], particleWG);
             }
             pass(`finalizeSource_${which}`, dep.finalizeDeposit, [depBGs.g0, depBGs.g1Source], gridWG, gridWG);
 
-            // Superradiance: spinning BH deposits an energy-normalized axion fieldDot impulse
-            if (which === 'axion' && this._blackHoleEnabled && this.aliveCount > 0) {
+            // Superradiance: spinning BH deposits an energy-normalized dilaton fieldDot impulse
+            if (which === 'dilaton' && this._blackHoleEnabled && this.aliveCount > 0) {
                 pass('depositSuperradiance', dep.depositSuperradiance, [depBGs.g0, depBGs.g1FieldDot, depBGs.g2], particleWG);
                 pass('finalizeSuperradiance', dep.finalizeDepositAdd, [depBGs.g0, depBGs.g1FieldDot], gridWG, gridWG);
             }
@@ -549,10 +549,10 @@ const FieldMethods = {
         }
         const kick = (which, tag) => {
             // The kick's viscosity reads its neighbours' φ̇ from before it (fieldDotPrev)
-            const fb = which === 'higgs' ? this._higgsBuffers : this._axionBuffers;
+            const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
             encoder.copyBufferToBuffer(fb.fieldDot, 0, fb.fieldDotPrev, 0, fb.fieldDot.size);
             pass(`halfKick${tag}_${which}`,
-                which === 'higgs' ? evo.higgsHalfKick : evo.axionHalfKick, [this._fieldEvolveBGs[which]], gridWG, gridWG);
+                which === 'higgs' ? evo.higgsHalfKick : evo.dilatonHalfKick, [this._fieldEvolveBGs[which]], gridWG, gridWG);
         };
         const gradients = (which, tag) => pass(`gridGradients${tag}_${which}`,
             evo.computeGridGradients, [this._fieldGradBGs[which]], gridWG, gridWG);
@@ -570,19 +570,19 @@ const FieldMethods = {
 
     /**
      * Dispatch scalar field force application (Pass 16).
-     * Applies the Higgs mass modulation and gradient force, the axion gradient force, and
-     * stores φ_a² at each hole (axYukMod.w) for superradiance.
+     * Applies the Higgs mass modulation and gradient force, the dilaton gradient force, and
+     * stores χ² at each hole (dilatonSq) for superradiance.
      */
     _dispatchFieldForces(encoder) {
         if (!this._fieldForces || this.aliveCount === 0) return;
-        if (!this._higgsEnabled && !this._axionEnabled) return;
+        if (!this._higgsEnabled && !this._dilatonEnabled) return;
 
         // Ensure both field buffers exist for the shared bind group
         // If only one is enabled, the other's arrays are at vacuum (zero/VEV) — safe.
-        if (this._higgsEnabled && !this._axionBuffers) {
-            this._ensureFieldBuffers('axion');
+        if (this._higgsEnabled && !this._dilatonBuffers) {
+            this._ensureFieldBuffers('dilaton');
         }
-        if (this._axionEnabled && !this._higgsBuffers) {
+        if (this._dilatonEnabled && !this._higgsBuffers) {
             this._ensureFieldBuffers('higgs');
         }
         this._ensureFieldForcesBGs();
@@ -603,9 +603,9 @@ const FieldMethods = {
             p.end();
         }
 
-        if (this._axionEnabled) {
-            const p = encoder.beginComputePass({ label: 'applyAxionForces' });
-            p.setPipeline(ff.applyAxionForces);
+        if (this._dilatonEnabled) {
+            const p = encoder.beginComputePass({ label: 'applyDilatonForces' });
+            p.setPipeline(ff.applyDilatonForces);
             p.setBindGroup(0, fg.g0);
             p.setBindGroup(1, fg.g1);
             p.setBindGroup(2, fg.g2);
@@ -621,7 +621,7 @@ const FieldMethods = {
      */
     _dispatchFieldParticleGrav(encoder) {
         if (!this._fieldParticleGrav || !this._gravityEnabled || this.aliveCount === 0) return;
-        if (!this._higgsEnabled && !this._axionEnabled) return;
+        if (!this._higgsEnabled && !this._dilatonEnabled) return;
 
         // Create uniform buffer once
         if (!this._fieldParticleGravUniform) {
@@ -683,7 +683,7 @@ const FieldMethods = {
      */
     _dispatchFieldExcitations(encoder) {
         // Without a field to excite, pending events are dropped, not saved for a later one
-        if (!this._fieldExcitation || (!this._higgsEnabled && !this._axionEnabled)) {
+        if (!this._fieldExcitation || (!this._higgsEnabled && !this._dilatonEnabled)) {
             this._pendingMergeEvents.length = 0;
             return;
         }
@@ -696,7 +696,7 @@ const FieldMethods = {
         this._pendingMergeEvents = events.splice(64);
         const mergeCount = events.length;
         if (mergeCount === 0) return;
-        const nFields = (this._higgsEnabled ? 1 : 0) + (this._axionEnabled ? 1 : 0);
+        const nFields = (this._higgsEnabled ? 1 : 0) + (this._dilatonEnabled ? 1 : 0);
 
         if (!this._excitationBuffers) {
             this._excitationBuffers = createExcitationBuffers(this.device);
@@ -723,11 +723,11 @@ const FieldMethods = {
         const exc = this._fieldExcitation;
 
         const dispatchForField = (which) => {
-            const fb = which === 'higgs' ? this._higgsBuffers : this._axionBuffers;
+            const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
             if (!fb) return;
 
             if (!this._fieldExcitationBGs[which]) {
-                const uBuf = which === 'higgs' ? this._higgsUniformBuffer : this._axionUniformBuffer;
+                const uBuf = which === 'higgs' ? this._higgsUniformBuffer : this._dilatonUniformBuffer;
                 this._fieldExcitationBGs[which] = this.device.createBindGroup({
                     label: `fieldExcitation_${which}`,
                     layout: exc.bindGroupLayouts[0],
@@ -748,7 +748,7 @@ const FieldMethods = {
         };
 
         if (this._higgsEnabled) dispatchForField('higgs');
-        if (this._axionEnabled) dispatchForField('axion');
+        if (this._dilatonEnabled) dispatchForField('dilaton');
     },
 
     /**
@@ -759,7 +759,7 @@ const FieldMethods = {
     _dispatchFieldLedger(encoder, mode, ratio, dt, aOld = this.scaleA) {
         const pl = this._ledgerPipelines;
         const hb = this._higgsEnabled ? this._higgsBuffers : null;
-        const ab = this._axionEnabled ? this._axionBuffers : null;
+        const ab = this._dilatonEnabled ? this._dilatonBuffers : null;
         if (!pl || !pl.field || (!hb && !ab)) return;
         // One uniform buffer and bind group per mode: modes 0 and 2 share an encoder, and a
         // queue.writeBuffer lands before the whole encoder runs
@@ -769,10 +769,10 @@ const FieldMethods = {
             }));
             this._fieldLedgerDummy = this.device.createBuffer({ label: 'fieldLedgerDummy', size: 16, usage: GPUBufferUsage.STORAGE });
         }
-        if (this._fieldLedgerBuffers !== hb || this._fieldLedgerAxion !== ab || !this._fieldLedgerBGs) {
+        if (this._fieldLedgerBuffers !== hb || this._fieldLedgerDilaton !== ab || !this._fieldLedgerBGs) {
             const dummy = this._fieldLedgerDummy;
             this._fieldLedgerBuffers = hb;
-            this._fieldLedgerAxion = ab;
+            this._fieldLedgerDilaton = ab;
             this._fieldLedgerBGs = this._fieldLedgerUniforms.map((uniform, m) => this.device.createBindGroup({
                 label: `fieldLedger${m}`,
                 layout: pl.fieldLayout,
@@ -791,7 +791,7 @@ const FieldMethods = {
         u[0] = mode; u[1] = hb ? 1 : 0; u[2] = ab ? 1 : 0; u[3] = 0;
         f[4] = aOld; f[5] = ratio; f[6] = 0;
         f[7] = cellW * cellH; f[8] = 1 / (cellW * cellW); f[9] = 1 / (cellH * cellH);
-        f[10] = this._higgsMass; f[11] = this._axionMass;
+        f[10] = this._higgsMass; f[11] = this._dilatonMass;
         this.device.queue.writeBuffer(this._fieldLedgerUniforms[mode], 0, _fieldLedgerData);
         const p = encoder.beginComputePass({ label: 'fieldLedger' });
         p.setPipeline(pl.field);
@@ -809,8 +809,8 @@ const FieldMethods = {
         if (!evo || !evo.hubbleFriction) return;
         this._dispatchFieldLedger(encoder, 0, 1, 0);
         const gridWG = Math.ceil(FIELD_GRID_RES / 8);
-        for (const which of ['higgs', 'axion']) {
-            if (!(which === 'higgs' ? this._higgsEnabled && this._higgsBuffers : this._axionEnabled && this._axionBuffers)) continue;
+        for (const which of ['higgs', 'dilaton']) {
+            if (!(which === 'higgs' ? this._higgsEnabled && this._higgsBuffers : this._dilatonEnabled && this._dilatonBuffers)) continue;
             this._ensureEvolveBindGroups(which);
             const p = encoder.beginComputePass({ label: `hubbleFriction_${which}` });
             p.setPipeline(evo.hubbleFriction);
@@ -838,7 +838,7 @@ const FieldMethods = {
 
     /** Expose field buffers for renderer overlay drawing */
     getFieldBuffers(which) {
-        return which === 'higgs' ? this._higgsBuffers : this._axionBuffers;
+        return which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
     },
 
     /**
@@ -868,11 +868,11 @@ const FieldMethods = {
     },
 
     /**
-     * Set a field ('higgs' or 'axion') at rest: `value` is a number (uniform) or a function
+     * Set a field ('higgs' or 'dilaton') at rest: `value` is a number (uniform) or a function
      * (ix, iy) → φ over the FIELD_GRID_RES² grid. Scenes use it for initial conditions.
      */
     setField(which, value) {
-        const fb = which === 'higgs' ? this._higgsBuffers : this._axionBuffers;
+        const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
         if (!fb) return;
         const N = FIELD_GRID_RES;
         const data = new Float32Array(N * N);

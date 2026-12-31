@@ -50,7 +50,7 @@ export function arrowTo(x1, y1, x2, y2, c, w = 1.1, h = 3.2) {
 /** A short arrow through a 26 × 14 swatch's middle at angle a (radians, y down). */
 const arrow = (a, c) => arrowTo(13 - Math.cos(a) * 9, 7 - Math.sin(a) * 9, 13 + Math.cos(a) * 9, 7 + Math.sin(a) * 9, c);
 
-/** A wave packet: a sinusoid under a Gaussian envelope, as boson-render.wgsl draws a photon. */
+/** A wave packet: a sinusoid under a Gaussian envelope, as quanta-render.wgsl draws a photon. */
 function packet(c, cx = 13, cy = 7, half = 11, amp = 2.6, wl = 5) {
     const pts = [];
     for (let k = 0; k <= 48; k++) {
@@ -122,19 +122,19 @@ const SWATCH = {
     bz: () => bSymbol(7, 7, false, ink('verdigris')) + bSymbol(19, 7, true, ink('verdigris')),
     yukawa: () => path('M1,9 C8,3 17,3 25,9', ink('viridian'), 1.4, ' stroke-dasharray="0.1 3" stroke-linecap="round"'),
     higgs: () => hatch(1, 1, 11, 12, true, ink('sap')) + hatch(14, 1, 11, 12, false, ink('violet')) + line(13, 0, 13, 14, TEXT, 1.4),
-    axion: () => hatch(1, 1, 11, 12, true, ink('ochre')) + hatch(14, 1, 11, 12, false, ink('indigo')) + line(13, 0, 13, 14, TEXT, 1.4),
+    dilaton: () => hatch(1, 1, 11, 12, true, ink('ochre')) + hatch(14, 1, 11, 12, false, ink('indigo')) + line(13, 0, 13, 14, TEXT, 1.4),
     extB: (o) => bSymbol(13, 7, o.into, ink('verdigris')),
     extE: (o) => arrow(o.angle, ink('prussian')),
     extG: (o) => arrow(o.angle, ink('umber')),
     lens: () => path('M1,3 C9,3 10,7 13,7 C16,7 17,3 25,3', MUTED, 1) + path('M1,11 C9,11 10,9 13,9 C16,9 17,11 25,11', MUTED, 1),
     star: () => path('M6,9 A7,7 0 0 1 11,2.6', ACCENT, 1.6) + circle(19, 9, 1.6, 'none', ACCENT, 0),
     // The margin's ticks: a force that draws only its arrows, the torque arc, the rulers, the
-    // bosons' pools, the fields' damping
+    // the pools of quanta, the fields' damping
     force: (o) => arrow(0, ink(o.ink)),
     torque: (o) => path('M8,10.5 A5.5,5.5 0 1 1 18.5,9', ink(o.ink), 1.1)
         + path('M16.2,7.4 L18.5,9 L19.6,6.4', ink(o.ink), 1.1, ' stroke-linejoin="round"'),
     rulers: () => line(1, 10, 25, 10, MUTED, 1) + [1, 7, 13, 19, 25].map((x, i) => line(x, i % 2 ? 7.5 : 5, x, 10, MUTED, 1)).join(''),
-    bosons: () => packet(MUTED, 13, 7, 8, 2.2, 4) + circle(3, 3.5, 1.5, 'none', ink('mulberry'), 0) + circle(23, 10.5, 1.5, 'none', ink('mulberry'), 0),
+    quanta: () => packet(MUTED, 13, 7, 8, 2.2, 4) + circle(3, 3.5, 1.5, 'none', ink('mulberry'), 0) + circle(23, 10.5, 1.5, 'none', ink('mulberry'), 0),
     damping: () => {
         const pts = [];
         for (let k = 0; k <= 40; k++) { const s = k / 40; pts.push([1 + 24 * s, 7 - 5 * Math.exp(-3 * s) * Math.cos(s * 6 * Math.PI)]); }

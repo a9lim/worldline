@@ -6,7 +6,7 @@ import EffectivePotentialPlot from './src/effective-potential.js';
 import StatsDisplay from './src/stats-display.js';
 import { setupUI } from './src/ui.js';
 import { init as initI18n, setLang as setI18nLang, getLang as getI18nLang, t as tI18n, onChange as onI18nChange } from './src/i18n.js';
-import { WORLD_SCALE, DEFAULT_DOMAIN, ZOOM_MIN, ZOOM_MAX, WHEEL_ZOOM_IN, DEFAULT_SPEED_SCALE, DEFAULT_SPEED_INDEX, SUBSTEP_BUDGET, SUBSTEP_BUDGET_MAX, BUDGET_LATE, BUDGET_SOON, MAX_FRAME_DT, COL_PASS, BOUND_DESPAWN, TORUS, STATS_THROTTLE_MASK, BOSON_CHARGE, MAX_SPEED_RATIO } from './src/config.js';
+import { WORLD_SCALE, DEFAULT_DOMAIN, ZOOM_MIN, ZOOM_MAX, WHEEL_ZOOM_IN, DEFAULT_SPEED_SCALE, DEFAULT_SPEED_INDEX, SUBSTEP_BUDGET, SUBSTEP_BUDGET_MAX, BUDGET_LATE, BUDGET_SOON, MAX_FRAME_DT, COL_PASS, BOUND_DESPAWN, TORUS, STATS_THROTTLE_MASK, CHARGE_QUANTUM, MAX_SPEED_RATIO } from './src/config.js';
 import { createPhysicsSettings } from './src/physics-settings.js';
 import { loadWorld } from './src/worlds.js';
 import { loadState, quickSave, quickLoad, downloadState, uploadState } from './src/save-load.js';
@@ -228,8 +228,8 @@ class Simulation {
             fbExternalVal: document.getElementById('fb-external-val'),
             fbHiggs: document.getElementById('fb-higgs'),
             fbHiggsVal: document.getElementById('fb-higgs-val'),
-            fbAxion: document.getElementById('fb-axion'),
-            fbAxionVal: document.getElementById('fb-axion-val'),
+            fbDilaton: document.getElementById('fb-dilaton'),
+            fbDilatonVal: document.getElementById('fb-dilaton-val'),
         };
 
         // Mount sidebar canvases
@@ -242,13 +242,13 @@ class Simulation {
         this._enabledForces = {
             gravity: false, coulomb: false, magnetic: false, gravitomag: false,
             onePN: false, spinOrbit: false, radiation: false, yukawa: false,
-            external: false, higgs: false, axion: false,
+            external: false, higgs: false, dilaton: false,
         };
         this._renderOpts = {
             blackHoleEnabled: false,
             enabledForces: this._enabledForces,
             higgsField: null,
-            axionField: null,
+            dilatonField: null,
             heatmapBuffers: null,
             heatmapOpts: null,
         };
@@ -515,7 +515,7 @@ class Simulation {
 
     /**
      * Spawn a particle at (x, y) with coordinate velocity (vx, vy).
-     * options: mass, charge (rounded to BOSON_CHARGE quanta), spin (surface speed)
+     * options: mass, charge (rounded to CHARGE_QUANTUM quanta), spin (surface speed)
      * or angw (proper angular velocity), antimatter, skipBaseline.
      * @returns {number} GPU slot, or -1 if the pool is full or WebGPU is not up.
      */
@@ -523,7 +523,7 @@ class Simulation {
         const gpu = this.gpu;
         if (!gpu || !gpu.canAddParticle()) return -1;
         const mass = options.mass ?? 10;
-        const charge = Math.round((options.charge ?? 0) / BOSON_CHARGE) * BOSON_CHARGE;
+        const charge = Math.round((options.charge ?? 0) / CHARGE_QUANTUM) * CHARGE_QUANTUM;
         const antimatter = this.settings.blackHoleEnabled ? false : (options.antimatter ?? false);
 
         // Spin is surface velocity by default; internal callers can pass angw directly.
@@ -568,7 +568,7 @@ class Simulation {
         if (!gpu || !gpu.canAddParticle()) return -1;
         const idx = gpu.addPrescribed(curve, {
             mass: options.mass ?? 1,
-            charge: Math.round((options.charge ?? 0) / BOSON_CHARGE) * BOSON_CHARGE,
+            charge: Math.round((options.charge ?? 0) / CHARGE_QUANTUM) * CHARGE_QUANTUM,
             tau: options.tau ?? 0,
             bornAt: options.bornAt ?? (this._spawningInitial ? -Infinity : null),
         });
@@ -578,7 +578,7 @@ class Simulation {
         return idx;
     }
 
-    /** Clear the simulation: particles, bosons, fields, selection. */
+    /** Clear the simulation: particles, quanta, fields, selection. */
     reset() {
         this.spacetime.minDepth = 0;
         this.select(-1);

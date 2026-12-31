@@ -14,7 +14,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 | Reduction | Applies to | Exact | Approximate |
 |---|---|---|---|
 | Symmetry plane | point bodies with z-spins and their 3D forces; Kerr–Newman equatorial motion | planar orbits are an invariant sector of 3D dynamics under z → −z | softening; anything breaking the reflection |
-| Confined slab | the Higgs and axion fields, grid gravity | the 3D action on a transverse profile φ = ψ(x, y, t)·χ(z) | one transverse mode; couplings rescaled; gravity's finite-thickness factor |
+| Confined slab | the Higgs and dilaton fields, grid gravity | the 3D action on a transverse profile φ = ψ(x, y, t)·Z(z) | one transverse mode; couplings rescaled; gravity's finite-thickness factor |
 | FRW background | cosmology | the slab is a slice of homogeneous flat 3D FRW | perturbations live only in the slab |
 
 - **Three lengths are kept apart:** the slab thickness ℓ (`SHEET_THICKNESS`, 8; comoving
@@ -27,11 +27,14 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - **Gravity** is Newtonian with Plummer softening, F = m₁m₂ r/(r² + ε²)^{3/2}, and the same ρ =
   √(r² + ε²) in the potential and the lapse, so they agree. ε is a numerical choice, and it is
   large: at r = 20 the pull is 20% short of Newton's.
+- **Velocity- and spin-dependent forces come with Relativity:** magnetism, gravitomagnetism and
+  spin–orbit have no switches of their own (2026-12-30), since they are what Coulomb and Newton
+  become in motion. Without Relativity the laws are at rest-frame order, and only the external B_z
+  acts magnetically.
 - **Gravitomagnetism** (signs in the convention r = source − observer, F = q v × B + 4m v × Bg):
   a moving mass gives `Bgz = +m (v × r)_z/r³` (parallel mass currents repel; 4m v × Bg is exactly
   EIH's v₁·v₂ sector), a spinning mass `Bgz = +J/(2r³)` (prograde orbits slow, Ω = Ω_K − J/r³), and
-  the gravitomagnetic dipole force +3L₁L₂/r⁴ attracts. With Relativity it adds a frame-dragging
-  torque.
+  the gravitomagnetic dipole force +3L₁L₂/r⁴ attracts, and a frame-dragging torque.
 - **Electromagnetism:** a moving charge gives `Bz = −q (v × r)_z/r³` (parallel currents attract), a
   spin dipole `Bz = −μ/r³` (aligned dipoles side by side repel, −3μ₁μ₂/r⁴). Spin–orbit applies
   F = μ∇Bz and F = +2L∇Bgz from the moving sources' gradients only, since the dipole–dipole terms
@@ -70,7 +73,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   spin–orbit and 1PN take the delayed state without it. This is a toy: gravity's aberration
   cancels against its velocity-dependent terms (Carlip 2000), so delay without them is wrong at
   O(v), which is why an inspiral gains energy under it.
-- **1PN** (with Relativity): the harmonic-gauge two-body EIH acceleration, with Gravitomagnetic;
+- **1PN** (with Relativity): the harmonic-gauge two-body EIH acceleration;
   Bažański's mixed gravity–Coulomb term (Majumdar–Papapetrou balance is exactly zero); scalar
   Breit with Yukawa. The relativistic momentum update gets EIH's coordinate acceleration through
   the compensation +½v²a_N + v(v·a_N), the 1PN expansion of dw/dt = γ[a + γ²(v·a)v]. The forces are
@@ -89,7 +92,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - A body is drawn as its rest-frame disk through the Lorentz map of its centre's velocity, each point
   at its own rest-frame time, so a spinning, moving spoke bends by 2·v·v_rim across the diameter.
 
-## Radiation and bosons
+## Radiation and quanta
 
 - **Larmor radiation** with reaction τ·jerk (static-form jerks), not Landau–Lifshitz, and blind to
   the magnetic force. It leaves as photons of `PHOTON_QUANTUM` (0.02) emitted in the rest frame and
@@ -98,11 +101,11 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   their own clocks (half-lives 32 neutral, 64 charged); **leptons** come from Schwinger discharge,
   extremal shedding, evaporation remnants and charged-pion decay. Photon → pair conversion is
   deliberately absent.
-- **Absorption** adds the boson's whole four-momentum, so the target's invariant mass changes with
-  its proper velocity. Opposite pions within 2 annihilate into two photons; a boson cluster whose
+- **Absorption** adds the quantum's whole four-momentum, so the target's invariant mass changes with
+  its proper velocity. Opposite pions within 2 annihilate into two photons; a cluster of quanta whose
   energy exceeds half its extent (the hoop conjecture) collapses into a body, a kugelblitz.
-- Bosons lens (photons 2× Newtonian, pions 1 + v²) but don't pull the bodies: a reciprocal pull
-  needs each boson's projected impulse.
+- Quanta lens (photons 2× Newtonian, pions 1 + v²) but don't pull the bodies: a reciprocal pull
+  needs each quantum's projected impulse.
 - The quadrupole sink is off until a radiation reaction replaces it. What it got wrong is what a
   replacement needs: the whole trace-free tensor, centre-of-mass-relative motion, recoil from its
   quanta, and every step, not once a frame.
@@ -122,7 +125,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   discharge run away). **Extremal censorship** sheds whole quanta, with recoil, until the hole is
   under its limit.
 - **Superradiance** runs at α² instead of the real α⁸, which is too steep to see; the hole loses
-  dM = dE and dJ = dE/μ_a, so it saturates at Ω_H ≤ μ_a. A hole's mass is its whole energy, so no
+  dM = dE and dJ = dE/m_χ, so it saturates at Ω_H ≤ m_χ. A hole's mass is its whole energy, so no
   separate spin energy is booked.
 - The weak thin lens has no shadow, so lensing imposes a 3√3·M capture disk.
 
@@ -135,15 +138,16 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   spin, and bodies source it with `HIGGS_COUPLING`·baseMass. Force, source and mass don't come
   from one action, and the ledger books mass plus interaction as baseMass, hiding the field energy
   the coupling makes.
-- **The axion** is sourced by g·q² and pushes with g(q² + s·m)∇a (s the Peccei–Quinn sign, flipped
-  for antimatter). It no longer scales the pair laws: that coupling ran opposite to its Lagrangian.
+- **The dilaton** is sourced by g·q² and pushes with g·q²∇χ, matter and antimatter alike; its
+  Peccei–Quinn channel (±g·m, through Yukawa) went with the axion's name (2026-12-30). It no longer
+  scales the pair laws: that coupling ran opposite to its Lagrangian.
 - **In gravity** the fields evolve in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱², where Klein–Gordon is exactly
   φ̈ = e^{4Φ}∇²φ − e^{2Φ}V′ + 4Φ̇φ̇. Φ comes from both fields' energy and the bodies' rest mass,
   each convolved with the sheet kernel −1/√(r² + ℓ²). The source is ρ where the action gives ρ + 3p,
   so false vacuum attracts, and the bodies feel the fields' Φ but not reciprocally.
 - The field energy sums ½(Δφ)²/h² over cell edges, so its derivative is the evolution's 5-point
   Laplacian and it sees every mode, the checkerboard included.
-- The ether damping (Higgs 2m_H, axion g·m_a), the Kibble–Zurek quench's ramp of the mass term and
+- The ether damping (Higgs 2m_H, dilaton g·m_χ), the Kibble–Zurek quench's ramp of the mass term and
   its Langevin bath (⟨ξ²⟩ = 2γT·dt/cellArea) do work the ledger doesn't book. Every open boundary
   reflects, and damping singles out the grid frame.
 
@@ -207,7 +211,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   it shrinks by a fifth when a frame comes late with the previous frame's GPU work unfinished, and
   grows by an eighth when it binds on a frame that came quickly. When it binds, simulated time
   slows rather than the step growing, and the caption gives the pace as "time X×".
-- Once a step: pool culls and packing, pion decay (on dt/γ, exact for any dt), the boson
+- Once a step: pool culls and packing, pion decay (on dt/γ, exact for any dt), the quanta's
   interaction, dead-slot collection and the readback; expansion's Strang split too.
 - The Friedmann closure's densities arrive with the ledger's readback, every eighth frame, scaled
   as a⁻³ and a⁻⁴ in between: the dynamics' one remaining frame cadence.
@@ -218,7 +222,7 @@ E is rest plus kinetic, spin, each force's conserved energy (T + V; with Relativ
 +(q₁q₂/2r)[v₁·v₂ + (n̂·v₁)(n̂·v₂)]; with 1PN, the two-body EIH, Bažański and Breit energies), the
 fields' slab energy, and radiated energy (the pools, pending accumulators, and what the pool culls
 remove). Not booked: the external fields' work, damping, the bath and the quench, contact friction,
-walls and despawns, boson–boson gravity, photon lensing's recoil, and charge (there is no charge
+walls and despawns, gravity between quanta, photon lensing's recoil, and charge (there is no charge
 ledger). On a torus angular momentum isn't conserved (minimum-image forces aren't central), so its
 drift there means nothing.
 
@@ -234,7 +238,7 @@ drift there means nothing.
   turn the plateau's work into mass, and that loop is the runaway in crowded black-hole scenes.
 - An encounter that stiffens within a step is integrated at the level chosen before it until the
   rate's readback arrives, a frame or two later, so a fast flyby's first steps are coarse.
-- A pool full of live bosons drops a multi-product event's products.
+- A pool full of live quanta drops a multi-product event's products.
 
 ## Aims for new work
 
@@ -250,7 +254,7 @@ ratified 2026-12-30 (roadmap step 3, which records the reasons).
    (Bažański's Lagrangian and scalar Breit at equal times, gated at creation and removal), with
    1PN, magnetism and gravitomagnetism part of Relativity rather than switches of their own, so
    the Newtonian regime is rest-frame order; electromagnetism stays Liénard–Wiechert, the
-   fields a slab's Klein–Gordon (the axion a dilaton, the Higgs setting Yukawa's range), holes
+   fields a slab's Klein–Gordon (the dilaton without the axion's Peccei–Quinn channel, the Higgs setting Yukawa's range), holes
    Paczyński–Wiita under relativistic kinetics with its shifted radii stated, until a
    pseudo-potential built for those kinetics or a metric regime replaces it. A fixed metric would
    be its own regime, not blended with the many-body forces.
@@ -264,5 +268,5 @@ ratified 2026-12-30 (roadmap step 3, which records the reasons).
    acts until light from its removal has passed.
 6. **Off before wired:** where the coupling behind a bug is itself wrong, a fix that wires it up
    turns a defective coupling on and makes things worse, so such couplings stay off until their
-   models land (the quadrupole sink, the bosons' pull; the axion's pair scaling is dropped with
-   the axion).
+   models land (the quadrupole sink, the quanta's pull; the axion's pair scaling went with the
+   axion).

@@ -1,5 +1,5 @@
-// ─── Boson Update Shaders ───
-// Photon/pion drift, gravitational lensing, pion decay (absorption: boson-absorb.wgsl).
+// ─── Quantum Update Shaders ───
+// Photon/pion drift, gravitational lensing, pion decay (absorption: quanta-absorb.wgsl).
 //
 // Standalone shader — defines own structs (NOT prepended with common.wgsl).
 
@@ -49,7 +49,7 @@ fn updatePhotons(@builtin(global_invocation_id) gid: vec3u) {
         if ((pj.flags & FLAG_ALIVE) == 0u) { continue; }
         let dx = pj.posX - phPosX;
         let dy = pj.posY - phPosY;
-        let rSq = dx * dx + dy * dy + BOSON_SOFTENING_SQ;
+        let rSq = dx * dx + dy * dy + QUANTUM_SOFTENING_SQ;
         let invRSq = 1.0 / rSq;
         let invR3 = invRSq * sqrt(invRSq);
         phVX += 2.0 * pj.mass * dx * invR3 * dt;
@@ -72,7 +72,7 @@ fn updatePhotons(@builtin(global_invocation_id) gid: vec3u) {
     ph.posX += phVX * dt;
     ph.posY += phVY * dt;
 
-    // Age; boson-ledger.wgsl culls the pool once per step
+    // Age; quanta-ledger.wgsl culls the pool once per step
     ph.lifetime += dt;
     photons[i] = ph;
 }
@@ -106,7 +106,7 @@ fn updatePions(@builtin(global_invocation_id) gid: vec3u) {
         if ((pj.flags & FLAG_ALIVE) == 0u) { continue; }
         let dx = pj.posX - piPosX;
         let dy = pj.posY - piPosY;
-        let rSq2 = dx * dx + dy * dy + BOSON_SOFTENING_SQ;
+        let rSq2 = dx * dx + dy * dy + QUANTUM_SOFTENING_SQ;
         let invRSq2 = 1.0 / rSq2;
         let invR3 = invRSq2 * sqrt(invRSq2);
         piWX += grFactor * pj.mass * dx * invR3 * dt;
@@ -134,7 +134,7 @@ fn updatePions(@builtin(global_invocation_id) gid: vec3u) {
     pi.posY += velY * dt;
     pi.age += dt;
 
-    // A lepton's age lives in its energy field (repurposed); boson-ledger.wgsl culls the
+    // A lepton's age lives in its energy field (repurposed); quanta-ledger.wgsl culls the
     // pool once per step
     if (pi.kind == 1u) { pi.energy += dt; }
 

@@ -12,23 +12,23 @@
 //                a workgroup with the rest of its threads as lanes over the sources (as in
 //                pair-force.wgsl), sources tiled through shared memory: PE, the 1PN energies,
 //                the Darwin field energy and momentum, peScale
-//   statsField  (STATS_FIELD_GROUPS × 256, with Higgs or axion): the fields' energy and
+//   statsField  (STATS_FIELD_GROUPS × 256, with Higgs or dilaton): the fields' energy and
 //                momentum, a cell a thread
-//   statsBosons (boson-ledger.wgsl, STATS_LEDGER_GROUPS × 64): the pools, pending radiation
+//   statsQuanta (quanta-ledger.wgsl, STATS_LEDGER_GROUPS × 64): the pools, pending radiation
 //   statsReduce (1 × 256): adds the partials, moves the angular momenta to the total centre of
 //                mass, copies the selected particle and the reference body
 //
 // Partials, f32 words from each base for workgroup g:
 //   STATS_LEDGER_PART + 8g: photon E, px, py; pion and lepton E, px, py; pending radiation
-//   STATS_BODY_PART + 16g:  linearKE, spinKE, px, py; M, Σmx, Σmy, spin L; higgsPfi, axionPfi,
+//   STATS_BODY_PART + 16g:  linearKE, spinKE, px, py; M, Σmx, Σmy, spin L; higgsPfi, dilatonPfi,
 //                           orbital L about the workgroup's centre of mass, reference mass;
 //                           reference index (f32, −1 for none)
 //   STATS_PE_PART + 8g:     pe, peScale, darwinE, darwinPx, darwinPy
-//   STATS_FIELD_PART + 4g:  higgsE, axionE, fieldMomX, fieldMomY
+//   STATS_FIELD_PART + 4g:  higgsE, dilatonE, fieldMomX, fieldMomY
 //
 // Constants from wgslConstants: INERTIA_K, SOFTENING_SQ, BH_SOFTENING_SQ, YUKAWA_COUPLING,
 //   FLAG_ALIVE, FLAG_ANTIMATTER, ONE_PN_BIT, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT,
-//   GRAVITOMAG_BIT, YUKAWA_BIT, HIGGS_BIT, AXION_BIT, BLACK_HOLE_BIT, AXION_COUPLING,
+//   GRAVITOMAG_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, BLACK_HOLE_BIT, DILATON_COUPLING,
 //   OBSERVERS_PER_GROUP, STATS_*
 
 struct StatsUniforms {
@@ -39,7 +39,7 @@ struct StatsUniforms {
     domainH: f32,
     yukawaMu: f32,
     higgsMass: f32,
-    axionMass: f32,      // 32
+    dilatonMass: f32,      // 32
     fieldGridRes: u32,
     boundaryMode: u32,   // BOUND_DESPAWN/BOUND_BOUNCE/BOUND_LOOP
     topologyMode: u32,   // TOPO_TORUS/TOPO_KLEIN/TOPO_RP2
@@ -59,23 +59,23 @@ struct StatsUniforms {
 // Group 1: scalar field grids (optional — bound to dummy 4-byte buffers when field inactive)
 @group(1) @binding(0) var<storage, read> higgsField: array<f32>;
 @group(1) @binding(1) var<storage, read> higgsFieldDot: array<f32>;
-@group(1) @binding(2) var<storage, read> axionField: array<f32>;
-@group(1) @binding(3) var<storage, read> axionFieldDot: array<f32>;
+@group(1) @binding(2) var<storage, read> dilatonField: array<f32>;
+@group(1) @binding(3) var<storage, read> dilatonFieldDot: array<f32>;
 
 // Output layout (the first 128 f32, 512 bytes, which are read back):
 // [0]  linearKE      [1]  spinKE       [2]  px           [3]  py
 // [4]  orbAngMom     [5]  spinAngMom   [6]  comX         [7]  comY
 // [8]  totalMass     [9]  aliveCount   [10] pe           [11] darwinFieldE
-// [12] darwinFieldPx [13] darwinFieldPy [14] higgsFieldE [15] axionFieldE
+// [12] darwinFieldPx [13] darwinFieldPy [14] higgsFieldE [15] dilatonFieldE
 //      (pe holds the 1PN energies too: EIH, Bažański, scalar Breit)
-// [16] higgsPfiE     [17] axionPfiE    [18] fieldMomX    [19] fieldMomY
-// [20-25] boson pools (boson-ledger.wgsl): photon E, px, py; pion and lepton E, px, py
+// [16] higgsPfiE     [17] dilatonPfiE    [18] fieldMomX    [19] fieldMomY
+// [20-25] pools of quanta (quanta-ledger.wgsl): photon E, px, py; pion and lepton E, px, py
 // [26] peScale = dE/d(ln a) of [10] and [11] for a uniform stretch (expansion's ledger)
-// [27] radiation lost by bodies but not yet emitted (boson-ledger.wgsl)
+// [27] radiation lost by bodies but not yet emitted (quanta-ledger.wgsl)
 // [96-103] cosmoAccum since the last readback: [96] expansion work; [97] escaped energy that
 //          redshifts (photons, leptons' kinetic), [98-100] its comoving a·(E, px, py) with all
 //          escaped momentum; [101] escaped leptons' rest mass
-// Selected particle [32-75]: [32] posX .. [69] axion force, [70-72] unused, [73-75] τ, dτ/dt, θ
+// Selected particle [32-75]: [32] posX .. [69] dilaton force, [70-72] unused, [73-75] τ, dτ/dt, θ
 // Reference body [80-91]: heaviest other alive particle (mass [84] = -1 when none)
 
 fn toggle(bit: u32) -> bool { return (params.toggles0 & bit) != 0u; }
@@ -131,9 +131,9 @@ fn reduceHeaviest(lid: u32, v: vec2<f32>, size: u32) -> vec2<f32> {
     return best;
 }
 
-// Particle-field interaction energy of one body (PQS interpolation): Higgs, axion
-fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, axionOn: bool,
-                       coulOn: bool, yukOn: bool) -> vec2<f32> {
+// Particle-field interaction energy of one body (PQS interpolation): Higgs, dilaton
+fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, dilatonOn: bool,
+                       coulOn: bool) -> vec2<f32> {
     let cellW = params.domainW / f32(FGRID);
     let cellH = params.domainH / f32(FGRID);
     let invCellW = 1.0 / cellW;
@@ -162,7 +162,7 @@ fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, axionOn: boo
 
     // Interpolate field values
     var higgsVal: f32 = 0.0;
-    var axionVal: f32 = 0.0;
+    var dilatonVal: f32 = 0.0;
     for (var dy = 0; dy < 4; dy++) {
         let ny = clamp(iy0 + dy - 1, 0, i32(FGRID) - 1);
         let wwy = wy[dy];
@@ -171,7 +171,7 @@ fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, axionOn: boo
             let w = wx[dx] * wwy;
             let ci = u32(ny) * FGRID + u32(nx);
             if (higgsOn) { higgsVal += higgsField[ci] * w; }
-            if (axionOn) { axionVal += axionField[ci] * w; }
+            if (dilatonOn) { dilatonVal += dilatonField[ci] * w; }
         }
     }
 
@@ -180,16 +180,9 @@ fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, axionOn: boo
     if (higgsOn) {
         e.x -= p.baseMass * (abs(higgsVal) - 1.0);
     }
-    // Axion PFI: -g*q²*a (EM channel) - g*m*sign*a (PQ channel)
-    if (axionOn) {
-        let isAnti = (p.flags & FLAG_ANTIMATTER) != 0u;
-        if (coulOn) {
-            e.y -= AXION_COUPLING * p.charge * p.charge * axionVal;
-        }
-        if (yukOn) {
-            let sign = select(1.0, -1.0, isAnti);
-            e.y -= AXION_COUPLING * p.mass * sign * axionVal;
-        }
+    // Dilaton PFI: -g*q²*χ, the self-energy's shift
+    if (dilatonOn && coulOn) {
+        e.y -= DILATON_COUPLING * p.charge * p.charge * dilatonVal;
     }
     return e;
 }
@@ -210,13 +203,13 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
     let eihKinetic = !relOn && toggle(ONE_PN_BIT) && toggle(GRAVITOMAG_BIT);
     let holes = toggle(BLACK_HOLE_BIT);
     let higgsOn = toggle(HIGGS_BIT);
-    let axionOn = toggle(AXION_BIT);
+    let dilatonOn = toggle(DILATON_BIT);
     let FGRID = params.fieldGridRes;
-    let pfiOn = (higgsOn || axionOn) && FGRID > 0u;
+    let pfiOn = (higgsOn || dilatonOn) && FGRID > 0u;
 
     var kin = vec4(0.0);     // linearKE, spinKE, px, py
     var mom = vec4(0.0);     // M, Σmx, Σmy, spin L
-    var pfi = vec2(0.0);     // Higgs, axion
+    var pfi = vec2(0.0);     // Higgs, dilaton
     var best = vec2(0.0, -1.0);
     var alive = false;
     var pos = vec2(0.0);
@@ -247,7 +240,7 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
             mom = vec4(m, m * p.posX, m * p.posY, INERTIA_K * m * d.bodyRSq * p.angW);
             pos = vec2(p.posX, p.posY);
             if (pfiOn) {
-                pfi = particleFieldEnergy(p, FGRID, higgsOn, axionOn, toggle(COULOMB_BIT), toggle(YUKAWA_BIT));
+                pfi = particleFieldEnergy(p, FGRID, higgsOn, dilatonOn, toggle(COULOMB_BIT));
             }
             if (i32(i) != params.selectedIdx && m > 0.0) { best = vec2(m, f32(i)); }
         }
@@ -493,7 +486,7 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Entry 3: statsField — Scalar field energy + momentum, a cell a thread
-// Dispatched only with Higgs or axion on (statsReduce reads it under the same test).
+// Dispatched only with Higgs or dilaton on (statsReduce reads it under the same test).
 // ═══════════════════════════════════════════════════════════════════════════
 
 const FLD_WG: u32 = 256u;
@@ -528,7 +521,7 @@ fn fieldNb(nx: i32, ny: i32, G: i32) -> i32 {
 fn fieldValue(isHiggs: bool, i: i32, vac: f32) -> f32 {
     if (i < 0) { return vac; }
     if (isHiggs) { return higgsField[u32(i)]; }
-    return axionField[u32(i)];
+    return dilatonField[u32(i)];
 }
 
 /**
@@ -554,16 +547,16 @@ fn edgeGradEnergy(isHiggs: bool, ix: i32, iy: i32, G: i32, invCWsq: f32, invCHsq
 fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) wid: vec3u,
               @builtin(local_invocation_index) lid: u32) {
     let higgsOn = toggle(HIGGS_BIT);
-    let axionOn = toggle(AXION_BIT);
+    let dilatonOn = toggle(DILATON_BIT);
     let FGRID = params.fieldGridRes;
     let FGRID_SQ = FGRID * FGRID;
 
     var localHiggsE: f32 = 0.0;
-    var localAxionE: f32 = 0.0;
+    var localDilatonE: f32 = 0.0;
     var localFmx: f32 = 0.0;
     var localFmy: f32 = 0.0;
 
-    if ((higgsOn || axionOn) && FGRID > 0u) {
+    if ((higgsOn || dilatonOn) && FGRID > 0u) {
         let cellW = params.domainW / f32(FGRID);
         let cellH = params.domainH / f32(FGRID);
         let cellArea = cellW * cellH;
@@ -572,7 +565,7 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
         let mH = params.higgsMass;
         let muSqH = 0.5 * mH * mH;
         let vacOffsetH = 0.25 * muSqH;
-        let mA = params.axionMass;
+        let mA = params.dilatonMass;
         let mASq = mA * mA;
         let scaleX = cellH * 0.5;
         let scaleY = cellW * 0.5;
@@ -600,30 +593,30 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
                 localFmy -= phiDot * dfx * scaleY;
             }
 
-            // Axion field energy
-            if (axionOn) {
-                let a = axionField[idx];
-                let aDot = axionFieldDot[idx];
-                let dfx = axionField[iyp * FGRID + ix] - axionField[iym * FGRID + ix];
-                let dfy = axionField[iy * FGRID + ixp] - axionField[iy * FGRID + ixm];
+            // Dilaton field energy
+            if (dilatonOn) {
+                let a = dilatonField[idx];
+                let aDot = dilatonFieldDot[idx];
+                let dfx = dilatonField[iyp * FGRID + ix] - dilatonField[iym * FGRID + ix];
+                let dfy = dilatonField[iy * FGRID + ixp] - dilatonField[iy * FGRID + ixm];
                 let ke = 0.5 * aDot * aDot;
                 let grad = edgeGradEnergy(false, i32(ix), i32(iy), i32(FGRID), invCellWSq, invCellHSq);
                 let pot = 0.5 * mASq * a * a;
-                localAxionE += (ke + grad + pot) * cellArea;
+                localDilatonE += (ke + grad + pot) * cellArea;
                 localFmx -= aDot * dfy * scaleX;
                 localFmy -= aDot * dfx * scaleY;
             }
 
             // Portal coupling energy: ½λφ²a² (counted in Higgs to match CPU)
-            if (higgsOn && axionOn) {
+            if (higgsOn && dilatonOn) {
                 let phi = higgsField[idx];
-                let a = axionField[idx];
-                localHiggsE += 0.5 * HIGGS_AXION_COUPLING * phi * phi * a * a * cellArea;
+                let a = dilatonField[idx];
+                localHiggsE += 0.5 * HIGGS_DILATON_COUPLING * phi * phi * a * a * cellArea;
             }
         }
     }
 
-    let total = reduce4(lid, vec4(localHiggsE, localAxionE, localFmx, localFmy), FLD_WG);
+    let total = reduce4(lid, vec4(localHiggsE, localDilatonE, localFmx, localFmy), FLD_WG);
     if (lid == 0u) {
         let b = STATS_FIELD_PART + wid.x * 4u;
         stats[b] = total.x;      stats[b + 1u] = total.y;
@@ -633,7 +626,7 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Entry 4: statsReduce — the partials in a fixed order, then the selected particle and the
-// reference body. One workgroup, after every other stats pass (statsBosons included).
+// reference body. One workgroup, after every other stats pass (statsQuanta included).
 // ═══════════════════════════════════════════════════════════════════════════
 
 const RED_WG: u32 = 256u;
@@ -643,7 +636,7 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
     let n = params.aliveCount;
     let bodyGroups = (n + BODY_WG - 1u) / BODY_WG;
     let peGroups = (n + PE_OBSERVERS - 1u) / PE_OBSERVERS;
-    let fieldsOn = (toggle(HIGGS_BIT) || toggle(AXION_BIT)) && params.fieldGridRes > 0u;
+    let fieldsOn = (toggle(HIGGS_BIT) || toggle(DILATON_BIT)) && params.fieldGridRes > 0u;
     let fieldGroups = select(0u, STATS_FIELD_GROUPS, fieldsOn);
 
     // ─── Bodies ───
@@ -667,12 +660,12 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
         darwinPy += stats[b + 4u];
     }
     // ─── Fields ───
-    var fld = vec4(0.0);     // higgsE, axionE, fieldMomX, fieldMomY
+    var fld = vec4(0.0);     // higgsE, dilatonE, fieldMomX, fieldMomY
     for (var g = lid; g < fieldGroups; g += RED_WG) {
         let b = STATS_FIELD_PART + g * 4u;
         fld += vec4(stats[b], stats[b + 1u], stats[b + 2u], stats[b + 3u]);
     }
-    // ─── Bosons and pending radiation (boson-ledger.wgsl) ───
+    // ─── Quanta and pending radiation (quanta-ledger.wgsl) ───
     var ph = vec4(0.0);
     var pn = vec4(0.0);
     var pending = 0.0;

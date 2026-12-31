@@ -7,8 +7,8 @@
 // rendered cache (handled by main.js's i18n change handler).
 
 const REF_KEYS = [
-    'gravity', 'coulomb', 'magnetic', 'gravitomag', 'relativity', 'frames', 'lensing', 'radiation',
-    'onepn', 'blackhole', 'kugelblitz', 'spinorbit', 'yukawa', 'axion', 'higgs',
+    'gravity', 'coulomb', 'frames', 'lensing', 'radiation',
+    'onepn', 'blackhole', 'kugelblitz', 'yukawa', 'dilaton', 'higgs',
     'expansion', 'barneshut', 'collision', 'boundary',
     'topology', 'external', 'spin', 'charge', 'energy', 'pion',
     'fieldExcitation', 'conserved',
@@ -30,5 +30,16 @@ function _entry(key) {
 
 const _registry = {};
 for (let i = 0; i < REF_KEYS.length; i++) _registry[REF_KEYS[i]] = _entry(REF_KEYS[i]);
+
+// Magnetism, gravitomagnetism and spin–orbit come with Relativity and have no switches of their
+// own, so their pages follow Relativity's on one page.
+const WITH_RELATIVITY = ['magnetic', 'gravitomag', 'spinorbit'];
+_registry.relativity = {
+    get title() { return _t('ref.relativity.title'); },
+    get body() {
+        return _t('ref.relativity.body') + WITH_RELATIVITY.map((k) =>
+            `<h3>${_t('ref.' + k + '.title')}</h3>` + _t('ref.' + k + '.body')).join('');
+    },
+};
 
 export const REFERENCE = _registry;

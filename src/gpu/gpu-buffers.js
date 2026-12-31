@@ -99,8 +99,8 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     // Replaces: magAngMom, invMassRadSq, vel, angVel (4 buffers → 1)
     const derived = storageBuffer('derived', DERIVED_SIZE, soaCapacity);
 
-    // φ_a² at each hole, for superradiance, in .w (vec4, 16 bytes per particle)
-    const axYukMod = storageBuffer('axYukMod', VEC4_SIZE, soaCapacity);
+    // χ² at each hole, for superradiance's stimulated emission (f32 per particle)
+    const dilatonSq = storageBuffer('dilatonSq', FLOAT_SIZE, soaCapacity);
 
     // Packed AllForces struct (160 bytes per particle)
     // Replaces: forces0-5, torques, bFields, bFieldGrads, totalForce (10 buffers → 1)
@@ -268,7 +268,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     // The step's rate since the last readback (one f32 as u32 bits, atomicMax in boris-fused.wgsl)
     const stepRateBuffer = storageBuffer('stepRate', UINT_SIZE, 1);
 
-    // ── Boson pool buffers (Phase 4: packed photon/pion structs) ──
+    // ── Pools of quanta (Phase 4: packed photon/pion structs) ──
     // Photon pool: array<Photon, GPU_MAX_PHOTONS> (32 bytes each)
     const photonPool = storageBuffer('photonPool', PHOTON_SIZE, GPU_MAX_PHOTONS);
     const phCount = device.createBuffer({
@@ -286,14 +286,14 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         label: 'piCount',
     }); // atomic<u32>
 
-    // Pion annihilation (boson-tree.wgsl): each pion's kept proposer, then each one's partner
+    // Pion annihilation (quanta-tree.wgsl): each pion's kept proposer, then each one's partner
     const pionClaims = device.createBuffer({
         size: 8 * PION_POOL_CAP,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
         label: 'pionClaims',
     });
 
-    // Absorption claims (boson-absorb.wgsl): per-body claim counts, then each photon's and
+    // Absorption claims (quanta-absorb.wgsl): per-body claim counts, then each photon's and
     // each pion-pool entry's absorber (slot + 1, or 0). Zeroed at creation; the counts are
     // cleared as they are applied and the entries rewritten by every claim pass.
     const absorbClaims = device.createBuffer({
@@ -302,25 +302,25 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         label: 'absorbClaims',
     });
 
-    // ── Boson tree buffers (tree-build.wgsl over tree-items-bosons.wgsl) ──
-    const BOSON_TREE_KEYS = Math.max(1024, 2 ** Math.ceil(Math.log2(GPU_MAX_PHOTONS + PION_POOL_CAP)));
-    const MAX_BOSON_NODES = 2 * BOSON_TREE_KEYS;
-    const bosonTreeKeys = storageBuffer('bosonTreeKeys', 8, BOSON_TREE_KEYS);
-    const bosonTreeRadix = storageBuffer('bosonTreeRadix', 24, BOSON_TREE_KEYS);
-    const bosonTreePlan = createTreePlan(device, 'bosonTreePlan');
-    const bosonTreeBounds = storageBuffer('bosonTreeBounds', 4, 9);
-    const bosonTreeNodes = device.createBuffer({
-        size: MAX_BOSON_NODES * QTNODE_SIZE_BYTES,
+    // ── Quantum tree buffers (tree-build.wgsl over tree-items-quanta.wgsl) ──
+    const QUANTUM_TREE_KEYS = Math.max(1024, 2 ** Math.ceil(Math.log2(GPU_MAX_PHOTONS + PION_POOL_CAP)));
+    const MAX_QUANTUM_NODES = 2 * QUANTUM_TREE_KEYS;
+    const quantumTreeKeys = storageBuffer('quantumTreeKeys', 8, QUANTUM_TREE_KEYS);
+    const quantumTreeRadix = storageBuffer('quantumTreeRadix', 24, QUANTUM_TREE_KEYS);
+    const quantumTreePlan = createTreePlan(device, 'quantumTreePlan');
+    const quantumTreeBounds = storageBuffer('quantumTreeBounds', 4, 9);
+    const quantumTreeNodes = device.createBuffer({
+        size: MAX_QUANTUM_NODES * QTNODE_SIZE_BYTES,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
-        label: 'bosonTreeNodes'
+        label: 'quantumTreeNodes'
     });
-    const bosonTreeCounter = device.createBuffer({
+    const quantumTreeCounter = device.createBuffer({
         size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        label: 'bosonTreeCounter'
+        label: 'quantumTreeCounter'
     });
-    const bosonVisitorFlags = device.createBuffer({
-        label: 'bosonVisitorFlags',
-        size: MAX_BOSON_NODES * 4,
+    const quantumVisitorFlags = device.createBuffer({
+        label: 'quantumVisitorFlags',
+        size: MAX_QUANTUM_NODES * 4,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
 
@@ -330,7 +330,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         // Packed particle structs
         particleState, particleAux,
         // Derived (packed struct)
-        derived, axYukMod,
+        derived, dilatonSq,
         // Color (separate — renderer only)
         color,
         // Clocks and world lines
@@ -367,9 +367,9 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         // Pion pool (Phase 4, packed struct)
         pionPool, piCount, pionClaims, absorbClaims,
         GPU_MAX_PIONS, PION_POOL_CAP,
-        // Boson tree (Phase 4)
-        bosonTreeNodes, bosonTreeCounter, bosonVisitorFlags, MAX_BOSON_NODES,
-        BOSON_TREE_KEYS, bosonTreeKeys, bosonTreeRadix, bosonTreeBounds, bosonTreePlan,
+        // Quantum tree (Phase 4)
+        quantumTreeNodes, quantumTreeCounter, quantumVisitorFlags, MAX_QUANTUM_NODES,
+        QUANTUM_TREE_KEYS, quantumTreeKeys, quantumTreeRadix, quantumTreeBounds, quantumTreePlan,
 
         /** Destroy all buffers */
         destroy() {
@@ -389,7 +389,7 @@ const FIELD_GRID_SQ = FIELD_GRID_RES * FIELD_GRID_RES;
 /**
  * Allocate GPU buffers for one scalar field instance.
  * @param {GPUDevice} device
- * @param {string} label - 'higgs' or 'axion'
+ * @param {string} label - 'higgs' or 'dilaton'
  * @param {number} maxParticles
  * @returns {Object} Buffer set for one field
  */
@@ -572,7 +572,7 @@ export function writeFrameUniforms(device, buffer, params) {
     f[9] = params.yukawaCoupling || 14;
     f[10] = params.yukawaMu || 0.15;
     f[11] = params.higgsMass || 0.5;
-    f[12] = params.axionMass || 0.05;
+    f[12] = params.dilatonMass || 0.05;
     u[13] = params.boundaryMode || 0;
     u[14] = params.topologyMode || 0;
     u[15] = params.collisionMode || 0;
@@ -590,7 +590,7 @@ export function writeFrameUniforms(device, buffer, params) {
     f[25] = params.extGy ?? ((params.extGravity || 0) * Math.sin(params.extGravityAngle || 0));
     f[26] = params.extEx ?? ((params.extElectric || 0) * Math.cos(params.extElectricAngle || 0));
     f[27] = params.extEy ?? ((params.extElectric || 0) * Math.sin(params.extElectricAngle || 0));
-    f[28] = params.axionCoupling || 0.05;
+    f[28] = params.dilatonCoupling || 0.05;
     f[29] = params.higgsCoupling || 1.0;
     u[30] = params.particleCount || 0;  // actual alive particle count for dispatch sizing
     f[31] = params.bhTheta;            // the body tree's opening angle (GPUPhysics.forceSum.theta)

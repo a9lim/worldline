@@ -35,7 +35,7 @@ WebGPU device. Press Run, or call <code>await window.__run(filter)</code>, which
 import GPUPhysics from './src/gpu/gpu-physics.js';
 import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 import {
-    PION_HALF_LIFE, BOSON_CHARGE, SHEET_THICKNESS, SHEET_THICKNESS_SQ, SOFTENING_SQ, BOUND_LOOP, TORUS,
+    PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, SOFTENING_SQ, BOUND_LOOP, TORUS,
     GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE,
     GPU_MAX_PHOTONS, PHOTON_CULL_AGE,
 } from './src/config.js';
@@ -73,7 +73,7 @@ async function getDevice() {
 /** A physics store: every toggle off, the parameters the cases assume, overrides on top. */
 function physicsWith(on = [], params = {}) {
     const p = {
-        yukawaMu: 0.15, higgsMass: 0.5, axionMass: 0.05, hubbleParam: 0.001, cosmoSchedule: 0, fieldDamping: 1,
+        yukawaMu: 0.15, higgsMass: 0.5, dilatonMass: 0.05, hubbleParam: 0.001, cosmoSchedule: 0, fieldDamping: 1,
         extGravity: 0, extGravityAngle: 0, extElectric: 0, extElectricAngle: 0, extBz: 0,
         bounceFriction: 0.4, collisionMode: 0, yukawaCoupling: 14,
     };
@@ -283,39 +283,46 @@ cases.push({
 
 // ── Force laws ──
 
-// Co-moving like charges (Relativity off): the magnetic force q v × B of the partner's
-// Biot–Savart field takes w² of the electric repulsion away. A reversed sign adds it.
+// Co-moving like charges: the partner's magnetic field takes v² of the electric repulsion away,
+// whatever the softening, since B = n̂ × E and n̂ leans forward by v, so F_y = qE_y(1 − v²); a
+// reversed sign adds it. Magnetism comes with Relativity, so E is the Liénard–Wiechert field of
+// uniform motion (uniformLW, below).
 cases.push({
-    name: 'Magnetism: co-moving like charges lose w² of their repulsion (Biot–Savart sign)',
+    name: 'Magnetism: co-moving like charges lose v² of their repulsion (the sign of B)',
     async run() {
-        const w = 0.75;
-        const lateral = async (mag) => {
-            const gp = await makeSim({ on: ['coulombEnabled', ...(mag ? ['magneticEnabled'] : [])], domainW: 256, domainH: 256 });
-            gp.addParticle({ x: 100, y: 128, vx: w, mass: 1000, charge: 2 });
-            gp.addParticle({ x: 100, y: 138, vx: w, mass: 1000, charge: 2 });
-            await run(gp, 1, 0.05);
-            return (await readParticles(gp))[1].wy;
-        };
-        const ratio = await lateral(true) / await lateral(false), expected = 1 - w * w;
-        return { expected: fmt(expected, 4), measured: fmt(ratio, 4),
-                 metric: `${fmt((ratio / expected - 1) * 100, 2)}%`, pass: Math.abs(ratio / expected - 1) < 1e-3 };
+        const w = 0.75, v = w / Math.sqrt(1 + w * w), q = 2, m = 1000, b = 10, T = 1;
+        const gp = await makeSim({ on: ['coulombEnabled', 'relativityEnabled'], domainW: 256, domainH: 256 });
+        gp.addParticle({ x: 100, y: 128, vx: w, mass: m, charge: q, bornAt: -Infinity });
+        gp.addParticle({ x: 100, y: 128 + b, vx: w, mass: m, charge: q, bornAt: -Infinity });
+        await run(gp, T, 0.05);
+        const measured = (await readParticles(gp))[1].wy;
+        const Ey = uniformLW((t) => 100 + v * t, 100, b, v, q, q, 0)[1];
+        const expected = (1 - v * v) * Ey * T / m;
+        return { expected: fmt(expected, 6), measured: fmt(measured, 6),
+                 metric: `${fmt((measured / expected - 1) * 100, 2)}%`, pass: Math.abs(measured / expected - 1) < 2e-3 };
     },
 });
 
-// Gravitomagnetic clock effect (Relativity off): about a spinning mass, prograde circular
-// orbits run slow and retrograde fast, T₊ − T₋ = 4πJ/M at first order in J (Cohen and
-// Mashhoon 1993). With s = (r² + ε²)^{-3/2} a circular orbit has Ω² ± 2JsΩ − Ms = 0.
+// Gravitomagnetic clock effect: about a spinning mass, prograde circular orbits run slow and
+// retrograde fast, T₊ − T₋ = 4πJ/M at first order in J (Cohen and Mashhoon 1993; exact for
+// Kerr's equatorial orbits). Gravitomagnetism comes with Relativity: with s = (r² + ε²)^{-3/2} a
+// circular orbit has γΩ² ± 2JsΩ − Ms = 0, γ from v = Ωr, and γ cancels at first order in J.
 cases.push({
     name: 'Gravitomagnetism: prograde minus retrograde period about a spinning mass is 4πJ/M',
     async run() {
-        const gp = await makeSim({ on: ['gravityEnabled', 'gravitomagEnabled'], domainW: 256, domainH: 256 });
+        const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled'], domainW: 256, domainH: 256 });
         const M = 10, r = 40, R = Math.cbrt(M), omega = 0.5 / R;
         const J = INERTIA_K * M * omega * R * R, s3 = Math.pow(r * r + SOFTENING_SQ, -1.5);
-        const Om = (sign) => -sign * J * s3 + Math.sqrt(J * J * s3 * s3 + M * s3);
-        gp.addParticle({ x: 128, y: 128, mass: M, angw: omega });
-        gp.addParticle({ x: 128 + r, y: 128, vy: Om(1) * r, mass: 1e-3 });    // prograde
-        gp.addParticle({ x: 128 - r, y: 128, vy: Om(-1) * r, mass: 1e-3 });   // retrograde
-        const T = [2 * Math.PI / Om(1), 2 * Math.PI / Om(-1)];
+        const Om = (sign) => {
+            let g = 1, o = 0;
+            for (let k = 0; k < 60; k++) { o = (-sign * J * s3 + Math.sqrt(J * J * s3 * s3 + g * M * s3)) / g; g = 1 / Math.sqrt(1 - (o * r) ** 2); }
+            return { o, w: g * o * r };
+        };
+        const [pro, retro] = [Om(1), Om(-1)];
+        gp.addParticle({ x: 128, y: 128, mass: M, angw: omega, bornAt: -Infinity });
+        gp.addParticle({ x: 128 + r, y: 128, vy: pro.w, mass: 1e-3, bornAt: -Infinity });      // prograde
+        gp.addParticle({ x: 128 - r, y: 128, vy: retro.w, mass: 1e-3, bornAt: -Infinity });    // retrograde
+        const T = [2 * Math.PI / pro.o, 2 * Math.PI / retro.o];
         const angle = (p, c) => Math.atan2(p.y - c.y, p.x - c.x);
         let ps = await readParticles(gp);
         const last = [angle(ps[1], ps[0]), angle(ps[2], ps[0])], swept = [0, 0], period = [0, 0];
@@ -336,33 +343,6 @@ cases.push({
         const expected = T[0] - T[1], measured = period[0] - period[1];
         return { expected: `${fmt(expected, 4)} (4πJ/M = ${fmt(4 * Math.PI * J / M, 4)})`, measured: fmt(measured, 4),
                  metric: `${fmt((measured / expected - 1) * 100, 2)}%`, pass: Math.abs(measured / expected - 1) < 0.03 };
-    },
-});
-
-// The stats' energy against the dynamics: an equal-mass pair on an eccentric orbit under
-// Newton, the 4m v × Bg rotation and the 1PN remainder (harmonic-gauge EIH). Along the orbit
-// T + V swings by the 1PN terms; the stats' total, which books EIH's conserved energy, keeps
-// only the truncation error, O(M/r) of that swing.
-cases.push({
-    name: '1PN: the booked EIH energy holds on an eccentric binary while T + V swings',
-    async run() {
-        const gp = await makeSim({ on: ['gravityEnabled', 'gravitomagEnabled', 'onePNEnabled'], domainW: 4096, domainH: 4096 });
-        const d = 100, C = 2048, T = 4000, n = 40;
-        const vrel = 0.85 * Math.sqrt(2 * d * d / Math.pow(d * d + SOFTENING_SQ, 1.5));   // μ = ½, k = 1
-        gp.addParticle({ x: C - d / 2, y: C, vy: -vrel / 2, mass: 1, bornAt: -Infinity });
-        gp.addParticle({ x: C + d / 2, y: C, vy: vrel / 2, mass: 1, bornAt: -Infinity });
-        gp.update(0.01);
-        const E = [], EN = [];
-        for (let i = 0; i <= n; i++) {
-            const s = await statsNow(gp), [a, b] = await readParticles(gp);
-            const rs = Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + SOFTENING_SQ);
-            E.push(s.linearKE + s.pe + s.fieldEnergy);
-            EN.push(0.5 * (a.wx ** 2 + a.wy ** 2 + b.wx ** 2 + b.wy ** 2) - 1 / rs);
-            if (i < n) await run(gp, T / n, 4);
-        }
-        const span = (xs) => Math.max(...xs) - Math.min(...xs), ratio = span(E) / span(EN);
-        return { expected: 'stats swing ≪ T + V swing', measured: `stats ${fmt(span(E), 3)}, T + V ${fmt(span(EN), 3)}`,
-                 metric: `ratio ${fmt(ratio, 3)}`, pass: ratio < 0.2 };
     },
 });
 
@@ -503,7 +483,7 @@ cases.push({
     },
 });
 
-// ── Bosons ──
+// ── Quanta ──
 
 // π⁰ beam at γ = 5: survival exp(−ln2·t/(γT½)) in lab time.
 cases.push({
@@ -534,7 +514,7 @@ cases.push({
 // pions from both sides, half crossing a seam on the way. Energy, momentum and charge are
 // conserved through the ledger, and the tree's walk agrees with the pairwise search.
 cases.push({
-    name: 'Absorption on a torus seam: every boson taken, E, p and q conserved, tree = pairwise',
+    name: 'Absorption on a torus seam: every quantum taken, E, p and q conserved, tree = pairwise',
     async run() {
         const W = 64, cx = 0.4, cy = 0.5, m = 8;   // radius ∛8 = 2, straddling both seams
         const wrap = v => ((v % W) + W) % W;
@@ -547,7 +527,7 @@ cases.push({
             for (let k = 0; k < 2; k++) {
                 const th = (s ? Math.PI : 0) + (k ? 0.35 : -0.35), dx = Math.cos(th), dy = Math.sin(th);
                 pions.push({ x: wrap(cx - 3.5 * dx), y: wrap(cy - 3.5 * dy), wx: 2 * dx, wy: 2 * dy,
-                             mass: 0.1, charge: (s && k) ? -BOSON_CHARGE : BOSON_CHARGE });
+                             mass: 0.1, charge: (s && k) ? -CHARGE_QUANTUM : CHARGE_QUANTUM });
             }
         }
         const before = { E: m, px: 0, py: 0, q: 0 };
@@ -594,7 +574,7 @@ cases.push({
 // The pools are packed once a frame: dead entries free their slots in order, and a pool full of
 // photons past their cull age still takes a π⁺π⁻ pair's annihilation photons the same frame.
 cases.push({
-    name: 'Boson pools: packed each frame, a full pool recovers, annihilation conserves energy',
+    name: 'Pools of quanta: packed each frame, a full pool recovers, annihilation conserves energy',
     async run() {
         let gp = await makeSim({ domainW: 512, domainH: 512 });
         gp.addParticle({ x: 2, y: 2, mass: 0.05 });
@@ -605,7 +585,7 @@ cases.push({
         const packed = new Float32Array(await readBuffer(gp, gp.buffers.photonPool, 500 * 32));
         let inOrder = true;
         for (let k = 0; k < 500; k++) if (packed[k * 8 + 4] !== 2 * k + 1) inOrder = false;
-        gp = await makeSim({ on: ['gravityEnabled', 'bosonInterEnabled'], domainW: 512, domainH: 512 });
+        gp = await makeSim({ on: ['gravityEnabled', 'quantaInterEnabled'], domainW: 512, domainH: 512 });
         gp.addParticle({ x: 2, y: 2, mass: 0.01 });
         addPhotons(gp, Array.from({ length: GPU_MAX_PHOTONS }, (_, i) => ({ x: 300 + (i % 100), y: 300 + Math.floor(i / 100) % 100,
                                                                              energy: 1e-3, lifetime: PHOTON_CULL_AGE + 1 })));
@@ -683,21 +663,21 @@ cases.push({
     },
 });
 
-// A misaligned axion under a radiation-era schedule: the slab energy a·Σ(½ȧ² + ½m²a²)dA grows
+// A misaligned dilaton under a radiation-era schedule: the slab energy a·Σ(½ȧ² + ½m²a²)dA grows
 // while the field is frozen and then dilutes; field-ledger.wgsl books Hubble friction and the
 // stretch, so E + W does not move.
 cases.push({
     name: 'Expansion ledger: a field’s slab energy plus the booked work stays constant',
     async run() {
         const m = 0.1;
-        const gp = await makeSim({ on: ['coulombEnabled', 'axionEnabled', 'expansionEnabled'],
-                                   params: { hubbleParam: 0.5, cosmoSchedule: 3, axionMass: m, fieldDamping: 0 },
+        const gp = await makeSim({ on: ['coulombEnabled', 'dilatonEnabled', 'expansionEnabled'],
+                                   params: { hubbleParam: 0.5, cosmoSchedule: 3, dilatonMass: m, fieldDamping: 0 },
                                    domainW: 64, domainH: 64, boundary: BOUND_LOOP });
         gp.addParticle({ x: 32, y: 32, mass: 0.05, bornAt: -Infinity });
-        gp.setField('axion', 1);
+        gp.setField('dilaton', 1);
         const slab = async () => {
-            const f = new Float32Array(await readBuffer(gp, gp._axionBuffers.field, 4));
-            const fd = new Float32Array(await readBuffer(gp, gp._axionBuffers.fieldDot, 4));
+            const f = new Float32Array(await readBuffer(gp, gp._dilatonBuffers.field, 4));
+            const fd = new Float32Array(await readBuffer(gp, gp._dilatonBuffers.fieldDot, 4));
             return gp.scaleA * gp.domainW * gp.domainH * (0.5 * fd[0] * fd[0] + 0.5 * m * m * f[0] * f[0]);
         };
         const takeWork = async () => {

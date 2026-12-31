@@ -1,8 +1,8 @@
-// ─── Tree-accelerated Boson Lensing ───
-// BH tree walk variants of updatePhotons/updatePions (absorption: boson-absorb.wgsl).
+// ─── Tree-accelerated Quantum Lensing ───
+// BH tree walk variants of updatePhotons/updatePions (absorption: quanta-absorb.wgsl).
 // Uses the main particle tree (qtNodeBuffer) built each substep by tree-build.wgsl.
 //
-// Bindings mirror bosons.wgsl except group 1 gains binding 2 (tree nodes).
+// Bindings mirror quanta.wgsl except group 1 gains binding 2 (tree nodes).
 // shared-tree-nodes.wgsl prepended for node accessors (getTotalMass, getComX, etc.).
 
 const NONE: i32 = -1;
@@ -55,7 +55,7 @@ fn updatePhotonsTree(@builtin(global_invocation_id) gid: vec3u) {
         let isLeaf = getNW(nIdx) == NONE;
 
         if (isLeaf || size * size < (u.bhTheta * u.bhTheta) * dSq) {
-            let rSq = dSq + BOSON_SOFTENING_SQ;
+            let rSq = dSq + QUANTUM_SOFTENING_SQ;
             let invRSq = 1.0 / rSq;
             let invR3 = invRSq * sqrt(invRSq);
             phVX += 2.0 * nodeMass * dx * invR3 * dt;
@@ -84,7 +84,7 @@ fn updatePhotonsTree(@builtin(global_invocation_id) gid: vec3u) {
     ph.velX = phVX; ph.velY = phVY;
     ph.posX += phVX * dt;
     ph.posY += phVY * dt;
-    ph.lifetime += dt;   // boson-ledger.wgsl culls the pool once per step
+    ph.lifetime += dt;   // quanta-ledger.wgsl culls the pool once per step
     photons[i] = ph;
 }
 
@@ -133,7 +133,7 @@ fn updatePionsTree(@builtin(global_invocation_id) gid: vec3u) {
         let isLeaf = getNW(nIdx) == NONE;
 
         if (isLeaf || size * size < (u.bhTheta * u.bhTheta) * dSq) {
-            let rSq = dSq + BOSON_SOFTENING_SQ;
+            let rSq = dSq + QUANTUM_SOFTENING_SQ;
             let invRSq = 1.0 / rSq;
             let invR3 = invRSq * sqrt(invRSq);
             piWX += grFactor * nodeMass * dx * invR3 * dt;
@@ -168,7 +168,7 @@ fn updatePionsTree(@builtin(global_invocation_id) gid: vec3u) {
     pi.posY += velY * dt;
     pi.age += dt;
 
-    // A lepton's age lives in its energy field; boson-ledger.wgsl culls the pool
+    // A lepton's age lives in its energy field; quanta-ledger.wgsl culls the pool
     if (pi.kind == 1u) { pi.energy += dt; }
 
     pions[i] = pi;

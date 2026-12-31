@@ -1,5 +1,5 @@
-// Build indirect dispatch records from active boson counters.
-// Four records, each 3 × u32: photons, pions/leptons, total bosons, boson-tree nodes.
+// Build indirect dispatch records from active quantum counters.
+// Four records, each 3 × u32: photons, pions/leptons, total quanta, quanta-tree nodes.
 
 @group(0) @binding(0) var<storage, read> phCount: array<u32>;
 @group(0) @binding(1) var<storage, read> piCount: array<u32>;
@@ -10,7 +10,7 @@ fn wg64(n: u32) -> u32 {
 }
 
 @compute @workgroup_size(1)
-fn buildBosonDispatchArgs() {
+fn buildQuantumDispatchArgs() {
     let phN = min(phCount[0], MAX_PHOTONS);
     let piN = min(piCount[0], PION_POOL_CAP);
     let total = min(phN + piN, MAX_PHOTONS + PION_POOL_CAP);

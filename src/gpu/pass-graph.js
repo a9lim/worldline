@@ -17,14 +17,14 @@ export function createGPUDispatchPlan() {
         hawkingRadiation: false,
         pionEmission: false,
         schwingerDischarge: false,
-        bosonInteraction: false,
+        quantaInteraction: false,
         kugelblitzReadback: false,
     };
 }
 
 export function updateGPUDispatchPlan(gpu, plan = createGPUDispatchPlan()) {
-    // Boson passes are not planned here: bosons outlive the switches that emit them, so they
-    // step every substep, sized by their pools' counts (GPUPhysics._dispatchBosonUpdate)
+    // Quantum passes are not planned here: quanta outlive the switches that emit them, so they
+    // step every substep, sized by their pools' counts (GPUPhysics._dispatchQuantumUpdate)
     plan.spinOrbit = gpu._spinOrbitEnabled &&
         (gpu._magneticEnabled || gpu._gravitomagEnabled);
     plan.applyTorques = (gpu._gravitomagEnabled && gpu._relativityEnabled) ||
@@ -37,8 +37,8 @@ export function updateGPUDispatchPlan(gpu, plan = createGPUDispatchPlan()) {
     plan.schwingerDischarge = gpu._radiationEnabled &&
         gpu._blackHoleEnabled && gpu._coulombEnabled;
 
-    plan.bosonInteraction = gpu._bosonInterEnabled;
-    plan.kugelblitzReadback = gpu._bosonInterEnabled && gpu._gravityEnabled && !!gpu._kbBuffers;
+    plan.quantaInteraction = gpu._quantaInterEnabled;
+    plan.kugelblitzReadback = gpu._quantaInterEnabled && gpu._gravityEnabled && !!gpu._kbBuffers;
 
     return plan;
 }

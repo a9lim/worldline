@@ -9,6 +9,7 @@ import {
 import GPUPhysics, { LENS_RES } from './gpu-physics.js';
 import { PARTICLE_STATE_SIZE } from './gpu-buffers.js';
 import GPURenderer from './gpu-renderer.js';
+import { relativitySectors } from '../physics-contract.js';
 import { t } from '../i18n.js';
 
 // Expansion: the most the scale factor may grow per update (ln a), and the most updates a frame
@@ -200,7 +201,7 @@ export default class GPUBackend {
         this.renderer.frameImages = frameParams ? frameParams.images : 1;
         this.renderer.seen = !!(frameParams && frameParams.seen);
 
-        if ((ph.higgsEnabled || ph.axionEnabled) && !this.renderer._fieldRenderReady) {
+        if ((ph.higgsEnabled || ph.dilatonEnabled) && !this.renderer._fieldRenderReady) {
             this.renderer.initFieldOverlay();
         }
         if (sim.heatmap.enabled && !this.renderer._heatmapRenderReady) {
@@ -210,21 +211,22 @@ export default class GPUBackend {
         const ef = sim._enabledForces;
         ef.gravity    = ph.gravityEnabled;
         ef.coulomb    = ph.coulombEnabled;
-        ef.magnetic   = ph.magneticEnabled;
-        ef.gravitomag = ph.gravitomagEnabled;
+        const sectors = relativitySectors(ph);
+        ef.magnetic   = sectors.magnetic;
+        ef.gravitomag = sectors.gravitomag;
         ef.onePN      = ph.onePNEnabled;
-        ef.spinOrbit  = ph.spinOrbitEnabled;
+        ef.spinOrbit  = sectors.spinOrbit;
         ef.radiation  = ph.radiationEnabled;
         ef.yukawa     = ph.yukawaEnabled;
         ef.external   = (ph.extGravity !== 0 || ph.extElectric !== 0 || ph.extBz !== 0);
         ef.higgs      = ph.higgsEnabled;
-        ef.axion      = ph.axionEnabled;
+        ef.dilaton      = ph.dilatonEnabled;
 
         const renderOpts = sim._renderOpts;
         renderOpts.blackHoleEnabled = ph.blackHoleEnabled;
         renderOpts.selected = sim.selectedIdx;
         renderOpts.higgsField = null;
-        renderOpts.axionField = null;
+        renderOpts.dilatonField = null;
         renderOpts.heatmapBuffers = null;
 
         // The spacetime view: world lines in the lab's coordinates or, boosted, an observer's;
@@ -270,9 +272,9 @@ export default class GPUBackend {
             const hb = this.physics.getFieldBuffers('higgs');
             if (hb) renderOpts.higgsField = hb.field;
         }
-        if (ph.axionEnabled) {
-            const ab = this.physics.getFieldBuffers('axion');
-            if (ab) renderOpts.axionField = ab.field;
+        if (ph.dilatonEnabled) {
+            const ab = this.physics.getFieldBuffers('dilaton');
+            if (ab) renderOpts.dilatonField = ab.field;
         }
 
         if (sim.heatmap.enabled) {
@@ -289,7 +291,7 @@ export default class GPUBackend {
                 ho.doGravity = ph.gravityEnabled && (hmMode === 'all' || hmMode === 'gravity');
                 ho.doCoulomb = ph.coulombEnabled && (hmMode === 'all' || hmMode === 'electric');
                 ho.doYukawa = ph.yukawaEnabled && (hmMode === 'all' || hmMode === 'yukawa');
-                ho.doMagnetic = (ph.magneticEnabled || ph.extBz !== 0) && (hmMode === 'all' || hmMode === 'magnetic');
+                ho.doMagnetic = (relativitySectors(ph).magnetic || ph.extBz !== 0) && (hmMode === 'all' || hmMode === 'magnetic');
                 ho.glyphPx = view && view.tilted ? view.frame().kz : sim.camera.zoom;
                 ho.tilt = view ? view.tilt : 0;
             }

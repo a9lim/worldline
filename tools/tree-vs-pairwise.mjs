@@ -40,7 +40,7 @@ const fn = async ({ N, scene, thetas, timing, rounds }) => {
   const gp = new GPUPhysics(device, W, W);
   await gp.init();
   gp.boundaryMode = (scene === 'T' || scene === 'S' || scene === 'K') ? BOUND_LOOP : 1;
-  const p = { yukawaMu: 0.15, higgsMass: 0.5, axionMass: 0.05, hubbleParam: 0.001, extGravity: 0, extGravityAngle: 0, extElectric: 0, extElectricAngle: 0, extBz: 0, bounceFriction: 0.4, collisionMode: 0, yukawaCoupling: 14 };
+  const p = { yukawaMu: 0.15, higgsMass: 0.5, dilatonMass: 0.05, hubbleParam: 0.001, extGravity: 0, extGravityAngle: 0, extElectric: 0, extElectricAngle: 0, extBz: 0, bounceFriction: 0.4, collisionMode: 0, yukawaCoupling: 14 };
   for (const k of TOGGLE_KEYS) p[k] = false;
   p.gravityEnabled = true;
   gp.setToggles(p);
