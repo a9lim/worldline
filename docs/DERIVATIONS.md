@@ -298,7 +298,40 @@ stays. At capture the merged body takes the pair's canonical energy and momentum
   search (2026-12-30): Tejeda and Rosswog 2013 (arXiv:1303.4068) and Witzany and Lämmerzahl 2017
   (arXiv:1601.01034) keep Newtonian kinetics. A test-body Lagrangian of this form is the geodesic
   Lagrangian itself. The N-body sum with its ½Σm_aΦ_a correction wasn't found in print, though a
-  search's silence doesn't prove absence.
+  search's silence doesn't prove absence. The nearest relative found since (a9, by way of Gemini)
+  is Faye, Jaranowski and Schäfer's skeleton Hamiltonian for non-spinning holes (Phys. Rev. D 69,
+  124029, 2004, arXiv:gr-qc/0311018), from a conformally flat truncation of the field equations.
+  By its abstract it is exact in the test limit and through 1PN, and at time symmetry it gives
+  Brill–Lindquist's energy exactly; the next paragraph compares the resummed form there.
+
+**Two holes at rest (2026-12-31).** Brill and Lindquist's data (Phys. Rev. 131, 471, 1963) are
+exact for two holes momentarily at rest: conformally flat, ψ = 1 + α₁/2r₁ + α₂/2r₂, with energy
+α₁ + α₂ and each hole's mass, at its own inner asymptotic end, m_a = α_a(1 + α_b/2r). The
+resummed form at rest is Σ_a m_a(1 − Φ_a/2)/(1 + Φ_a/2) + ½Σ_a m_aΦ_a in the same isotropic
+coordinates (the shared well's χ vanishes for two bodies, and `ledgerEnergy` equals it to 10⁻¹⁶).
+Less m₁ + m₂, the two agree through 1PN, −m₁m₂/r + m₁m₂M/2r², and to first order in either mass at
+every r, where both are the isotropic Schwarzschild test body, −m₁m₂/(r + m₁/2). At 2PN they part
+(`brill_lindquist.py`):
+
+    resummed          −m₁m₂(m₁² + m₂²)/4r³
+    Brill–Lindquist   −m₁m₂(m₁² + 3m₁m₂ + m₂²)/4r³
+    ADM at p = 0      −m₁m₂(m₁² + 5m₁m₂ + m₂²)/4r³    (Buonanno and Damour 1999, eq. 2.6c)
+
+The resummed energy at rest is m₁g(m₂/r) + m₂g(m₁/r), each term linear in one mass, so it has no
+m₁²m₂² term, nor any mixed term past linear in one mass, at any order; Brill–Lindquist has them
+from 2PN on. So the resummed form binds less by ¾m₁²m₂²/r³ at leading order: for equal masses
+0.18% of the binding at M/r = 0.1, 1.5% at 0.3 and 4.3% at photon-sphere contact (M/r = 0.536),
+and about a third of that at a mass ratio of 10.
+
+Brill–Lindquist isn't ADM's 2PN point-particle energy either: it is conformally flat, while ADM's
+Hamiltonian has a transverse-traceless part from 2PN on, so beyond 1PN a static energy at a
+coordinate separation compares gauges as well as theories. The gauge-invariant measure is c₂ again.
+A static δH = −kμM³/r³ moves c₂ by −2k, so making the static sector Brill–Lindquist's exactly
+moves it by −(3/2)ν: +1.04 → +0.67 at equal masses against GR's −2.78, about a tenth of the miss.
+ADM's static coefficient would move it by −(5/2)ν. In these coordinates most of the 2PN error sits
+in the velocity terms. For N holes, Brill–Lindquist's masses are a coupled system of quadratics in
+the α's, closed-form above for two, so a Hamiltonian that matches it for N bodies carries that
+solve or an approximation to it.
 
 **In the plan.** Its 1PN truncation is §1, so part 4's near-zone gravity runs it from the start
 (a9, 2026-12-30). Part 8 becomes a capture rule rather than a new force, and Paczyński–Wiita and its
@@ -630,6 +663,7 @@ Relativity it would need Liénard–Wiechert in a medium.
 | `derivations/two_pass.py` | §1–2: the two-pass force against direct Euler–Lagrange (three charged bodies); K from the spline; the lab-frame W's tail (D = 3h²/80, ⟨s²⟩ = 9h²/40); a co-moving pair fixes W′ = rK for any K |
 | `derivations/resummed.py` | §4: 1PN agreement by ε⁸ scaling (three charged bodies); MP to all orders; RN's ISCO; Schwarzschild's photon sphere and marginally bound orbit |
 | `derivations/binding.py` | §4: the binary's circular-orbit c₂ for the resummed form and for EIH under exact kinetics against GR's 2PN, from ν = 10⁻⁴ to ¼ |
+| `derivations/brill_lindquist.py` | §4: two holes at rest against Brill–Lindquist's energy, in series and at contact; the test limit; c₂'s shift from taking its static sector |
 | `derivations/triangle.py` | §9: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
 
 Run each with `python3 derivations/<script>` from `docs/`, against the shared venv's sympy and
