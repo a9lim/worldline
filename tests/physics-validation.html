@@ -1179,7 +1179,9 @@ cases.push({
             { m: 0.5, q: -2 * CHARGE_QUANTUM, x: [1.1, 0.3], w: [-0.7, 0.5], angw: -0.5 },
             { m: 0.4, q: 0, x: [-0.5, 1.0], w: [0.3, 0.6], angw: 0.3 },
         ]];
-        let worst = 0;
+        // Each set pairwise and through the near tree, whose few bodies are all leaves of one
+        // group's list (the neutral ones; the charged stay pairwise): its sorted observers
+        let worst = 0, treeRan = true;
         const rows = [];
         for (const set of sets) {
             const B = set.map((b) => {
@@ -1187,17 +1189,21 @@ cases.push({
                 return { ...b, P: [b.m * b.w[0], b.m * b.w[1]], J: INERTIA_K * b.m * R * R * b.angw };
             });
             const S = massSlopes(B, true);
-            const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 64, domainH: 64, tree: 'pairwise' });
-            B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.w[0], vy: b.w[1], mass: b.m, charge: b.q,
-                                              angw: b.angw, bornAt: -Infinity }));
-            gp.update(1e-4, 1);
-            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * 160));
-            const scale = Math.max(...S.map((s) => Math.abs(s.pairs)));
-            S.forEach((s, i) => {
-                const want = Math.max(s.own + s.pairs, 0), got = af[40 * i + 25];
-                worst = Math.max(worst, Math.abs(got - want) / scale);
-            });
-            rows.push(S.map((s, i) => `${fmt(af[40 * i + 25], 5)}/${fmt(s.own + s.pairs, 5)}`).join(' '));
+            for (const tree of ['pairwise', 'tree']) {
+                const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 64, domainH: 64, tree });
+                B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.w[0], vy: b.w[1], mass: b.m, charge: b.q,
+                                                  angw: b.angw, bornAt: -Infinity }));
+                gp.update(1e-4, 1);
+                const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * 160));
+                const mode = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4))[0];
+                treeRan &&= mode === (tree === 'tree' ? 1 : 0);
+                const scale = Math.max(...S.map((s) => Math.abs(s.pairs)));
+                S.forEach((s, i) => {
+                    const want = Math.max(s.own + s.pairs, 0), got = af[40 * i + 25];
+                    worst = Math.max(worst, Math.abs(got - want) / scale);
+                });
+                if (tree === 'pairwise') rows.push(S.map((s, i) => `${fmt(af[40 * i + 25], 5)}/${fmt(s.own + s.pairs, 5)}`).join(' '));
+            }
         }
         // The near tree: 1500 bodies in a well of Φ ≈ 1, every tenth charged and every 23rd new
         // (pairwise), the rest in the tree; the own slope is the same function of Φ either way
@@ -1236,7 +1242,7 @@ cases.push({
         return { expected: 'GPU = src/metric.js; the near tree within 1% of pairwise',
                  measured: `${rows.join('; ')}; tree ${fmt(treeErr * 100, 3)}% of the pairs’ share`,
                  metric: `${fmt(worst, 3)} of the largest pairs’ share`,
-                 pass: worst < 2e-4 && treeErr < 1e-2 && tree.mode === 1 && pair.mode === 0 };
+                 pass: worst < 2e-4 && treeErr < 1e-2 && treeRan && tree.mode === 1 && pair.mode === 0 };
     },
 });
 
