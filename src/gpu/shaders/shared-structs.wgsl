@@ -41,12 +41,12 @@ struct Potentials {
     psi: f32,             // Ψ = Σ q K (0 without gravity or Coulomb)
     lambda: f32,          // the static force's weights −∂h/∂Φ, −∂h/∂Ψ
     kappa: f32,
-    accel: vec2<f32>,     // the leading dw/dt (Newton, Coulomb, the uniform fields): w's prediction
+    accel: vec2<f32>,     // w's prediction to the force's time: the last kick's dw/dt, or Newton's
     drift: vec2<f32>,     // D, the pairs' share of the drift, at its midpoint
     phiMid: f32,          // Φ and Ψ at the drift's midpoint (the drift, world lines and clocks)
     psiMid: f32,
     lenseThirring: f32,   // Σ −J g3, the spin's frame dragging of a spoke (clocks.wgsl)
-    _pad: f32,
+    pairsLambda: f32,     // the pairs' share of λ (pairWeights − ξ), for capture's closure
 };
 
 // All force/torque/bField accumulators in one struct (160 bytes per particle).

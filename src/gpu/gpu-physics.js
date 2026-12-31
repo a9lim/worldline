@@ -101,6 +101,8 @@ const _addParticleStateU32 = new Uint32Array(_addParticleStateData);
 const _addParticleAuxData = new ArrayBuffer(20);     // PARTICLE_AUX_SIZE
 const _addParticleAuxF32 = new Float32Array(_addParticleAuxData);
 const _addParticleAuxU32 = new Uint32Array(_addParticleAuxData);
+// A new body's potentials: zero, so its first force predicts w by Newton (potentials.wgsl)
+const _zeroPotentials = new Float32Array(12);
 const _addParticleColorData = new Uint32Array(1);
 const _addParticleModData = new Float32Array(1);
 const _addParticleClockData = new Float32Array(4);   // τ, ring phase, θ, lapse
@@ -992,6 +994,11 @@ export default class GPUPhysics {
         this._bg_potentials0 = bg('potentials_g0', p2.potentials.bindGroupLayouts[0], [this.uniformBuffer]);
         this._bg_potentials1 = bg('potentials_g1', p2.potentials.bindGroupLayouts[1],
             [b.particleState, b.derived, b.particleAux, b.potentials, b.wlMeta]);
+
+        // capture at the metric's floor: claims share the collisions' buffer, cleared before each
+        this._bg_capture0 = bg('capture_g0', p2.capture.bindGroupLayouts[0], [this.uniformBuffer]);
+        this._bg_capture1 = bg('capture_g1', p2.capture.bindGroupLayouts[1],
+            [b.particleState, b.particleAux, b.potentials, b.collisionClaims]);
 
         // pairForce: 4 bind groups (packed structs)
         this._bg_pairForce0 = bg('pairForce_g0', p2.pairForce.bindGroupLayouts[0],
@@ -1936,6 +1943,7 @@ export default class GPUPhysics {
         _addParticleAuxF32[3] = 0;            // deathMass
         _addParticleAuxF32[4] = 0;            // deathAngVel
         this.device.queue.writeBuffer(this.buffers.particleAux, idx * PARTICLE_AUX_SIZE, _addParticleAuxData);
+        this.device.queue.writeBuffer(this.buffers.potentials, idx * 48, _zeroPotentials);
 
         // The ink of its charge (update-colors refreshes it every frame)
         _addParticleColorData[0] = _inkABGR(_addParticleStateF32[5], this._isDarkTheme, this._blackHoleEnabled);
@@ -3030,6 +3038,18 @@ export default class GPUPhysics {
 
         // (Field forces already dispatched at Pass 5c, before Boris)
 
+        // Capture past the metric’s floor (Relativity with Gravity), from the potentials
+        // the drift read, before the collisions so a captured body is gone when they look
+        if (bodies && this._relativityEnabled && this._gravityEnabled) {
+            encoder.clearBuffer(this.buffers.collisionClaims, 0, this.aliveCount * 4);
+            const passCapture = encoder.beginComputePass({ label: 'capture' });
+            passCapture.setPipeline(this._phase2.capture.pipeline);
+            passCapture.setBindGroup(0, this._bg_capture0);
+            passCapture.setBindGroup(1, this._bg_capture1);
+            passCapture.dispatchWorkgroups(workgroups);
+            passCapture.end();
+        }
+
         // Pass 17-18: collision detection + resolution
         this._dispatchCollisions(encoder);
 
@@ -3465,6 +3485,7 @@ export default class GPUPhysics {
             this.device.queue.writeBuffer(b.radiationState, 0, _dsRadData,    0, count * RADIATION_STATE_WORDS);  // Float32Array, elements (RADIATION_STATE_WORDS f32 per particle)
             this.device.queue.writeBuffer(b.wlMeta, 0, _dsMetaData, 0, count * WL_META_STRIDE * 4);          // ArrayBuffer, bytes
             this.device.queue.writeBuffer(b.clocks, 0, _dsClockData, 0, count * 4);                            // Float32Array, elements
+            this.device.queue.writeBuffer(b.potentials, 0, new Float32Array(count * 12));                     // zero: each body's first force predicts by Newton
         }
         for (let idx = 0; idx < count; idx++) {
             const pd = particles[idx];

@@ -175,6 +175,108 @@ fn metricEnergy(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool)
     return e;
 }
 
+/** softFloor's value and first two slopes. */
+fn softFloor2(x: f32) -> vec3<f32> {
+    if (x >= METRIC_FLOOR) { return vec3(x, 1.0, 0.0); }
+    let f = METRIC_FLOOR * exp(x / METRIC_FLOOR - 1.0);
+    return vec3(f, f / METRIC_FLOOR, f / (METRIC_FLOOR * METRIC_FLOOR));
+}
+
+/**
+ * The shared well (src/metric.js wellCoefficients, DERIVATIONS §4). Two bodies sharing a
+ * background Φ̄, Ψ̄ (everyone else's potential at the pair) interact through h's expansion with
+ * coefficient q_a q_b − (m_b λ̄_a + q_b κ̄_a + m_a λ̄_b + q_a κ̄_b), which for neutral bodies is
+ * 1 − 2/(1 + Φ̄/2)²: GR's through 1PN, but repulsive past Φ̄ ≈ 0.83, so bodies deep in a common
+ * well pushed apart and dense crowds expanded from rest. Inside a static shell GR's pair is a
+ * flat one seen through the interior's lapse and scale, (N/S²)(q_a q_b − m_a m_b), attractive to
+ * the horizon, and each pair's χK closes the difference:
+ *   χ = m_a m_b A + q_a q_b B + (m_a q_b + q_a m_b) C,
+ * zero with zero slope in empty space (A ≈ −¾Φ̄²), so 1PN and every two-body case are unchanged,
+ * and zero for extremal bodies, so Majumdar–Papapetrou still holds.
+ * Returns (A, B, C) and their slopes against Φ̄ and Ψ̄, through the floor, as columns.
+ */
+struct WellCoefficients {
+    value: vec3<f32>,
+    dPhi: vec3<f32>,
+    dPsi: vec3<f32>,
+};
+
+fn wellCoefficients(phi: f32, psi: f32, dressed: bool) -> WellCoefficients {
+    let a = 1.0 + 0.5 * phi;
+    let Sf = softFloor2(a * a - 0.25 * psi * psi);
+    let Nf = softFloor2(1.0 - 0.25 * (phi * phi - psi * psi));
+    let S = Sf.x;
+    let N = Nf.x;
+    // The raw slopes (P for Φ, Q for Ψ), then the floored ones by the chain rule
+    let sP = a;
+    let sQ = -0.5 * psi;
+    let nP = -0.5 * phi;
+    let nQ = 0.5 * psi;
+    let SP = Sf.y * sP;
+    let SQ = Sf.y * sQ;
+    let NP = Nf.y * nP;
+    let NQ = Nf.y * nQ;
+    let SPP = Sf.z * sP * sP + 0.5 * Sf.y;
+    let SPQ = Sf.z * sP * sQ;
+    let SQQ = Sf.z * sQ * sQ - 0.5 * Sf.y;
+    let NPP = Nf.z * nP * nP - 0.5 * Nf.y;
+    let NPQ = Nf.z * nP * nQ;
+    let NQQ = Nf.z * nQ * nQ + 0.5 * Nf.y;
+    // u = N/S, s = 1/S, p = N/S²
+    let s = 1.0 / S;
+    let u = N * s;
+    let uP = (NP - u * SP) * s;
+    let uQ = (NQ - u * SQ) * s;
+    let uPP = (NPP - 2.0 * uP * SP - u * SPP) * s;
+    let uPQ = (NPQ - uP * SQ - uQ * SP - u * SPQ) * s;
+    let uQQ = (NQQ - 2.0 * uQ * SQ - u * SQQ) * s;
+    let s2 = s * s;
+    let s3 = s2 * s;
+    let sP1 = -s2 * SP;
+    let sQ1 = -s2 * SQ;
+    let sPP = -s2 * SPP + 2.0 * s3 * SP * SP;
+    let sPQ = -s2 * SPQ + 2.0 * s3 * SP * SQ;
+    let sQQ = -s2 * SQQ + 2.0 * s3 * SQ * SQ;
+    let p = N * s2;
+    let pP = NP * s2 + 2.0 * N * s * sP1;
+    let pQ = NQ * s2 + 2.0 * N * s * sQ1;
+    var c: WellCoefficients;
+    c.value = vec3(-2.0 * uP - 1.0 - p, 0.0, 0.0);
+    c.dPhi = vec3(-2.0 * uPP - pP, 0.0, 0.0);
+    c.dPsi = vec3(-2.0 * uPQ - pQ, 0.0, 0.0);
+    if (dressed) {
+        c.value.y = p + 1.0 - 2.0 * s - 2.0 * psi * sQ1;
+        c.dPhi.y = pP - 2.0 * sP1 - 2.0 * psi * sPQ;
+        c.dPsi.y = pQ - 4.0 * sQ1 - 2.0 * psi * sQQ;
+        c.value.z = -psi * sP1 - uQ;
+        c.dPhi.z = -psi * sPP - uPQ;
+        c.dPsi.z = -sP1 - psi * sPQ - uQQ;
+    }
+    return c;
+}
+
+/**
+ * (χ, ∂χ/∂Φ̄, ∂χ/∂Ψ̄) for the pair: masses and charges (ma, qa, mb, qb), each body's potentials
+ * (Φ, Ψ) and the pair's kernel K, whose background is Φ̄ = ½[(Φ_a − m_b K) + (Φ_b − m_a K)].
+ */
+fn wellChi(ma: f32, qa: f32, mb: f32, qb: f32, pa: vec2<f32>, pb: vec2<f32>, K: f32, dressed: bool) -> vec3<f32> {
+    let phiBar = 0.5 * (pa.x + pb.x - (ma + mb) * K);
+    let psiBar = select(0.0, 0.5 * (pa.y + pb.y - (qa + qb) * K), dressed);
+    let c = wellCoefficients(phiBar, psiBar, dressed);
+    let k = vec3(ma * mb, qa * qb, ma * qb + qa * mb);
+    return vec3(dot(k, c.value), dot(k, c.dPhi), dot(k, c.dPsi));
+}
+
+/**
+ * The shared well's force coefficient on g3·r beyond the weights: χK's own gradient and the
+ * pair's share of its background's, −χ + ½K((m_a + m_c)χ_Φ + (q_a + q_c)χ_Ψ). The rest of the
+ * background's gradient, through every other pair's Φ̄, rides on the weights as λ − ξ and κ − η,
+ * ξ_a = ½Σ_b K_ab χ_Φ,ab and η_a = ½Σ_b K_ab χ_Ψ,ab (potentials.wgsl's weights entry).
+ */
+fn wellPairCoefficient(ma: f32, qa: f32, mc: f32, qc: f32, chi: vec3<f32>, K: f32) -> f32 {
+    return -chi.x + 0.5 * K * ((ma + mc) * chi.y + (qa + qc) * chi.z);
+}
+
 /** The flat proper velocity v/√(1 − v²) of a coordinate velocity, as world lines store it. */
 fn flatW(v: vec2<f32>) -> vec2<f32> {
     return v * inverseSqrt(max(1.0 - dot(v, v), 1e-6));

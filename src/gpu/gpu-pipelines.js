@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 244;
+const SHADER_VERSION = 270;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -191,10 +191,17 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
         ['uniform', 'storage', 'storage', 'storage', 'storage'],
     ]);
 
+    // --- capture (Relativity with Gravity): a body past the metric's floor merges into its
+    //     largest source, after the drift ---
+    // Group 0: uniforms; group 1: particleState (rw) + particleAux (rw) + potentials + claims = 4 storage
+    const capture = await makePipeline('capture', 'capture.wgsl', [
+        ['uniform'], ['storage', 'storage', 'read-only-storage', 'storage'],
+    ]);
+
     return {
         cacheDerived, potentials, pairForce, externalFields,
         borisDrift, spinOrbit, applyTorques,
-        borisFused,
+        borisFused, capture,
     };
 }
 

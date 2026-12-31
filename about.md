@@ -2,7 +2,7 @@
 name: Worldline
 title: Worldline — Interactive Particle Physics Simulator
 description: Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Worldline
@@ -39,7 +39,7 @@ The integrator is a staggered Boris pusher: magnetic and gravitomagnetic forces 
 
 Inside contact the forces belong to the kernel, not to the force law; the analytic checks hold from contact outward. With Relativity on, a weak-field orbit advances its perihelion by Schwarzschild's 6πM/p per revolution, of which special relativity alone supplies πM/p. Inside contact the post-Newtonian terms are far outside their range.
 
-The metric's lapse falls to zero at the horizon of its coordinates. With radii of ∛m, every body heavier than about 2.8 has that horizon outside its radius, and a body passing through the core of one of mass 2 or more reaches it. There the metric is floored, so the body slows nearly to rest while its momentum grows, and the energy still holds; a crowd dense enough to be a black hole runs away instead (see Energy).
+The metric's lapse falls to zero at the horizon of its coordinates. With radii of ∛m, every body heavier than about 2.8 has that horizon outside its radius, and a body passing through the core of one of mass 2 or more reaches it. There the metric is floored, so the body slows nearly to rest while its momentum grows, and the energy still holds. Under Relativity with gravity such a body is captured by the source that gives most of its potential: the pair merges with its momentum, at the mass that keeps the energy. Bodies sharing one deep well, a crowd dense enough to be a black hole, have no such mass, so they wait, frozen (see Energy).
 
 ## Signal delay
 
@@ -179,7 +179,7 @@ The Measure tab sums rest mass and kinetic, spin, potential, field and radiated 
 So the drift is not just numerical error. Newtonian gravity, Coulomb and near-zone gravity, summed pairwise, conserve energy to integrator error, apart from tidal dissipation. Otherwise the drift also carries terms that aren't booked:
 
 - a new body's pull while its light crosses the others, which acts one way;
-- bodies past the metric's floor, which carry momentum at almost no cost in energy and spend it on leaving, so that a crowd dense enough to be a black hole runs away;
+- a crowd frozen past the metric's floor, whose momenta keep growing at almost no cost in energy, and the captures there, which lose a little energy that no radiation carries;
 - electric-field energy in transit, and mutual radiation without photons;
 - the Liénard–Wiechert softening's mismatch with the Darwin energy inside contact;
 - spin energy that tidal torques add or remove, which a crowd of overlapping bodies makes large;

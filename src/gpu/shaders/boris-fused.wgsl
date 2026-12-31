@@ -31,6 +31,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Load velocity once from global memory (saved: 2 extra struct loads)
     var wx = particles[idx].velWX;
     var wy = particles[idx].velWY;
+    let w0 = vec2(wx, wy);
 
     // Load forces once (saved: 2 extra struct loads)
     let af = allForces[idx];
@@ -81,6 +82,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // NaN guard — single check covers all three stages
     if (wx != wx || wy != wy) { wx = 0.0; wy = 0.0; }
+    // The kick's dw/dt, the next force's prediction of w (potentials.wgsl)
+    if (dt > 0.0) { potentials[idx].accel = (vec2(wx, wy) - w0) / dt; }
 
     // Write velocity back once (saved: 2 extra struct stores)
     particles[idx].velWX = wx;

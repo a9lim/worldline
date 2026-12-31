@@ -167,18 +167,25 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
       - Cost at 1400 bodies, gravity and Relativity on the M5 Max: the potentials 0.69 ms (0.32
         without the weights pass), the midpoint 0.31, the pair force 1.17, the frame's GPU span
         2.16 ms.
-      - Open: past the floor bodies freeze, and a crowd with M/R above about 1 runs away (MODEL.md,
-        Known faults, with the three ways out); the gate's one-way work isn't metered yet; a spawn
-        stores the flat γv as w.
+      - Then (2026-12-31): a9 chose capture at the floor over leaving it or saturating Φ. A
+        capture closes H over every body (`capture.wgsl`), and checking it on crowds found two
+        faults in part 4: bodies sharing a deep well repelled, the pair coefficient turning past
+        Φ̄ ≈ 0.83, which a per-pair χ corrects to GR's shell value (DERIVATIONS §4, The shared
+        well); and the force predicted w by Newton's acceleration, which made the step first order
+        deep in a well, now predicted by the last kick's. Oracle: a light body falling through one
+        of mass 5 is captured with E within 1% of the binding and Σ m w to 4·10⁻⁴. The compact
+        crowd that ran away now holds; crowds sharing one deep well can't close a merge and stay
+        frozen (MODEL.md, Known faults).
+      - Open: frozen crowds; the step's asymmetry deep in a well; the gate's one-way work isn't
+        metered yet; a spawn stores the flat γv as w.
    5. **Barnes–Hut for gravity under Relativity,** so only charges pay the pairwise light-cone
       cost.
    6. **The Higgs action,** its force the derivative of the discrete energy, with Yukawa's μ set
       from the local φ.
    7. **The dilaton's action.**
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
-      with energy closed at capture once (Paczyński–Wiita already went with part 4). Whether
-      ordinary bodies that reach the metric's floor are captured the same way is the open fork in
-      MODEL.md's Known faults.
+      with energy closed at capture once (Paczyński–Wiita already went with part 4), which can
+      reuse the floor's global closure (`capture.wgsl`).
    9. **Tips and the retune:** each law's info tip names its regime, and the underived
       combinations' tips the terms they lack; both openings are retuned, and their physics hashes
       move.

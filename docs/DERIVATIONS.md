@@ -307,6 +307,54 @@ and ∂f/∂Ψ_a to the weights λ_a, κ_a. Below S, N = 0.1 both continue as 0.
 stays smooth past the isotropic horizon. `src/metric.js` is the reference, checked against finite
 differences of H in `tests/metric.test.mjs`.
 
+**The shared well (2026-12-31).** Put two bodies a, b in a background Φ̄, Ψ̄ made by everyone
+else. Expanding each one's h to first order in the other's share of its potential, h_a(Φ̄ + m_bK)
+≈ h_a(Φ̄) − λ̄_a m_b K, gives their interaction at rest, with Coulomb's q_a q_b K from the field,
+
+    K·[q_a q_b − (m_b λ̄_a + q_b κ̄_a + m_a λ̄_b + q_a κ̄_b)],    λ̄, κ̄ at rest in Φ̄, Ψ̄,
+
+which for neutral bodies is m_a m_b K[1 − 2/(1 + Φ̄/2)²]. That is Newton's −m_a m_b K in empty space
+and agrees with GR through 1PN, but it weakens with depth and changes sign at Φ̄ = 2(√2 − 1) ≈ 0.83,
+so bodies deep in a common well repelled and a crowd of 300 within R ≈ 19 expanded from rest. GR's
+value comes from a static shell, whose interior is flat: a pair there interacts as in empty space
+in proper units, and seen in the outside's coordinates, through the interior's scale S and lapse
+N/S, its energy is (N/S²)(q_a q_b − m_a m_b)K, attractive all the way to the horizon (synthesis;
+the shell's interior is standard). Each pair adds the difference to H as χ_ab K_ab,
+
+    χ = m_a m_b A + q_a q_b B + (m_a q_b + q_a m_b) C,
+    A = −2∂(N/S)/∂Φ − 1 − N/S²,  B = N/S² + 1 − 2/S − 2Ψ ∂(1/S)/∂Ψ,  C = −Ψ ∂(1/S)/∂Φ − ∂(N/S)/∂Ψ,
+
+at the pair's background Φ̄ = ½[(Φ_a − m_b K) + (Φ_b − m_a K)], and Ψ̄ alike. In empty space A, B
+and C vanish with their slopes (A ≈ −¾Φ̄²), so 1PN and every two-body case, the test body's
+geodesic among them, are unchanged; at q = m and Φ̄ = Ψ̄ χ vanishes, so Majumdar–Papapetrou still
+holds. Without Coulomb Ψ = 0 and only A acts. χ_ab depends on every body's position through Φ̄, so
+the force on a has, beyond the weights' static sum, χ K's own gradient and the pair's share of its
+background's, g3·r·[−χ + ½K((m_a + m_c)χ_Φ + (q_a + q_c)χ_Ψ)]; the rest of the background's gradient,
+through every other pair's Φ̄, is the static sum again with λ − ξ and κ − η as the weights,
+ξ_a = ½Σ_b K_ab χ_Φ,ab and η_a likewise. `wellChi` in `src/metric.js` is the reference, and
+`tests/metric.test.mjs` checks the forces against finite differences of the H that includes it.
+
+What χ isn't: the shell argument fixes a pair's interaction where its background is uniform, and
+a crowd's is not; the velocity terms keep their empty-space coefficients; and for bodies that
+overlap, each pair's Φ̄ holds the partner's core field ½m K, so H isn't additive there: two
+coincident bodies of a frozen crowd have more energy than one of their summed mass, whatever
+that mass is. Capture meets this directly.
+
+**Capture at the floor (2026-12-31).** A body past the floor (Φ ≳ 1.9) is captured by the source
+that gives most of its Φ: the merged body takes the whole P_a + P_c and the mass M′ at which H is
+unchanged. Since a mass sources everyone's Φ, ΔH is global: with ΔΦ_o = M′K′_o − m_K K_oK − m_D K_oD,
+each other body's own h is taken exactly at its new Φ, its pairs' terms to first order through the
+pairs' share of its weights, and its pairs with the merging bodies explicitly. In empty space this
+is the Killing closure (the merged mass is the pair's energy at infinity), and in a shallow field
+Newton's response, λ = ½m. Deep in a shared well it isn't: a unit of mass costs its redshifted
+energy N/S plus what it does to its neighbours' wells, Φ(1/S − N/S²), about 0.5 at Φ ≈ 1.9 against
+0.026 for the redshift alone, so a closure priced at the body made energy at every merge until
+a crowd's merges ran away. Past the floor the pair's kinetic energy is the frozen bodies' inflated
+momenta, so M′ is held to [½, 1] of the rest masses; deep in a crowd the closure has no root
+there (the non-additivity above, plus a spin booked flat), and the merge waits rather than make
+energy. Where it has energy to spare at the rest masses, the spin takes it, and what remains is
+booked as lost, as a merger radiates.
+
 ## 5. The Higgs action
 
 **Now.** A body's mass is baseMass·max(|φ|, f), rate-limited by `HIGGS_MASS_MAX_DELTA`. The source

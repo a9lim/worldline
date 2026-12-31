@@ -11,7 +11,8 @@
 //     velocity-dependent laws until the drift writes the body's own;
 //   - the static force's weights λ, κ at that momentum, the one-body part.
 // `weights`, then, under gravity: D = Σ_c m_c(αK v_c + βK′/r (r·v_c) r) from those velocities,
-// and the pairs' share of the weights, m(w·D)·∂f/∂(Φ, Ψ), which every body's force reads.
+// and the pairs' share of the weights, m(w·D)·∂f/∂(Φ, Ψ), less the shared well's ξ and η
+// (shared-metric.wgsl wellChi), which every body's force reads.
 // `midpoint`, after the kick, at the drift's midpoint: every body carried half the substep along
 // at its velocity in the field, Φ and Ψ there and D from the kicked momenta, each source's
 // velocity read in its force-time Φ and Ψ (in its midpoint's, the pass would need to be two, and
@@ -40,6 +41,7 @@ struct PotSource {
     angMomentum: f32, radius: f32,
     tMark: f32,           // creation time, or a removed body's death time
     kind: u32,            // 0 none, 1 live, 2 removed (acting from its death state)
+    phi: f32, psi: f32,   // its own potentials at the force's time, for the weights' shared well
 };
 
 var<workgroup> tile: array<PotSource, TILE_SIZE>;
@@ -122,13 +124,18 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
         let alive = idx < n && (particles[min(idx, n - 1u)].flags & FLAG_ALIVE) != 0u;
         var obs = vec2(0.0);
         var obsR = 0.0;
+        var obsMQ = vec2(0.0);
+        var obsPot = vec2(0.0);
         if (alive) {
             obs = carried(idx, at);
             obsR = particleAux[idx].radius;
+            obsMQ = vec2(particles[idx].mass, particles[idx].charge);
+            obsPot = vec2(potentials[idx].phi, potentials[idx].psi);
         }
+        let well = at == AT_WEIGHTS && gravOn;
 
         // At the force's time Φ, Ψ, ∇Φ (s2), ∇Ψ (s4) and Lense–Thirring; for the weights and at the
-        // midpoint Φ, Ψ, D (s2)
+        // midpoint Φ, Ψ, D (s2), and for the weights the shared well's ξ, η (s4)
         var phi = 0.0;
         var psi = 0.0;
         var s2 = vec2(0.0);
@@ -177,6 +184,11 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                         s.radius = aux.radius;
                         s.tMark = select(aux.deathTime, bitcast<f32>(wlMeta[j * WL_META_STRIDE + 2u]), live);
                         s.kind = select(2u, 1u, live);
+                        if (at == AT_WEIGHTS) {
+                            let pj = potentials[j];
+                            s.phi = pj.phi;
+                            s.psi = pj.psi;
+                        }
                     }
                 }
                 tile[k] = s;
@@ -198,6 +210,10 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                     psi += s.charge * kr.x;
                     if (pairs) {
                         s2 += pairD(-g.xy, vec2(s.pvX, s.pvY), s.mass, kr);
+                        if (well) {
+                            let chi = wellChi(obsMQ.x, obsMQ.y, s.mass, s.charge, obsPot, vec2(s.phi, s.psi), kr.x, coulOn);
+                            s4 += 0.5 * kr.x * chi.yz;
+                        }
                     } else {
                         s2 += s.mass * kr.y * g.xy;
                         s4 += s.charge * kr.y * g.xy;
@@ -232,16 +248,23 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                     potentials[idx].psi = sPsi;
                 }
             } else if (at == AT_WEIGHTS) {
-                // The pairs' share of the weights, at the force time's momentum and field
+                // The pairs' share of the weights, at the force time's momentum and field, less
+                // the shared well's ξ, η; a prescribed body has no canonical momentum, but its
+                // ξ, η move its partners all the same
                 let p = particles[idx];
                 let D = vec2(sums[2], sums[3]);
-                if (gravOn && (p.flags & FLAG_PRESCRIBED) == 0u && D.x == D.x && D.y == D.y) {
+                let xe = vec2(sums[4], sums[5]);
+                if (gravOn && D.x == D.x && D.y == D.y && xe.x == xe.x && xe.y == xe.y) {
                     let pot = potentials[idx];
-                    let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
-                    let dlk = pairWeights(p.mass, w, pot.phi, pot.psi, D);
+                    var dlk = -xe;
+                    if ((p.flags & FLAG_PRESCRIBED) == 0u) {
+                        let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
+                        dlk += pairWeights(p.mass, w, pot.phi, pot.psi, D);
+                    }
                     if (dlk.x == dlk.x && dlk.y == dlk.y) {
                         potentials[idx].lambda = pot.lambda + dlk.x;
                         potentials[idx].kappa = pot.kappa + dlk.y;
+                        potentials[idx].pairsLambda = dlk.x;
                     }
                 }
             } else if (at == AT_MIDPOINT) {
@@ -260,8 +283,16 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 let gradPhi = select(vec2(0.0), vec2(sums[2], sums[3]), gravOn);
                 let gradPsi = select(vec2(0.0), vec2(sums[4], sums[5]), coulOn);
                 out.lenseThirring = select(0.0, sums[6], gmOn);
-                out.accel = gradPhi - (p.charge / m) * gradPsi
-                          + vec2(uniforms.extGx, uniforms.extGy) + (p.charge / m) * vec2(uniforms.extEx, uniforms.extEy);
+                // The force reads w at its own time, predicted half a kick ahead by the last kick's
+                // dw/dt (boris-fused.wgsl). Deep in a well that differs from Newton's at O(1), and
+                // so does the force's dependence on w, so predicting by Newton made each kick wrong
+                // at O(dt²) and the step first order (equal masses at Φ ≈ 1.4 gained 1% of their
+                // binding a pass on steps of 1/16). A new body's slot holds zero, and Newton's leads.
+                let newton = gradPhi - (p.charge / m) * gradPsi
+                           + vec2(uniforms.extGx, uniforms.extGy) + (p.charge / m) * vec2(uniforms.extEx, uniforms.extEy);
+                let last = potentials[idx].accel;
+                let kicked = (last.x != 0.0 || last.y != 0.0) && last.x == last.x && last.y == last.y;
+                out.accel = select(newton, last, kicked);
                 // w at the force's time, and the velocity and weights there; the midpoint's
                 // fields hold the force time's until the midpoint entry writes them
                 let prescribed = (p.flags & FLAG_PRESCRIBED) != 0u;
@@ -275,7 +306,7 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 out.phiMid = out.phi;
                 out.psiMid = out.psi;
                 out.drift = vec2(0.0);
-                out._pad = 0.0;
+                out.pairsLambda = 0.0;
                 let bad = out.phi != out.phi || out.lambda != out.lambda || v.x != v.x || v.y != v.y;
                 if (!bad) {
                     potentials[idx] = out;

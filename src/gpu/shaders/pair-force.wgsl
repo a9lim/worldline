@@ -8,8 +8,9 @@
 // Without Relativity the laws are Newton, Coulomb and Yukawa at rest-frame order, from present
 // positions. With it they split by regime (MODEL.md, Aims 2):
 //   - near zone, at equal times: gravity as the resummed Hamiltonian (shared-metric.wgsl), its
-//     static force weighted by the bodies' λ and κ (potentials.wgsl, the pairs' share in) and
-//     its pairs' velocity terms beside it, at the velocities in the metric; Yukawa with scalar
+//     static force weighted by the bodies' λ and κ (potentials.wgsl, the pairs' share and the
+//     shared well's in), each pair's shared-well term and its velocity terms beside it, at the
+//     velocities in the metric; Yukawa with scalar
 //     Breit; the spin dipoles. A source acts once the light
 //     of its creation has reached the observer, and a removed one from its death state until
 //     the light of its removal has passed (nearSource);
@@ -36,6 +37,8 @@ struct TileParticle {
     charge: f32,
     lambda: f32,              // the static force's weights (potentials.wgsl)
     kappa: f32,
+    phi: f32,                 // its potentials at the force's time, for the shared well
+    psi: f32,
     angW: f32,
     angVel: f32,
     magMoment: f32,
@@ -88,6 +91,8 @@ struct Observer {
     radius: f32,
     lambda: f32,
     kappa: f32,
+    phi: f32,
+    psi: f32,
 };
 
 struct Laws {
@@ -105,6 +110,8 @@ struct NearSource {
     charge: f32,
     lambda: f32,
     kappa: f32,
+    phi: f32,
+    psi: f32,
     angVel: f32,
     magMoment: f32,
     angMomentum: f32,
@@ -158,7 +165,9 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         (*accum).gravY += r.y * fDir;
         (*accum).tide += mm * ahead;
         if (L.relOn) {
-            let w = o.lambda * s.mass + o.kappa * s.charge + s.lambda * o.mass + s.kappa * o.charge;
+            let chi = wellChi(o.mass, o.charge, s.mass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x, L.coulOn);
+            let w = o.lambda * s.mass + o.kappa * s.charge + s.lambda * o.mass + s.kappa * o.charge
+                  + wellPairCoefficient(o.mass, o.charge, s.mass, s.charge, chi, kr.x);
             let pv = pairPositionForce(-r, o.u, s.u, mm, kr);
             (*accum).pnX += r.x * g3 * (w - mm) + pv.x;
             (*accum).pnY += r.y * g3 * (w - mm) + pv.y;
@@ -380,6 +389,8 @@ fn main(
                 let pot = potentials[idx];
                 o.lambda = pot.lambda;
                 o.kappa = pot.kappa;
+                o.phi = pot.phi;
+                o.psi = pot.psi;
                 o.u = o.vel;   // potentials.wgsl's, in the metric at the force's time
             }
         }
@@ -418,6 +429,8 @@ fn main(
                             let pot = potentials[tileSrcIdx];
                             s.lambda = pot.lambda;
                             s.kappa = pot.kappa;
+                            s.phi = pot.phi;
+                            s.psi = pot.psi;
                         }
                         if (live) {
                             s.mass = sp.mass;
@@ -459,6 +472,8 @@ fn main(
                     near.charge = s.charge;
                     near.lambda = s.lambda;
                     near.kappa = s.kappa;
+                    near.phi = s.phi;
+                    near.psi = s.psi;
                     near.angVel = s.angVel;
                     near.magMoment = s.magMoment;
                     near.angMomentum = s.angMomentum;

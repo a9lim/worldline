@@ -153,6 +153,82 @@ export function driftVel(w, phi, psi, D) {
     return [0, 1].map((k) => f * w[k] - (f * D[k] + 2 * fW2 * wD * w[k]));
 }
 
+/** softFloor's value and first two derivatives. */
+function softFloor2(x, tau = METRIC_FLOOR) {
+    if (x >= tau) return [x, 1, 0];
+    const f = tau * Math.exp(x / tau - 1);
+    return [f, f / tau, f / (tau * tau)];
+}
+
+/**
+ * The shared well (DERIVATIONS §4): two bodies sharing a background Φ̄, Ψ̄ (everyone else's
+ * potential at the pair) interact through h's expansion with coefficient
+ *   q_a q_b − (m_b λ̄_a + q_b κ̄_a + m_a λ̄_b + q_a κ̄_b),   λ̄, κ̄ at rest in Φ̄, Ψ̄,
+ * which for neutral bodies is 1 − 2/(1 + Φ̄/2)²: it agrees with GR through 1PN but turns
+ * repulsive past Φ̄ ≈ 0.83, so bodies deep in a common well pushed apart and dense crowds
+ * expanded from rest. Inside a static shell GR's pair is a flat one seen through the interior's
+ * lapse N/S and scale S, coefficient (N/S²)(q_a q_b − m_a m_b), attractive to the horizon. The
+ * correction χ_ab·K_ab added to H for each pair closes the difference,
+ *   χ = m_a m_b A + q_a q_b B + (m_a q_b + q_a m_b) C,
+ * A = −2∂(N/S)/∂Φ − 1 − N/S², B = N/S² + 1 − 2/S − 2Ψ∂(1/S)/∂Ψ, C = −Ψ∂(1/S)/∂Φ − ∂(N/S)/∂Ψ,
+ * all zero in empty space with zero slope (A ≈ −¾Φ̄²), so 1PN and every two-body case (the test
+ * body's geodesic among them) are unchanged, and zero for extremal bodies (q = m, Φ̄ = Ψ̄), so
+ * Majumdar–Papapetrou still holds. Without Coulomb B = C = 0 (Ψ is 0 and charges don't meet).
+ * Returns the three and their slopes against Φ̄ and Ψ̄, through the floor.
+ */
+export function wellCoefficients(phi, psi, dressed = true) {
+    const a = 1 + phi / 2;
+    const [S, S1, S2] = softFloor2(a * a - psi * psi / 4);
+    const [N, N1, N2] = softFloor2(1 - (phi * phi - psi * psi) / 4);
+    // The raw S and N's slopes (P for Φ, Q for Ψ), then the floored ones by the chain rule
+    const sP = a, sQ = -psi / 2, nP = -phi / 2, nQ = psi / 2;
+    const SP = S1 * sP, SQ = S1 * sQ, NP = N1 * nP, NQ = N1 * nQ;
+    const SPP = S2 * sP * sP + S1 / 2, SPQ = S2 * sP * sQ, SQQ = S2 * sQ * sQ - S1 / 2;
+    const NPP = N2 * nP * nP - N1 / 2, NPQ = N2 * nP * nQ, NQQ = N2 * nQ * nQ + N1 / 2;
+    // u = N/S, s = 1/S, p = N/S²
+    const u = N / S, s = 1 / S;
+    const uP = (NP - u * SP) / S, uQ = (NQ - u * SQ) / S;
+    const uPP = (NPP - 2 * uP * SP - u * SPP) / S;
+    const uPQ = (NPQ - uP * SQ - uQ * SP - u * SPQ) / S;
+    const uQQ = (NQQ - 2 * uQ * SQ - u * SQQ) / S;
+    const s2 = s * s, s3 = s2 * s;
+    const sP_ = -s2 * SP, sQ_ = -s2 * SQ;
+    const sPP = -s2 * SPP + 2 * s3 * SP * SP, sPQ = -s2 * SPQ + 2 * s3 * SP * SQ, sQQ = -s2 * SQQ + 2 * s3 * SQ * SQ;
+    const p = N * s2, pP = NP * s2 + 2 * N * s * sP_, pQ = NQ * s2 + 2 * N * s * sQ_;
+    const A = [-2 * uP - 1 - p, -2 * uPP - pP, -2 * uPQ - pQ];
+    if (!dressed) return { A, B: [0, 0, 0], C: [0, 0, 0] };
+    const B = [p + 1 - 2 * s - 2 * psi * sQ_, pP - 2 * sP_ - 2 * psi * sPQ, pQ - 4 * sQ_ - 2 * psi * sQQ];
+    const C = [-psi * sP_ - uQ, -psi * sPP - uPQ, -sP_ - psi * sPQ - uQQ];
+    return { A, B, C };
+}
+
+/** [χ, ∂χ/∂Φ̄, ∂χ/∂Ψ̄] for the pair a, b in the background Φ̄, Ψ̄ (wellCoefficients). */
+export function wellChi(ma, qa, mb, qb, phiBar, psiBar, dressed = true) {
+    const { A, B, C } = wellCoefficients(phiBar, psiBar, dressed);
+    const mm = ma * mb, qq = qa * qb, mq = ma * qb + qa * mb;
+    return [0, 1, 2].map((k) => mm * A[k] + qq * B[k] + mq * C[k]);
+}
+
+/**
+ * The pair's background: everyone else's potential at the pair, the mean of each body's less the
+ * other's, Φ̄ = ½[(Φ_a − m_b K) + (Φ_b − m_a K)], and Ψ̄ alike.
+ */
+export function wellBackground(a, b, pa, pb, K) {
+    return [0.5 * (pa[0] + pb[0] - (a.m + b.m) * K), 0.5 * (pa[1] + pb[1] - (a.q + b.q) * K)];
+}
+
+/**
+ * The force on a from the shared well's terms with c, beyond the weights: χ·K's own gradient and
+ * the pair's share of its background's, g3·rs·[−χ + ½K((m_a + m_c)χ_Φ + (q_a + q_c)χ_Ψ)]. The rest
+ * of the background's gradient, through every other pair's Φ̄, takes λ − ξ and κ − η as the
+ * weights, ξ_a = ½Σ_b K_ab χ_Φ,ab and η_a = ½Σ_b K_ab χ_Ψ,ab (wellWeights).
+ */
+export function wellPairForce(rs, h, a, c, chi) {
+    const [K, g3] = kernel(Math.hypot(rs[0], rs[1]), h);
+    const k = g3 * (-chi[0] + 0.5 * K * ((a.m + c.m) * chi[1] + (a.q + c.q) * chi[2]));
+    return [rs[0] * k, rs[1] * k];
+}
+
 /** The static force on a from c: g3·rs·[λ_a m_c + κ_a q_c + λ_c m_a + κ_c q_a], rs = x_c − x_a. */
 export function staticPairForce(rs, h, a, c) {
     const g3 = kernel(Math.hypot(rs[0], rs[1]), h)[1];

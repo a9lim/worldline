@@ -279,6 +279,7 @@ struct PEBody {
     velX: f32, velY: f32, angVel: f32, angMomentum: f32,
     magMoment: f32, radius: f32,
     uX: f32, uY: f32,         // the synced w's velocity in the metric, the gravity pairs' (shared-metric.wgsl)
+    phi: f32, psi: f32,       // the ledger's potentials, for the shared well
     alive: u32,
 };
 
@@ -302,6 +303,7 @@ fn loadPEBody(i: u32, n: u32) -> PEBody {
     let pot = potentials[i];
     let u = select(metricVel(w, metricSN(pot.phi, pot.psi)), flatVel(w), (p.flags & FLAG_PRESCRIBED) != 0u);
     b.uX = u.x;               b.uY = u.y;
+    b.phi = pot.phi;          b.psi = pot.psi;
     b.alive = 1u;
     return b;
 }
@@ -432,6 +434,13 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                 let e2 = mm * (PAIR_ALPHA * K * uu - PAIR_BETA * d2g3 * nnU);
                 pe -= e2;
                 peScale -= mm * (-PAIR_ALPHA * d2g3 * uu - PAIR_BETA * dsNN * nnU) - 2.0 * e2;
+                // The shared well's χK; a stretch scales K and, outside contact, the background
+                // Φ̄ = ½[(Φ_a − m_b K) + (Φ_b − m_a K)] alike
+                let chi = wellChi(pi.mass, pi.charge, pj.mass, pj.charge, vec2(pi.phi, pi.psi), vec2(pj.phi, pj.psi), K, coulOn);
+                let phiBar = 0.5 * (pi.phi + pj.phi - (pi.mass + pj.mass) * K);
+                let psiBar = select(0.0, 0.5 * (pi.psi + pj.psi - (pi.charge + pj.charge) * K), coulOn);
+                pe += chi.x * K;
+                peScale -= chi.x * d2g3 + K * (chi.y * phiBar + chi.z * psiBar);
             }
 
             // Yukawa PE, −g m₁m₂K_Y within the range cutoff μd < 6

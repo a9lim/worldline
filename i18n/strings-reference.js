@@ -233,7 +233,10 @@ const REF_EN = {
 <p>Worldline runs it as a Hamiltonian, each pair's velocities read as the bodies' velocities in the metric, so the equations need no accelerations: the ledger's energy and the momentum $\\sum m\\mathbf{w}$ hold as the forces act, for any number of bodies. The forces are summed from present positions. A new body acts once the light of its creation reaches a body, and a removed one until the light of its removal has passed.</p>
 
 <h3>Near a horizon</h3>
-<p>The lapse $N/S$ falls to zero at $\\Phi = 2$, the horizon of isotropic coordinates. In these units a mass of 1 has a Schwarzschild radius twice its own, so a body passing through the core of one that heavy reaches it. There the metric is floored: the body slows nearly to rest while its momentum grows, and the energy still holds. A crowd whose $M/R$ passes about 1 would collapse in any theory, and in Worldline it runs away.</p>
+<p>The lapse $N/S$ falls to zero at $\\Phi = 2$, the horizon of isotropic coordinates. In these units a mass of 1 has a Schwarzschild radius twice its own, so a body passing through the core of one that heavy reaches it. There the metric is floored: the body slows nearly to rest while its momentum grows, and the energy still holds. Such a body is captured by the source that gives most of its potential: the pair merges with its whole momentum, at the mass that leaves the energy unchanged. Adding mass deepens every neighbour's well, so that mass is priced over all the bodies, not just the pair.</p>
+<p>Bodies that share one deep well, a crowd that would collapse into a hole in any theory, have no such mass: where bodies overlap that deep, the energy isn't additive, and any merger would make energy. They wait at the floor instead, frozen.</p>
+<h3>The shared well</h3>
+<p>Two bodies inside a common well, expanded as the metric runs, would attract less and less with depth and repel past $\Phi \approx 0.83$. Inside a static shell, general relativity has them interact as in empty space, seen through the lapse and scale of the interior, $(N/S^2)(q_a q_b - m_a m_b)K$. Each pair carries the difference as a term of its own, which vanishes in empty space and for extremal bodies, so every two-body result above stands.</p>
 `,
 
     'ref.blackhole.title': 'Black hole mode',
@@ -936,7 +939,10 @@ const REF_JA = {
 <p>Worldline はこれをハミルトニアンとして解き、各対の速度は物体の計量中の速度として読みます。そのため運動方程式に加速度は要らず、台帳のエネルギーと運動量 $\\sum m\\mathbf{w}$ は物体の数によらず、力が働くあいだ保たれます。力は現在位置から和をとります。新しい物体はその生成の光が届いてから働き、取り除かれた物体は除去の光が過ぎるまで働きます。</p>
 
 <h3>地平線の近く</h3>
-<p>ラプス $N/S$ は $\\Phi = 2$、等方座標の地平線でゼロになります。この単位では質量1の物体のシュヴァルツシルト半径は自身の半径の2倍あり、それほど重い物体の中心部を通り抜ける物体はここに達します。そこでは計量に下限を設けています。物体はほとんど静止するまで遅くなって運動量だけが増え、エネルギーはそれでも保たれます。$M/R$ がおよそ1を超える群れはどの理論でも崩壊するもので、Worldline では暴走します。</p>
+<p>ラプス $N/S$ は $\\Phi = 2$、等方座標の地平線でゼロになります。この単位では質量1の物体のシュヴァルツシルト半径は自身の半径の2倍あり、それほど重い物体の中心部を通り抜ける物体はここに達します。そこでは計量に下限を設けています。物体はほとんど静止するまで遅くなって運動量だけが増え、エネルギーはそれでも保たれます。このような物体は、そのポテンシャルの大部分を与えている源に捕獲されます。対は運動量をすべて保ったまま、エネルギーを変えない質量で合体します。質量を加えると近くのすべての物体の井戸が深くなるので、その質量は対だけでなく全物体にわたって値付けされます。</p>
+<p>ひとつの深い井戸を共有する物体、つまりどの理論でもブラックホールへ崩壊するはずの群れには、そのような質量がありません。それほど深い所で重なり合う物体ではエネルギーが加法的でなく、どの合体もエネルギーを生んでしまいます。そこで物体は下限で凍りついたまま待ちます。</p>
+<h3>共有された井戸</h3>
+<p>共通の井戸の中にある2つの物体は、計量をそのまま展開すると、深くなるほど引き合いが弱まり、$\Phi \approx 0.83$ を超えると反発します。一般相対論では、静的な球殻の内側にある対は、内部のラプスとスケールを通して見た真空中と同じように相互作用し、その値は $(N/S^2)(q_a q_b - m_a m_b)K$ です。各対はその差を独自の項として持ち、この項は真空中と極限的な物体では消えるので、上の2体の結果はすべてそのまま成り立ちます。</p>
 `,
 
     'ref.blackhole.title': 'ブラックホールモード',

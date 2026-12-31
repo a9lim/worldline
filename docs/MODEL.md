@@ -55,7 +55,11 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   (`potentials.wgsl`): Φ and Ψ, then D and the pairs' weights, before the force; after the kick,
   Φ, Ψ and D again at the drift's midpoint, the sources' velocities read in their force-time Φ
   and Ψ, which is second order (D from momenta predicted before the kick was first order, an
-  eccentric binary at M/r = 0.1 swinging 1.2% on steps of 1/16).
+  eccentric binary at M/r = 0.1 swinging 1.2% on steps of 1/16). The force reads w at its own
+  time, predicted half a kick ahead by the last kick's dw/dt (`boris-fused.wgsl`); Newton's
+  prediction made the step first order deep in a well, where the two differ at O(1) and so does
+  the force's dependence on w (equal masses of 5 reaching Φ ≈ 1.4 gained 1.2% of their binding a
+  pass on steps of 1/16, and now 0.13%).
 - **Two readings it replaced.** The Lagrangian with its source accelerations order-reduced by
   Newton's left the ledger 14% off at a periapsis with M/r = 0.1. With the pairs reading each
   body's flat w/√(1 + w²), a body frozen near a horizon (v → 0 as w grows) read as moving at nearly
@@ -67,7 +71,31 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   N continue as 0.1·exp(x/0.1 − 1), C¹ and positive, and the weights take the chain rule, so H stays
   exact and conserved: a body that falls that deep slows nearly to rest instead of passing a
   singularity. Above it, past Φ ≈ 1.9 and so well inside the photon sphere (Φ ≈ 0.54), the metric
-  is exact. What happens past the floor is in Known faults.
+  is exact. A body past it is captured (below).
+- **The shared well.** h's expansion gives two bodies in a common background Φ̄ the pair
+  coefficient 1 − 2/(1 + Φ̄/2)², which agrees with GR through 1PN but turns repulsive past
+  Φ̄ ≈ 0.83: bodies deep in one well pushed apart, and dense crowds expanded from rest. Inside a
+  static shell GR's pair is the flat one seen through the interior's lapse and scale,
+  (N/S²)(q_a q_b − m_a m_b), attractive to the horizon, so each pair adds χ_ab K_ab to H, the
+  difference at the pair's background Φ̄ = ½[(Φ_a − m_b K) + (Φ_b − m_a K)] and Ψ̄ alike
+  (DERIVATIONS §4). χ and its slope vanish in empty space (χ ≈ −¾ m_a m_b Φ̄² for neutral bodies),
+  so 1PN and every two-body case are unchanged, and χ vanishes for extremal bodies, so
+  Majumdar–Papapetrou still holds. Every pair's background moves with each body's Φ, which the
+  weights carry as ξ, η beside λ, κ (`shared-metric.wgsl`, `src/metric.js`). It costs 13% of a
+  substep at 1000–1500 bodies.
+- **Capture.** Under Relativity with Gravity a body past the floor is captured by the source that
+  gives most of its Φ (`capture.wgsl`): the pair merges, the heavier keeping its slot, with the
+  whole canonical momentum and the mass, at most the pair's rest masses, at which H is unchanged.
+  A new mass changes everyone's Φ, so the closure prices it over every body, each one's own h
+  exactly and its other pairs to first order through its weights; deep in a shared well mass
+  costs Φ(1/S − N/S²) more than its redshifted energy, about twenty times more at Φ ≈ 1.9, and a
+  closure that priced it locally made energy at every merge. Where no mass closes H the merge
+  waits, and the body stays frozen, which H conserves; a merge that would leave less energy books
+  the loss, as a merger radiates. The merged spin takes the angular momentum as far as the energy
+  allows, and a merged hole, whose mass holds its rotation, takes it free up to a = 0.69M (an
+  equal-mass merger's remnant: at extremality r₊ turns vertical in a, and the smallest torque
+  swung the kernel's width). A light body falling through one of mass 5 is captured with the
+  energy within 1% of the binding throughout and Σ m w to 4·10⁻⁴.
 - **Velocity- and spin-dependent forces come with Relativity:** magnetism, gravitomagnetism and
   spin–orbit have no switches of their own (2026-12-30), since they are what Coulomb and Newton
   become in motion. Without Relativity the laws are at rest-frame order, and only the external B_z
@@ -172,7 +200,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   outside the photon sphere; roadmap step 4 part 8 moves capture onto it.
 - A merge takes the flat four-momentum m√(1 + w²) of the two canonical momenta. Near a hole w
   grows as the body falls, so the merged mass keeps the infall's energy without the potential that
-  paid for it, and a capture creates energy until part 8 closes it once at capture.
+  paid for it, and a capture creates energy until part 8 closes it once at capture. Capture past
+  the floor (Forces) closes it, but a hole's contact comes first.
 - **Hawking:** Kerr–Newman temperature and Stefan–Boltzmann power (Schwarzschild P = 1/(15360πM²)),
   none at extremality, on the hole's clock; below `MIN_MASS` the hole ends in two back-to-back
   photons.
@@ -301,13 +330,21 @@ drift there means nothing.
 
 ## Known faults
 
-- **Past the floor** (Φ ≳ 1.9, a body through the core of a mass of 2 or more) a body freezes
-  while its w grows, and carries momentum at almost no cost in energy, which it spends on leaving:
-  a crowd whose M/R passes about 1 (300 bodies of M = 30 within R ≈ 19, a hole by any measure)
-  runs away, w to 10⁵ and the ledger off by the whole binding; the model before part 4 ran away
-  there too. Three ways out, a9's to choose: leave it, capture every body that reaches the floor under Relativity and
-  Gravity (part 8's rule made general), or saturate Φ, which bends the photon sphere's physics by
-  a few percent.
+- **Crowds past the floor stay frozen.** Bodies that share one deep well can't be captured: H
+  isn't additive for bodies that overlap there, since each pair's background holds its partner's
+  core, and a spin's energy is booked flat rather than redshifted, so every merge would make
+  energy, and they wait. A frozen body's w keeps growing (to about 7000 over 300 time units for
+  300 bodies of mass 0.1 within R = 45, holes alike), and the energy drifts with it, about 1 of
+  20.6 by then. Before the shared well, the same bodies within R ≈ 19 (M/R ≈ 1.6) ran away, w to
+  10⁵ and the ledger off by the whole binding; they now hold it to 0.01 over 60 time units. The
+  captures that do happen lose a few hundredths each, which no quanta carry, and the angular
+  momentum their spin can't pay for goes unbooked. A try costs two passes over the bodies, so a
+  fully frozen crowd of 1000 takes 0.59 ms a substep against 0.34.
+- **The step isn't time-symmetric deep in a well:** the force's w and the drift's midpoint are
+  predicted explicitly from the last kick, so where Hamilton's equations don't separate the
+  energy ratchets at second order rather than swinging. Equal masses of 5 reaching Φ ≈ 1.4 gain
+  2.4% of their binding a pass on the automatic step, which takes steps of 1 out to r ≈ 7, each
+  body at Φ ≈ 0.4 there; an implicit stage, or a step that reads the depth, would close it.
 - **The gate's transients aren't booked:** each one-way pair's work enters the ledger as it
   happens, so six bodies at rest 8 from a centre drift +9.9% as their light crosses, then hold.
   DERIVATIONS §3 meters the one-way work as its own column; it doesn't run yet.

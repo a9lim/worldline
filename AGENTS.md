@@ -153,9 +153,11 @@ tools/                   benchmarks, screenshots, colour-vision checks
   layout is at the top of `compute-stats.wgsl`.
 - A force-law change touches `pair-force`, `forces-tree`, `compute-stats` (its energy) and
   `heatmap.wgsl`, and `effective-potential.js`. Near-zone gravity under Relativity lives in
-  `shared-metric.wgsl` and `potentials.wgsl`, with `src/metric.js` its CPU copy: the two agree term
-  for term, and `tests/metric.test.mjs` checks the copy against finite differences of H, which is
-  where a sign slip in a derivative shows (the GPU then agrees with a wrong reference).
+  `shared-metric.wgsl` and `potentials.wgsl`, the shared well's χ included, with `src/metric.js`
+  its CPU copy: the two agree term for term, and `tests/metric.test.mjs` checks the copy against
+  finite differences of H, which is where a sign slip in a derivative shows (the GPU then agrees
+  with a wrong reference). `capture.wgsl` prices every term of H to close a merge's energy, so a
+  term added to H without it there makes a capture create or lose that term's energy.
 - WGSL: merges guard with `mass <= EPSILON` because pairs race; NaN guards precede global writes;
   premultiplied alpha; one buffer never fills two writable bindings of a dispatch; a dispatch can't
   read its indirect size from a buffer it writes.
