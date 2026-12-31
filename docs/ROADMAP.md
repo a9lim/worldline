@@ -87,7 +87,9 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
      and energy closed at capture once, or step 3's pseudo-potential if the search finds one;
    - the Higgs coupling from one action, its force the derivative of the discrete energy, and
      Yukawa's μ set from the local φ;
-   - the dilaton in the axion's place, without the Peccei–Quinn channel;
+   - the dilaton in the axion's place, without the Peccei–Quinn channel, and in the same rename
+     the pools' collective name: "bosons" takes in the leptons, which are fermions (a9,
+     2026-12-30); "quanta" is the candidate, a field's quanta as against the bodies;
    - each law's info tip naming its regime, and the underived combinations' tips the terms they
      lack.
    Both openings are retuned, and their physics hashes move.
@@ -95,7 +97,14 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
    isolated binaries (not every pair: the rotating equilateral triple loses nothing), with its
    Schott column; the electromagnetic self-force by reduced-order Abraham–Lorentz–Dirac; charge
    emission bounded by the area theorem; a charge ledger; vector momentum drift; angular momentum
-   shown only on open and walled domains.
+   shown only on open and walled domains. With them the photons' overlap with Liénard–Wiechert
+   (a9, 2026-12-30, in place of dropping the pools): under Relativity a photon a charge radiated
+   passes through other charges, since its emitter's 1/R field has already acted on them (a free
+   bit in the photon's flags can mark it), and that field's work on charges is its own column
+   against the photons' energy. Neutral bodies, holes
+   and every other photon (Hawking, merges, annihilation) absorb as now, and so does everything
+   without Relativity, where no 1/R field acts. Pions and leptons stay as they are: nothing else
+   carries Yukawa's radiation or the charge that discharge and evaporation shed.
 6. **The pools' transactional saturation:** a full pool defers an event or keeps a conserved
    reservoir, and a decay never consumes its parent before its products are secured.
 7. **The covariance meter:** two headless runs, one boosted, compared event by event per law
@@ -158,14 +167,6 @@ disclosed in stages, and how little each world's opening holds once step 4 retun
 
 ## Open questions
 
-- Whether the bosons stay (a9 raised dropping them, 2026-12-30, so nothing counts twice). The
-  overlap with Liénard–Wiechert is narrow: a charged body that absorbs a photon has already felt
-  that radiation through the emitter's 1/R field, and the ledger books the photon's energy without
-  subtracting that field's work on other charges. Nothing else carries what the rest do: pions
-  are Yukawa radiation's only carrier (Yukawa has no radiation field, delayed now or near-zone
-  after step 4), leptons are the charge Schwinger discharge and evaporation carry off, and
-  Hawking emission, kugelblitz collapse and lensed light exist only as bosons. The narrow fix
-  would be photons passing through charges, or taken only by holes.
 - The first other spacetime: a static cosmic string, or the black-hole metric.
 - Whether kugelblitz collapse in dense Hawking gas, at its one-a-frame limit, is the experiment or a
   tuning question.
