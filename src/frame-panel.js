@@ -5,7 +5,7 @@
 // lab · observer switches between the lab and the observer chosen here.
 import { FRAME_KEYS, FRAME_LAB, FRAME_PARTICLE, FRAME_BOOST, FRAME_COROTATE, FRAME_FREEFALL, FRAME_ACCEL } from './frames.js';
 import { WORLDLINE_LEN, WORLDLINE_DT } from './config.js';
-import { t } from './i18n.js';
+import { t } from './strings.js';
 import { showChoice, enableChoice } from './controls.js';
 import { radarCoords, observerLine } from './radar.js';
 

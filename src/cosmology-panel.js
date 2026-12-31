@@ -3,7 +3,7 @@
 // Hubble rate, the Hubble radius c/H and the event horizon, the mean density the Friedmann
 // closure sources from, and a(t) and H(t) over the run. Shown while the universe expands or
 // after it has.
-import { t } from './i18n.js';
+import { t } from './strings.js';
 
 const _PAL = window._PALETTE;
 const fmt = (v) => !isFinite(v) ? '∞' : Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(2) : v.toPrecision(3);

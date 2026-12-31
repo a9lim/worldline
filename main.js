@@ -5,7 +5,7 @@ import PhasePlot from './src/phase-plot.js';
 import EffectivePotentialPlot from './src/effective-potential.js';
 import StatsDisplay from './src/stats-display.js';
 import { setupUI } from './src/ui.js';
-import { init as initI18n, setLang as setI18nLang, getLang as getI18nLang, t as tI18n, onChange as onI18nChange } from './src/i18n.js';
+import { t } from './src/strings.js';
 import { WORLD_SCALE, DEFAULT_DOMAIN, ZOOM_MIN, ZOOM_MAX, WHEEL_ZOOM_IN, DEFAULT_SPEED_SCALE, DEFAULT_SPEED_INDEX, SUBSTEP_BUDGET, SUBSTEP_BUDGET_MAX, BUDGET_LATE, BUDGET_SOON, MAX_FRAME_DT, COL_PASS, BOUND_DESPAWN, TORUS, STATS_THROTTLE_MASK, CHARGE_QUANTUM, MAX_SPEED_RATIO } from './src/config.js';
 import { createPhysicsSettings } from './src/physics-settings.js';
 import { loadWorld } from './src/worlds.js';
@@ -68,11 +68,11 @@ function showWebGPURequired() {
             <div class="sim-overlay-body"><p class="webgpu-browsers"></p></div>
         </div>`;
     const fill = () => {
-        overlay.querySelector('#webgpu-title').textContent = tI18n('webgpu.title');
-        overlay.querySelector('.webgpu-browsers').textContent = tI18n('webgpu.browsers');
+        overlay.querySelector('#webgpu-title').textContent = t('webgpu.title');
+        overlay.querySelector('.webgpu-browsers').textContent = t('webgpu.browsers');
         const close = overlay.querySelector('button');
-        close.setAttribute('aria-label', tI18n('webgpu.close'));
-        close.title = tI18n('webgpu.close');
+        close.setAttribute('aria-label', t('webgpu.close'));
+        close.title = t('webgpu.close');
     };
     fill();
     onI18nChange(fill);
@@ -348,16 +348,12 @@ class Simulation {
         const device = await requestDevice();
         if (!device) { showWebGPURequired(); return; }
         await this._attachDevice(device, restore);
-        showToast(tI18n(restore ? 'gpu.lostRestored' : 'gpu.lostReset'));
+        showToast(t(restore ? 'gpu.lostRestored' : 'gpu.lostReset'));
     }
 
     init() {
         this.resize();
         new ResizeObserver(() => this.resize()).observe(this.stage);
-
-        // Initialize i18n before UI setup so static labels are correct on first paint.
-        initI18n();
-        this._wireLangButton();
 
         setupUI(this);
         this.framePanel = new FramePanel(this);
@@ -368,10 +364,6 @@ class Simulation {
         this.streak = new StreakPlate(this);
         this.sceneKey = new SceneKey(this);
         this.syncControls();
-
-        // Re-apply DOM translations after UI setup in case any modules
-        // mutated text content during their wiring (e.g. mode-btn label).
-        if (window._i18n) window._i18n.applyDOM();
 
         // Save/Load buttons
         document.getElementById('saveBtn').addEventListener('click', () => quickSave(this));
@@ -397,44 +389,6 @@ class Simulation {
         });
 
         this._scheduleLoop();
-    }
-
-    /**
-     * Wire the EN/JA toggle button. Label shows the *destination* language in
-     * its own script — "日本語" while in EN (click to swap to JA), "EN" while
-     * in JA. Mirrors the root-site pattern. Persistence and DOM re-translation
-     * are handled inside _i18n.setLang.
-     */
-    _wireLangButton() {
-        const btn = document.getElementById('lang-btn');
-        if (!btn) return;
-        const label = btn.querySelector('.lang-label');
-        const sync = () => {
-            const cur = getI18nLang();
-            if (label) label.textContent = cur === 'ja' ? 'EN' : '日本語';
-            // Single dynamic title key: each language's dict describes the
-            // destination from its own perspective. Falls back to per-direction
-            // keys for back-compat if topbar.langToggle isn't defined yet.
-            const dynTitle = tI18n('topbar.langToggle', null);
-            btn.title = dynTitle != null && dynTitle !== 'topbar.langToggle'
-                ? dynTitle
-                : tI18n(cur === 'ja' ? 'topbar.langTitleJA' : 'topbar.langTitleEN');
-            btn.setAttribute('aria-label', btn.title);
-        };
-        btn.addEventListener('click', () => {
-            const cur = getI18nLang();
-            const next = cur === 'ja' ? 'en' : 'ja';
-            setI18nLang(next);
-            // User-initiated swap to JA → disclose that this text is a
-            // Claude-drafted translation. Toast only fires here (not on
-            // initial-load detection), matching root-site behaviour.
-            if (next === 'ja' && typeof showToast === 'function') {
-                showToast(tI18n('toast.translated.ja'), 3500);
-            }
-            if (typeof _haptics !== 'undefined') _haptics.trigger('light');
-        });
-        onI18nChange(sync);
-        sync();
     }
 
     resize() {

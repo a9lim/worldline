@@ -1,6 +1,7 @@
 import { DEFAULT_SPEED_SCALE, WORLD_SCALE } from './config.js';
 import { TOGGLE_KEYS, PARAMETER_KEYS } from './physics-contract.js';
 import { createPhysicsSettings, applyConfig } from './physics-settings.js';
+import { t } from './strings.js';
 
 /**
  * Save simulation state (async: reads particle buffers back from the GPU).
@@ -99,12 +100,12 @@ export function uploadState(sim, onComplete) {
             try {
                 const state = JSON.parse(reader.result);
                 if (loadState(state, sim)) {
-                    showToast((window._i18n && window._i18n.t('toast.stateLoaded')) || 'State loaded');
+                    showToast(t('toast.stateLoaded'));
                     if (onComplete) onComplete();
                 } else {
-                    showToast((window._i18n && window._i18n.t('toast.invalidState')) || 'Invalid state file');
+                    showToast(t('toast.invalidState'));
                 }
-            } catch { showToast((window._i18n && window._i18n.t('toast.parseFailed')) || 'Failed to parse state file'); }
+            } catch { showToast(t('toast.parseFailed')); }
         };
         reader.readAsText(file);
     });
@@ -115,17 +116,17 @@ export async function quickSave(sim) {
     const state = await saveState(sim);
     if (!state) return;
     localStorage.setItem('nohair-quicksave', JSON.stringify(state));
-    showToast((window._i18n && window._i18n.t('toast.quickSaved')) || 'Quick saved');
+    showToast(t('toast.quickSaved'));
 }
 
 export function quickLoad(sim, onComplete) {
     const json = localStorage.getItem('nohair-quicksave');
-    if (!json) { showToast((window._i18n && window._i18n.t('toast.noQuickSave')) || 'No quick save found'); return; }
+    if (!json) { showToast(t('toast.noQuickSave')); return; }
     try {
         const state = JSON.parse(json);
         if (loadState(state, sim)) {
-            showToast((window._i18n && window._i18n.t('toast.quickLoaded')) || 'Quick loaded');
+            showToast(t('toast.quickLoaded'));
             if (onComplete) onComplete();
         }
-    } catch { showToast((window._i18n && window._i18n.t('toast.quickLoadFailed')) || 'Failed to load quick save'); }
+    } catch { showToast(t('toast.quickLoadFailed')); }
 }

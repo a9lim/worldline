@@ -34,7 +34,7 @@ export default class Overlay {
         this._labelColor = T.textMuted;
     }
 
-    /** Words drawn on the canvas, in the page's language (main.js sets them). */
+    /** Words drawn on the canvas. */
     _labels = {
         now: 'now', ago: (s) => `${s} ago`,
         observer: 'observer’s present', lab: 'lab’s present',

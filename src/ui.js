@@ -7,6 +7,7 @@ import { WORLD_KEYS, loadWorld } from './worlds.js';
 import { startQuench } from './quench.js';
 import { COL_MERGE, COL_BOUNCE, BOUND_DESPAWN, BOUND_BOUNCE, BOUND_LOOP, TORUS, SPEED_OPTIONS, COL_NAMES, TOPO_NAMES, colFromString, topoFromString } from './config.js';
 import { REFERENCE } from './reference.js';
+import { t } from './strings.js';
 import { quickSave, quickLoad, downloadState, uploadState } from './save-load.js';
 import { bindChoice, showChoice, enableChoice, bindPad } from './controls.js';
 import { FRAME_KEYS } from './frames.js';
@@ -42,8 +43,6 @@ export function setupUI(sim) {
     const panel = $('control-panel');
     const panelToggle = $('panelToggle');
 
-    // i18n helper bound to global runtime; falls back to passed default.
-    const _T = (k, fb) => (window._i18n ? window._i18n.t(k, fb) : (fb != null ? fb : k));
     const syncGPU = () => { if (sim.gpu) sim.gpu.applySettings(sim); };
     const syncModes = () => { if (sim.gpu) sim.gpu.syncModes(sim); };
 
@@ -61,19 +60,19 @@ export function setupUI(sim) {
     panel.querySelector('.sheet-handle').addEventListener('click', () => setMargin(false));
     if (window.innerWidth > 900) setMargin(true);
 
-    // ─── A phone keeps the scene's top to one row: Controls beside the colophon, speed and
-    // language at the sheet's foot, and the (touch-only) antimatter switch in the figure bar ───
+    // ─── A phone keeps the scene's top to one row: Controls beside the colophon, speed at the
+    // sheet's foot, and the (touch-only) antimatter switch in the figure bar ───
     const narrow = window.matchMedia('(max-width: 600px)');
     const placeTools = () => {
         const tools = document.querySelector('.scene-tools');
         const foot = document.querySelector('.margin-foot');
         const bar = document.querySelector('.scene-controls');
-        const [mode, speed, lang] = ['mode-btn', 'speedBtn', 'lang-btn'].map($);
+        const [mode, speed] = ['mode-btn', 'speedBtn'].map($);
         if (narrow.matches) {
             bar.append(mode);
-            foot.append(speed, lang);
+            foot.append(speed);
         } else {
-            tools.prepend(mode, speed, lang);
+            tools.prepend(mode, speed);
         }
     };
     placeTools();
@@ -82,7 +81,7 @@ export function setupUI(sim) {
     // ─── Antimatter mode (touch: a tap spawns antimatter while it is on) ───
     const modeBtn = $('mode-btn');
     const syncModeBtn = () => {
-        modeBtn.title = antimatterMode ? _T('topbar.modeAntimatterTitle') : _T('topbar.modeNormalTitle');
+        modeBtn.title = antimatterMode ? t('topbar.modeAntimatterTitle') : t('topbar.modeNormalTitle');
         drawNextBody();
     };
     modeBtn.addEventListener('click', () => {
@@ -97,7 +96,7 @@ export function setupUI(sim) {
         sim.stats.resetBaseline();
         sim.caption?.refresh();
         sim._dirty = true;
-        showToast(_T('toast.cleared', 'Simulation cleared'));
+        showToast(t('toast.cleared'));
         _haptics.trigger('warning');
     };
     $('clearBtn').addEventListener('click', clearScene);
@@ -215,7 +214,7 @@ export function setupUI(sim) {
         row.type = 'button';
         row.className = 'world-row';
         row.setAttribute('aria-pressed', 'false');
-        row.innerHTML = `${plateGlyph(key)}<span class="world-name" data-i18n="world.${key}">${_T('world.' + key, key)}</span>`;
+        row.innerHTML = `${plateGlyph(key)}<span class="world-name">${t('world.' + key)}</span>`;
         row.addEventListener('click', () => openWorld(key));
         worldList.append(row);
         worldRows[key] = row;
@@ -264,8 +263,7 @@ export function setupUI(sim) {
     const hubbleName = $('hubbleLabel');
     const labelSchedule = () => {
         const key = S.cosmoSchedule === 0 ? 'sim.hubbleVacuum' : 'sim.hubble';
-        hubbleName.setAttribute('data-i18n', key);
-        hubbleName.textContent = _T(key);
+        hubbleName.textContent = t(key);
     };
     scheduleSelect.addEventListener('change', () => {
         S.cosmoSchedule = parseInt(scheduleSelect.value, 10) || 0;
@@ -277,8 +275,8 @@ export function setupUI(sim) {
     _forms.bindToggle($('comovingToggle'), (v) => sim.setComovingView(v));
 
     // ─── Applied fields: g and E as arrows, B_z as a scale ───
-    const describe = (m, a) => m < 0.005 ? _T('ext.none', 'none')
-        : _T('ext.at', '{m} at {a}°').replace('{m}', m.toFixed(2)).replace('{a}', String(Math.round(((a * 180 / Math.PI) % 360 + 360) % 360)));
+    const describe = (m, a) => m < 0.005 ? t('ext.none')
+        : t('ext.at').replace('{m}', m.toFixed(2)).replace('{a}', String(Math.round(((a * 180 / Math.PI) % 360 + 360) % 360)));
     const showPads = ['extGravity', 'extElectric'].map((name) => {
         const svg = $(name + 'Pad');
         svg.addEventListener('pointerup', () => _haptics.trigger('selection'));
@@ -388,7 +386,7 @@ export function setupUI(sim) {
     const syncSpeed = () => {
         const x = sim.speedScale / 16;
         speedLabel.textContent = x + '×';
-        speedBtn.title = _T('topbar.speedTitle', 'Speed') + ': ' + x + '× (, .)';
+        speedBtn.title = t('topbar.speedTitle') + ': ' + x + '× (, .)';
     };
     const stepSpeed = (d) => {
         sim.speedIndex = (sim.speedIndex + d + SPEED_OPTIONS.length) % SPEED_OPTIONS.length;
@@ -427,8 +425,8 @@ export function setupUI(sim) {
         onStep: stepSim,
         onHelp: () => _aboutHandle && _aboutHandle.show(),
         labels: () => ({
-            play: _T('topbar.play'), pause: _T('topbar.pause'), step: _T('topbar.step'),
-            theme: _T('topbar.theme'), help: _T('topbar.about'),
+            play: t('topbar.play'), pause: t('topbar.pause'), step: t('topbar.step'),
+            theme: t('topbar.theme'), help: t('topbar.about'),
         }),
     });
     syncRendererTheme();
@@ -532,17 +530,6 @@ export function setupUI(sim) {
         syncCoords();
         sim._dirty = true;
     };
-    // Words drawn on the canvas
-    const labelCanvas = () => {
-        sim.overlay._labels = {
-            now: _T('canvas.now', 'now'),
-            ago: (n) => _T('canvas.ago', '{n} ago').replace('{n}', n),
-            observer: _T('canvas.observerPresent'),
-            lab: _T('canvas.labPresent'),
-            length: _T('canvas.length', 'length, c = 1'),
-        };
-    };
-    labelCanvas();
     sim.syncCoords = syncCoords;
     sim.syncBoost = showBoost;
     setBoost(+boostInput.value);
@@ -561,72 +548,67 @@ export function setupUI(sim) {
     const zoomReset = () => sim.fitCamera();
 
     // ─── Keyboard shortcuts ───
-    // Built as a function so labels/groups can be re-resolved through _i18n
-    // each time the language changes (initShortcuts captures by value).
-    const G_SIM = () => _T('shortcut.group.simulation', 'Simulation');
-    const G_VIEW = () => _T('shortcut.group.view', 'View');
-    const G_SL = () => _T('shortcut.group.saveload', 'Save / load');
-    const G_WORLDS = () => _T('shortcut.group.worlds', 'Worlds');
-    const _buildShortcuts = () => [
-        { key: 'Space', label: _T('shortcut.pausePlay', 'Pause / play'), group: G_SIM(), action: togglePause },
-        { key: 'R', label: _T('shortcut.resetSim', 'Reset simulation'), group: G_SIM(), action: clearScene },
-        { key: '.', label: _T('shortcut.speedUp', 'Speed up'), group: G_SIM(), action: () => stepSpeed(1) },
-        { key: ',', label: _T('shortcut.slowDown', 'Slow down'), group: G_SIM(), action: () => stepSpeed(-1) },
-        { key: '/', label: _T('shortcut.stepForward', 'Step forward'), group: G_SIM(), action: stepSim },
+    const G_SIM = t('shortcut.group.simulation');
+    const G_VIEW = t('shortcut.group.view');
+    const G_SL = t('shortcut.group.saveload');
+    const G_WORLDS = t('shortcut.group.worlds');
+    const shortcuts = [
+        { key: 'Space', label: t('shortcut.pausePlay'), group: G_SIM, action: togglePause },
+        { key: 'R', label: t('shortcut.resetSim'), group: G_SIM, action: clearScene },
+        { key: '.', label: t('shortcut.speedUp'), group: G_SIM, action: () => stepSpeed(1) },
+        { key: ',', label: t('shortcut.slowDown'), group: G_SIM, action: () => stepSpeed(-1) },
+        { key: '/', label: t('shortcut.stepForward'), group: G_SIM, action: stepSim },
         ...WORLD_KEYS.map((key, i) => ({
             key: String(i + 1),
-            label: _T('world.' + key, key),
-            group: G_WORLDS(),
+            label: t('world.' + key),
+            group: G_WORLDS,
             action: () => openWorld(key),
         })),
-        { key: 'V', label: _T('shortcut.toggleVel', 'Velocity arrows'), group: G_VIEW(), action: () => toggleArrow('showVelocity') },
-        { key: 'F', label: _T('shortcut.toggleAccel', 'Acceleration arrows'), group: G_VIEW(), action: () => toggleArrow('showForce') },
-        { key: 'C', label: _T('shortcut.toggleAccelComp', 'Arrows by force'), group: G_VIEW(), action: () => toggleArrow('showForceComponents') },
-        { key: 'G', label: _T('shortcut.toggleGrid', 'Rulers and key'), group: G_VIEW(), action: () => gridToggle.click() },
-        { key: 'B', label: _T('shortcut.cycleFrame', 'Next observer'), group: G_VIEW(), action: () => sim.framePanel?.cycle() },
-        { key: 'L', label: _T('shortcut.labFrame', 'Back to the lab'), group: G_VIEW(), action: () => coordsLab.click() },
-        { key: 'T', label: _T('shortcut.toggleTheme', 'Toggle theme'), group: G_VIEW(), action: toggleTheme },
-        { key: 'W', label: _T('shortcut.toggleSpacetime', 'Plane or spacetime'), group: G_VIEW(), action: toggleView },
-        { key: 'O', label: _T('shortcut.toggleCoords', 'Lab or observer coordinates'), group: G_VIEW(), action: () => (sim.frames.active || sim.spacetime._sTo === 1 ? coordsLab : coordsObserver).click() },
-        { key: 'S', label: _T('shortcut.toggleSidebar', 'Toggle margin'), group: G_VIEW(), action: toggleMargin },
-        { key: 'Escape', label: _T('shortcut.closePanel', 'Close margin'), group: G_VIEW(), action: () => setMargin(false) },
-        { key: '[', label: _T('shortcut.prevTab', 'Previous tab'), group: G_VIEW(), action: () => cycleTab(-1) },
-        { key: ']', label: _T('shortcut.nextTab', 'Next tab'), group: G_VIEW(), action: () => cycleTab(1) },
-        { key: '=', label: _T('shortcut.zoomIn', 'Zoom in'), group: G_VIEW(), action: zoomIn },
-        { key: '-', label: _T('shortcut.zoomOut', 'Zoom out'), group: G_VIEW(), action: zoomOut },
-        { key: '0', label: _T('shortcut.zoomReset', 'Reset zoom'), group: G_VIEW(), action: zoomReset },
-        { key: 'X', label: _T('shortcut.toggleAntimatter', 'Toggle antimatter mode'), group: G_SIM(), action: () => modeBtn.click() },
-        { key: 'Ctrl+S', label: _T('shortcut.quickSave', 'Quick save'), group: G_SL(), action: () => quickSave(sim) },
-        { key: 'Ctrl+L', label: _T('shortcut.quickLoad', 'Quick load'), group: G_SL(), action: () => { quickLoad(sim); sim._dirty = true; } },
-        { key: 'Ctrl+Shift+S', label: _T('shortcut.downloadState', 'Download state'), group: G_SL(), action: () => downloadState(sim) },
-        { key: 'Ctrl+Shift+L', label: _T('shortcut.uploadState', 'Upload state'), group: G_SL(), action: () => { uploadState(sim); sim._dirty = true; } },
+        { key: 'V', label: t('shortcut.toggleVel'), group: G_VIEW, action: () => toggleArrow('showVelocity') },
+        { key: 'F', label: t('shortcut.toggleAccel'), group: G_VIEW, action: () => toggleArrow('showForce') },
+        { key: 'C', label: t('shortcut.toggleAccelComp'), group: G_VIEW, action: () => toggleArrow('showForceComponents') },
+        { key: 'G', label: t('shortcut.toggleGrid'), group: G_VIEW, action: () => gridToggle.click() },
+        { key: 'B', label: t('shortcut.cycleFrame'), group: G_VIEW, action: () => sim.framePanel?.cycle() },
+        { key: 'L', label: t('shortcut.labFrame'), group: G_VIEW, action: () => coordsLab.click() },
+        { key: 'T', label: t('shortcut.toggleTheme'), group: G_VIEW, action: toggleTheme },
+        { key: 'W', label: t('shortcut.toggleSpacetime'), group: G_VIEW, action: toggleView },
+        { key: 'O', label: t('shortcut.toggleCoords'), group: G_VIEW, action: () => (sim.frames.active || sim.spacetime._sTo === 1 ? coordsLab : coordsObserver).click() },
+        { key: 'S', label: t('shortcut.toggleSidebar'), group: G_VIEW, action: toggleMargin },
+        { key: 'Escape', label: t('shortcut.closePanel'), group: G_VIEW, action: () => setMargin(false) },
+        { key: '[', label: t('shortcut.prevTab'), group: G_VIEW, action: () => cycleTab(-1) },
+        { key: ']', label: t('shortcut.nextTab'), group: G_VIEW, action: () => cycleTab(1) },
+        { key: '=', label: t('shortcut.zoomIn'), group: G_VIEW, action: zoomIn },
+        { key: '-', label: t('shortcut.zoomOut'), group: G_VIEW, action: zoomOut },
+        { key: '0', label: t('shortcut.zoomReset'), group: G_VIEW, action: zoomReset },
+        { key: 'X', label: t('shortcut.toggleAntimatter'), group: G_SIM, action: () => modeBtn.click() },
+        { key: 'Ctrl+S', label: t('shortcut.quickSave'), group: G_SL, action: () => quickSave(sim) },
+        { key: 'Ctrl+L', label: t('shortcut.quickLoad'), group: G_SL, action: () => { quickLoad(sim); sim._dirty = true; } },
+        { key: 'Ctrl+Shift+S', label: t('shortcut.downloadState'), group: G_SL, action: () => downloadState(sim) },
+        { key: 'Ctrl+Shift+L', label: t('shortcut.uploadState'), group: G_SL, action: () => { uploadState(sim); sim._dirty = true; } },
     ];
-    let shortcuts = _buildShortcuts();
-
-    let _shortcutHandle = null;
     if (typeof initShortcuts === 'function') {
-        _shortcutHandle = initShortcuts(shortcuts, { helpTitle: _T('shortcut.help.title', 'Keyboard shortcuts') });
+        initShortcuts(shortcuts, { helpTitle: t('shortcut.help.title') });
     }
 
     // ─── About panel ───
-    const _buildAboutConfig = () => ({
-        title: _T('about.title', 'Worldline'),
+    const aboutConfig = {
+        title: t('about.title'),
         lastUpdated: '2026-12-30',
-        description: _T('about.description'),
+        description: t('about.description'),
         controls: [
-            { label: _T('about.controls.addParticle'), value: _T('about.controls.addParticleVal') },
-            { label: _T('about.controls.fling'), value: _T('about.controls.flingVal') },
-            { label: _T('about.controls.spawnAntimatter'), value: _T('about.controls.spawnAntimatterVal') },
-            { label: _T('about.controls.pan'), value: _T('about.controls.panVal') },
-            { label: _T('about.controls.zoom'), value: _T('about.controls.zoomVal') },
-            { label: _T('about.controls.select'), value: _T('about.controls.selectVal') },
-            { label: _T('about.controls.orbit'), value: _T('about.controls.orbitVal') },
+            { label: t('about.controls.addParticle'), value: t('about.controls.addParticleVal') },
+            { label: t('about.controls.fling'), value: t('about.controls.flingVal') },
+            { label: t('about.controls.spawnAntimatter'), value: t('about.controls.spawnAntimatterVal') },
+            { label: t('about.controls.pan'), value: t('about.controls.panVal') },
+            { label: t('about.controls.zoom'), value: t('about.controls.zoomVal') },
+            { label: t('about.controls.select'), value: t('about.controls.selectVal') },
+            { label: t('about.controls.orbit'), value: t('about.controls.orbitVal') },
         ],
         shortcuts: shortcuts,
         repo: 'https://github.com/a9lim/worldline',
-    });
+    };
     if (typeof initAboutPanel === 'function') {
-        _aboutHandle = initAboutPanel(_buildAboutConfig());
+        _aboutHandle = initAboutPanel(aboutConfig);
     }
 
     // ─── Info tips (hover a law's formula, or a section's ?) ───
@@ -635,27 +617,9 @@ export function setupUI(sim) {
         'radiation', 'barneshut', 'collision', 'topology', 'blackhole', 'yukawa',
         'dilaton', 'expansion', 'higgs', 'external', 'fieldExcitation', 'quantainter', 'frames', 'lensing',
     ];
-    const _buildInfoData = () => {
-        const data = {};
-        for (const k of INFO_KEYS) data[k] = { title: _T('info.' + k + '.title'), body: _T('info.' + k + '.body') };
-        return data;
-    };
-
-    // createInfoTip directly (not registerInfoTips), so each trigger's cleanup is tracked and
-    // the popovers rebuild on a language change without piling up listeners
-    let _infoCleanups = [];
-    const _registerInfoTipsLocal = () => {
-        for (const c of _infoCleanups) { try { c(); } catch (e) { /* ignore */ } }
-        _infoCleanups = [];
-        const data = _buildInfoData();
-        for (const trigger of document.querySelectorAll('.info-trigger[data-info]')) {
-            const d = data[trigger.dataset.info];
-            if (!d) continue;
-            const cleanup = createInfoTip(trigger, d);
-            if (typeof cleanup === 'function') _infoCleanups.push(cleanup);
-        }
-    };
-    _registerInfoTipsLocal();
+    const infoData = {};
+    for (const k of INFO_KEYS) infoData[k] = { title: t('info.' + k + '.title'), body: t('info.' + k + '.body') };
+    registerInfoTips(infoData);
 
     // ─── Reference overlay (Shift+click / long-press on info buttons) ───
     const openReference = initReferenceOverlay(
@@ -665,32 +629,4 @@ export function setupUI(sim) {
     // The ticks' frames show the laws' marks; the next body's glyph
     fillMarks($('control-panel'));
     update();
-
-    // ─── Language change handler ───
-    // Re-translate dynamic content not covered by data-i18n attributes.
-    if (window._i18n) {
-        window._i18n.onChange(() => {
-            _registerInfoTipsLocal();
-            if (typeof openReference.clearCache === 'function') openReference.clearCache();
-            // Rebuild shortcuts (labels reread through _T on rebuild) and
-            // re-register the keydown handler so the keyMap is fresh too.
-            shortcuts = _buildShortcuts();
-            if (_shortcutHandle && typeof _shortcutHandle.destroy === 'function' && typeof initShortcuts === 'function') {
-                _shortcutHandle.destroy();
-                _shortcutHandle = initShortcuts(shortcuts, { helpTitle: _T('shortcut.help.title', 'Keyboard shortcuts') });
-            }
-            colophon.relabel();
-            labelCanvas();
-            syncSpeed();
-            syncModeBtn();
-            labelSchedule();
-            sim.caption?.refresh();
-            for (const draw of showPads) draw();
-            update();
-            if (_aboutHandle && typeof _aboutHandle.destroy === 'function' && typeof initAboutPanel === 'function') {
-                _aboutHandle.destroy();
-                _aboutHandle = initAboutPanel(_buildAboutConfig());
-            }
-        });
-    }
 }

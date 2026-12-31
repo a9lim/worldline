@@ -4,11 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="meta.title">Worldline — Interactive Particle Physics Simulator | a9l.im</title>
-    <meta name="description" data-i18n-content="meta.description" content="Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.">
+    <title>Worldline — Interactive Particle Physics Simulator | a9l.im</title>
+    <meta name="description" content="Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-    <meta property="og:title" data-i18n-content="meta.ogTitle" content="Worldline — Interactive Particle Physics Simulator">
-    <meta property="og:description" data-i18n-content="meta.ogDescription" content="Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.">
+    <meta property="og:title" content="Worldline — Interactive Particle Physics Simulator">
+    <meta property="og:description" content="Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://a9l.im/worldline">
     <meta property="og:site_name" content="a9l.im">
@@ -22,17 +22,14 @@
     <meta property="og:image:alt" content="Worldline — relativistic particle physics simulator by a9l.im">
     <meta name="twitter:site" content="@_a9lim">
     <meta name="twitter:creator" content="@_a9lim">
-    <meta name="twitter:title" data-i18n-content="meta.twitterTitle" content="Worldline — Interactive Particle Physics Simulator">
-    <meta name="twitter:description" data-i18n-content="meta.twitterDescription" content="Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.">
+    <meta name="twitter:title" content="Worldline — Interactive Particle Physics Simulator">
+    <meta name="twitter:description" content="Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.">
     <meta name="author" content="a9lim">
     <link rel="icon" href="/favicon.ico">
     <meta name="theme-color" content="#FCFCFB">
     <link rel="canonical" href="https://a9l.im/worldline">
     <link rel="alternate" hreflang="en" href="https://a9l.im/worldline">
-    <link rel="alternate" hreflang="ja" href="https://a9l.im/worldline?lang=ja">
-    <link rel="alternate" hreflang="x-default" href="https://a9l.im/worldline">
     <meta property="og:locale" content="en_US">
-    <meta property="og:locale:alternate" content="ja_JP">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Worldline">
@@ -272,11 +269,11 @@
     <header class="colophon">
         <a class="colophon-seal" href="/" title="a9l.im" aria-label="a9l.im" data-icon="seal" data-icon-size="26"></a>
         <h1 class="colophon-name">Worldline</h1>
-        <div class="colophon-tools" role="toolbar" aria-label="Simulation" data-i18n-aria="topbar.toolbar">
+        <div class="colophon-tools" role="toolbar" aria-label="Simulation">
             <button id="playBtn" class="colophon-btn" data-colophon="play"></button>
-            <button id="stepBtn" class="colophon-btn" data-colophon="step" title="Step forward (/)" data-i18n-title="topbar.step" data-i18n-aria="topbar.stepAria" data-icon="step"></button>
-            <button id="themeToggleBtn" class="colophon-btn" data-colophon="theme" data-i18n-title="topbar.theme" data-i18n-aria="topbar.themeAria" data-icon="theme"></button>
-            <button id="helpBtn" class="colophon-btn" data-colophon="help" data-i18n-title="topbar.about" data-i18n-aria="topbar.about" data-icon="about"></button>
+            <button id="stepBtn" class="colophon-btn" data-colophon="step" data-icon="step"></button>
+            <button id="themeToggleBtn" class="colophon-btn" data-colophon="theme" data-icon="theme"></button>
+            <button id="helpBtn" class="colophon-btn" data-colophon="help" data-icon="about"></button>
         </div>
     </header>
 
@@ -285,10 +282,9 @@
             <canvas id="simCanvas" aria-label="Interactive N-body particle simulation showing trajectories under gravity, electromagnetism, and relativistic forces"></canvas>
             <div id="scene-key" class="scene-key" role="note" hidden></div>
             <div class="scene-tools">
-                <button id="mode-btn" class="text-btn touch-only" type="button" aria-pressed="false" data-i18n="topbar.antimatterShort">Antimatter</button>
-                <button id="speedBtn" class="text-btn" type="button" aria-label="Simulation speed" data-i18n-aria="topbar.speed" title="Speed: 1x"><span class="speed-label">1×</span></button>
-                <button id="lang-btn" class="text-btn lang-btn" type="button" title="Switch to Japanese (日本語)" aria-label="Switch to Japanese (日本語)"><span class="lang-label">日本語</span></button>
-                <button id="panelToggle" class="text-btn" type="button" aria-controls="control-panel" aria-expanded="false" data-i18n="topbar.controls">Controls</button>
+                <button id="mode-btn" class="text-btn touch-only" type="button" aria-pressed="false">Antimatter</button>
+                <button id="speedBtn" class="text-btn" type="button" aria-label="Simulation speed" title="Speed: 1x"><span class="speed-label">1×</span></button>
+                <button id="panelToggle" class="text-btn" type="button" aria-controls="control-panel" aria-expanded="false">Controls</button>
             </div>
         </div>
         <div id="streak" class="streak" hidden>
@@ -297,108 +293,108 @@
         <div class="figure-bar">
             <p class="caption" id="caption"><span class="caption-n" id="caption-title"></span><span id="caption-text"></span></p>
             <div class="scene-controls">
-                <span class="choice" role="group" aria-label="View" data-i18n-aria="view.group">
-                    <button id="view-plane" type="button" aria-pressed="true" data-i18n="view.plane">plane</button><button id="view-spacetime" type="button" aria-pressed="false" data-i18n="view.spacetime">spacetime</button>
+                <span class="choice" role="group" aria-label="View">
+                    <button id="view-plane" type="button" aria-pressed="true">plane</button><button id="view-spacetime" type="button" aria-pressed="false">spacetime</button>
                 </span>
-                <span class="choice" role="group" aria-label="Coordinates" data-i18n-aria="coords.group">
-                    <button id="coords-lab" type="button" aria-pressed="true" data-i18n="coords.lab">lab</button><button id="coords-observer" type="button" aria-pressed="false" data-i18n="coords.observer">observer</button><button id="coords-seen" type="button" aria-pressed="false" data-i18n="coords.seen">seen</button>
+                <span class="choice" role="group" aria-label="Coordinates">
+                    <button id="coords-lab" type="button" aria-pressed="true">lab</button><button id="coords-observer" type="button" aria-pressed="false">observer</button><button id="coords-seen" type="button" aria-pressed="false">seen</button>
                 </span>
-                <span class="scale-row boost" id="boost-row"><label for="boost-input" data-i18n="boost.label">boost</label><input type="range" class="scale" id="boost-input" min="-0.9" max="0.9" step="0.01" value="0"><output id="boost-out" for="boost-input">0.00c</output></span>
+                <span class="scale-row boost" id="boost-row"><label for="boost-input">boost</label><input type="range" class="scale" id="boost-input" min="-0.9" max="0.9" step="0.01" value="0"><output id="boost-out" for="boost-input">0.00c</output></span>
             </div>
         </div>
     </main>
 
-    <aside id="control-panel" class="margin" aria-label="Controls" data-i18n-aria="margin.aria">
+    <aside id="control-panel" class="margin" aria-label="Controls">
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="margin-head">
-            <div class="sidebar-tabs" role="tablist" aria-label="Margin" data-i18n-aria="tab.aria">
-                <button class="tab-btn active" data-tab="world" role="tab" aria-selected="true" data-i18n="tab.world">World</button>
-                <button class="tab-btn" data-tab="laws" role="tab" aria-selected="false" data-i18n="tab.laws">Laws</button>
-                <button class="tab-btn" data-tab="view" role="tab" aria-selected="false" data-i18n="tab.view">View</button>
-                <button class="tab-btn" data-tab="measure" role="tab" aria-selected="false" data-i18n="tab.measure">Measure</button>
+            <div class="sidebar-tabs" role="tablist" aria-label="Margin">
+                <button class="tab-btn active" data-tab="world" role="tab" aria-selected="true">World</button>
+                <button class="tab-btn" data-tab="laws" role="tab" aria-selected="false">Laws</button>
+                <button class="tab-btn" data-tab="view" role="tab" aria-selected="false">View</button>
+                <button class="tab-btn" data-tab="measure" role="tab" aria-selected="false">Measure</button>
             </div>
-            <button id="panelClose" class="margin-close" type="button" title="Close" aria-label="Close panel" data-i18n-title="topbar.close" data-i18n-aria="topbar.closePanel" data-icon="close" data-icon-size="16"></button>
+            <button id="panelClose" class="margin-close" type="button" title="Close" aria-label="Close panel" data-icon="close" data-icon-size="16"></button>
         </div>
         <div class="tabs-wrap">
             <div class="tab-panels">
                 <!-- ── View: seen by whom, drawn how ── -->
                 <div class="tab-panel" id="tab-view" role="tabpanel">
                     <section class="panel-section">
-                        <h2 class="group-label"><span><span data-i18n="group.frame">Observer</span> <button class="info-trigger" data-info="frames" aria-label="Frames info" data-i18n-aria="frame.aria">?</button></span></h2>
-                        <div class="choice" id="observer-choice" role="group" aria-label="Observer" data-i18n-aria="group.frame">
-                            <button type="button" data-value="lab" aria-pressed="true" data-i18n="frame.lab">the lab</button>
-                            <button type="button" data-value="boost" aria-pressed="false" data-i18n="frame.boost">moving</button>
-                            <button type="button" data-value="zmf" aria-pressed="false" data-i18n="frame.zmf">zero momentum</button>
-                            <button type="button" data-value="particle" aria-pressed="false" data-i18n="frame.particle">the red body</button>
-                            <button type="button" data-value="corotate" aria-pressed="false" data-i18n="frame.corotate">rotating</button>
-                            <button type="button" data-value="freefall" aria-pressed="false" data-i18n="frame.freefall">falling</button>
-                            <button type="button" data-value="accel" aria-pressed="false" data-i18n="frame.accel">accelerating</button>
+                        <h2 class="group-label"><span><span>Observer</span> <button class="info-trigger" data-info="frames" aria-label="Frames info">?</button></span></h2>
+                        <div class="choice" id="observer-choice" role="group" aria-label="Observer">
+                            <button type="button" data-value="lab" aria-pressed="true">the lab</button>
+                            <button type="button" data-value="boost" aria-pressed="false">moving</button>
+                            <button type="button" data-value="zmf" aria-pressed="false">zero momentum</button>
+                            <button type="button" data-value="particle" aria-pressed="false">the red body</button>
+                            <button type="button" data-value="corotate" aria-pressed="false">rotating</button>
+                            <button type="button" data-value="freefall" aria-pressed="false">falling</button>
+                            <button type="button" data-value="accel" aria-pressed="false">accelerating</button>
                         </div>
                         <div id="frame-boost-group" hidden>
-                            <div class="scale-row" id="frame-speed-row"><label for="frameRapidityInput" data-i18n="frame.speed">speed</label><input type="range" class="scale" id="frameRapidityInput" min="0" max="3" step="0.01" value="0.6"><output id="frameSpeedValue" for="frameRapidityInput">0.54c</output></div>
-                            <div class="scale-row" id="frame-accel-row" hidden><label for="frameAlphaInput" data-i18n="frame.alpha">acceleration α</label><input type="range" class="scale" id="frameAlphaInput" min="0.005" max="0.1" step="0.001" value="0.02"><output id="frameAlphaValue" for="frameAlphaInput">0.020</output></div>
-                            <div class="scale-row"><label for="frameDirInput" data-i18n="frame.direction">direction</label><input type="range" class="scale" id="frameDirInput" min="0" max="359" step="1" value="0"><output id="frameDirValue" for="frameDirInput">0°</output></div>
+                            <div class="scale-row" id="frame-speed-row"><label for="frameRapidityInput">speed</label><input type="range" class="scale" id="frameRapidityInput" min="0" max="3" step="0.01" value="0.6"><output id="frameSpeedValue" for="frameRapidityInput">0.54c</output></div>
+                            <div class="scale-row" id="frame-accel-row" hidden><label for="frameAlphaInput">acceleration α</label><input type="range" class="scale" id="frameAlphaInput" min="0.005" max="0.1" step="0.001" value="0.02"><output id="frameAlphaValue" for="frameAlphaInput">0.020</output></div>
+                            <div class="scale-row"><label for="frameDirInput">direction</label><input type="range" class="scale" id="frameDirInput" min="0" max="359" step="1" value="0"><output id="frameDirValue" for="frameDirInput">0°</output></div>
                         </div>
-                        <div class="scale-row" id="frame-corotate-group" hidden><label for="frameOmegaInput" data-i18n="frame.omega">rate Ω</label><input type="range" class="scale" id="frameOmegaInput" min="-0.2" max="0.2" step="0.001" value="0.05"><output id="frameOmegaValue" for="frameOmegaInput">0.050</output></div>
-                        <div class="scale-row" id="frame-scrub-group" hidden><label for="frameLookBackInput" data-i18n="frame.lookBack">look back</label><input type="range" class="scale" id="frameLookBackInput" min="0" max="100" step="0.5" value="0"><output id="frameLookBackValue" for="frameLookBackInput">0</output></div>
+                        <div class="scale-row" id="frame-corotate-group" hidden><label for="frameOmegaInput">rate Ω</label><input type="range" class="scale" id="frameOmegaInput" min="-0.2" max="0.2" step="0.001" value="0.05"><output id="frameOmegaValue" for="frameOmegaInput">0.050</output></div>
+                        <div class="scale-row" id="frame-scrub-group" hidden><label for="frameLookBackInput">look back</label><input type="range" class="scale" id="frameLookBackInput" min="0" max="100" step="0.5" value="0"><output id="frameLookBackValue" for="frameLookBackInput">0</output></div>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label" data-i18n="group.layers">Layers</h2>
-                        <div class="field-row"><span class="field-k" data-i18n="layers.field">Field</span>
-                            <div class="choice" id="field-choice" role="group" aria-label="Field" data-i18n-aria="layers.field">
-                                <button type="button" data-value="none" aria-pressed="true" data-i18n="layers.none">none</button>
-                                <button type="button" data-value="gravity" aria-pressed="false" data-i18n="view.potentialGravity">gravity</button>
-                                <button type="button" data-value="electric" aria-pressed="false" data-i18n="view.potentialElectric">electric</button>
-                                <button type="button" data-value="magnetic" aria-pressed="false" data-i18n="view.potentialMagnetic">magnetic</button>
-                                <button type="button" data-value="yukawa" aria-pressed="false" data-i18n="view.potentialYukawa">Yukawa</button>
-                                <button type="button" data-value="all" aria-pressed="false" data-i18n="view.potentialAll">all</button>
+                        <h2 class="group-label">Layers</h2>
+                        <div class="field-row"><span class="field-k">Field</span>
+                            <div class="choice" id="field-choice" role="group" aria-label="Field">
+                                <button type="button" data-value="none" aria-pressed="true">none</button>
+                                <button type="button" data-value="gravity" aria-pressed="false">gravity</button>
+                                <button type="button" data-value="electric" aria-pressed="false">electric</button>
+                                <button type="button" data-value="magnetic" aria-pressed="false">magnetic</button>
+                                <button type="button" data-value="yukawa" aria-pressed="false">Yukawa</button>
+                                <button type="button" data-value="all" aria-pressed="false">all</button>
                             </div>
                         </div>
-                        <div class="field-row"><span class="field-k" data-i18n="layers.arrows">Arrows</span>
-                            <div class="choice" id="arrow-choice" role="group" aria-label="Arrows" data-i18n-aria="layers.arrows">
-                                <button type="button" data-value="showVelocity" aria-pressed="false" data-i18n="view.velocity">velocity</button>
-                                <button type="button" data-value="showForce" aria-pressed="false" data-i18n="view.accel">acceleration</button>
-                                <button type="button" data-value="showForceComponents" aria-pressed="false" data-i18n="view.accelComponents">by force</button>
+                        <div class="field-row"><span class="field-k">Arrows</span>
+                            <div class="choice" id="arrow-choice" role="group" aria-label="Arrows">
+                                <button type="button" data-value="showVelocity" aria-pressed="false">velocity</button>
+                                <button type="button" data-value="showForce" aria-pressed="false">acceleration</button>
+                                <button type="button" data-value="showForceComponents" aria-pressed="false">by force</button>
                             </div>
                         </div>
-                        <label class="tick" for="gridToggle"><input type="checkbox" id="gridToggle" checked><span class="tick-frame" data-mark="rulers"></span><span class="tick-name" data-i18n="view.grid">Rulers and key</span><kbd class="tick-law">G</kbd></label>
+                        <label class="tick" for="gridToggle"><input type="checkbox" id="gridToggle" checked><span class="tick-frame" data-mark="rulers"></span><span class="tick-name">Rulers and key</span><kbd class="tick-law">G</kbd></label>
                     </section>
                 </div>
 
                 <!-- ── Laws: what the bodies obey ── -->
                 <div class="tab-panel" id="tab-laws" role="tabpanel">
                     <section class="panel-section">
-                        <h2 class="group-label"><span><span data-i18n="group.mechanics">Mechanics</span> <button class="info-trigger" data-info="relativity" aria-label="Relativity info" data-i18n-aria="physics.relativityAria">?</button></span></h2>
-                        <div class="choice" id="mechanics-choice" role="group" aria-label="Mechanics" data-i18n-aria="group.mechanics">
-                            <button type="button" data-value="newton" aria-pressed="false" data-i18n="mech.newton">Newton</button>
-                            <button type="button" data-value="relativity" aria-pressed="true" data-i18n="mech.relativity">relativity</button>
+                        <h2 class="group-label"><span><span>Mechanics</span> <button class="info-trigger" data-info="relativity" aria-label="Relativity info">?</button></span></h2>
+                        <div class="choice" id="mechanics-choice" role="group" aria-label="Mechanics">
+                            <button type="button" data-value="newton" aria-pressed="false">Newton</button>
+                            <button type="button" data-value="relativity" aria-pressed="true">relativity</button>
                         </div>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label" data-i18n="group.forces">Forces</h2>
-                        <label class="tick" for="gravity-toggle" style="--ink: var(--ink-umber)"><input type="checkbox" id="gravity-toggle" checked><span class="tick-frame" data-mark="gravity"></span><span class="tick-name" data-i18n="force.gravity">Gravity</span><button type="button" class="info-trigger law" data-info="gravity" aria-label="Gravity info" data-i18n-aria="force.gravityAria">m₁m₂/r²</button></label>
-                        <label class="tick" for="coulomb-toggle" style="--ink: var(--ink-prussian)"><input type="checkbox" id="coulomb-toggle" checked><span class="tick-frame" data-mark="efield"></span><span class="tick-name" data-i18n="force.coulomb">Coulomb</span><button type="button" class="info-trigger law" data-info="coulomb" aria-label="Coulomb info" data-i18n-aria="force.coulombAria">q₁q₂/r²</button></label>
-                        <label class="tick" for="yukawa-toggle" style="--ink: var(--ink-viridian)"><input type="checkbox" id="yukawa-toggle"><span class="tick-frame" data-mark="yukawa"></span><span class="tick-name" data-i18n="force.yukawa">Yukawa</span><button type="button" class="info-trigger law" data-info="yukawa" aria-label="Yukawa info" data-i18n-aria="force.yukawaAria">g²e<sup>−μr</sup>/r²</button></label>
-                        <div class="scale-row sub" id="yukawa-sliders" hidden><label for="yukawaMuInput" data-i18n="force.pionMass">pion mass</label><input type="range" class="scale" id="yukawaMuInput" min="0.05" max="0.25" step="0.01" value="0.15" style="--ink: var(--ink-viridian)"><output id="yukawaMuValue" for="yukawaMuInput">0.15</output></div>
+                        <h2 class="group-label">Forces</h2>
+                        <label class="tick" for="gravity-toggle" style="--ink: var(--ink-umber)"><input type="checkbox" id="gravity-toggle" checked><span class="tick-frame" data-mark="gravity"></span><span class="tick-name">Gravity</span><button type="button" class="info-trigger law" data-info="gravity" aria-label="Gravity info">m₁m₂/r²</button></label>
+                        <label class="tick" for="coulomb-toggle" style="--ink: var(--ink-prussian)"><input type="checkbox" id="coulomb-toggle" checked><span class="tick-frame" data-mark="efield"></span><span class="tick-name">Coulomb</span><button type="button" class="info-trigger law" data-info="coulomb" aria-label="Coulomb info">q₁q₂/r²</button></label>
+                        <label class="tick" for="yukawa-toggle" style="--ink: var(--ink-viridian)"><input type="checkbox" id="yukawa-toggle"><span class="tick-frame" data-mark="yukawa"></span><span class="tick-name">Yukawa</span><button type="button" class="info-trigger law" data-info="yukawa" aria-label="Yukawa info">g²e<sup>−μr</sup>/r²</button></label>
+                        <div class="scale-row sub" id="yukawa-sliders" hidden><label for="yukawaMuInput">pion mass</label><input type="range" class="scale" id="yukawaMuInput" min="0.05" max="0.25" step="0.01" value="0.15" style="--ink: var(--ink-viridian)"><output id="yukawaMuValue" for="yukawaMuInput">0.15</output></div>
                     </section>
                     <section class="panel-section" id="backdrop-section">
-                        <h2 class="group-label"><span><span data-i18n="group.backdrop">Backdrop</span> <button class="info-trigger" data-info="lensing" aria-label="Lensing info" data-i18n-aria="lens.aria">?</button></span></h2>
-                        <div class="scale-row"><label for="lensDistanceInput" data-i18n="lens.distance">distance</label><input type="range" class="scale" id="lensDistanceInput" min="-2" max="1" step="0.01" value="0" style="--ink: var(--text-muted)"><output id="lensDistanceValue" for="lensDistanceInput">1.0</output></div>
-                        <label class="tick" for="lensProbeToggle" style="--ink: var(--accent)"><input type="checkbox" id="lensProbeToggle"><span class="tick-frame" data-mark="star"></span><span class="tick-name" data-i18n="lens.probe">Backdrop star</span></label>
+                        <h2 class="group-label"><span><span>Backdrop</span> <button class="info-trigger" data-info="lensing" aria-label="Lensing info">?</button></span></h2>
+                        <div class="scale-row"><label for="lensDistanceInput">distance</label><input type="range" class="scale" id="lensDistanceInput" min="-2" max="1" step="0.01" value="0" style="--ink: var(--text-muted)"><output id="lensDistanceValue" for="lensDistanceInput">1.0</output></div>
+                        <label class="tick" for="lensProbeToggle" style="--ink: var(--accent)"><input type="checkbox" id="lensProbeToggle"><span class="tick-frame" data-mark="star"></span><span class="tick-name">Backdrop star</span></label>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label" data-i18n="group.radiation">Radiation</h2>
-                        <label class="tick" for="radiation-toggle" style="--ink: var(--ink-ochre)"><input type="checkbox" id="radiation-toggle" checked><span class="tick-frame" data-mark="light"></span><span class="tick-name" data-i18n="physics.radiation">Radiation</span><button type="button" class="info-trigger law" data-info="radiation" aria-label="Radiation info" data-i18n-aria="physics.radiationAria">Larmor</button></label>
-                        <label class="tick" for="quantainter-toggle" style="--ink: var(--ink-mulberry)"><input type="checkbox" id="quantainter-toggle"><span class="tick-frame" data-mark="quanta"></span><span class="tick-name" data-i18n="physics.quantainter">Quanta interact</span><button type="button" class="info-trigger law" data-info="quantainter" aria-label="Quantum interaction info" data-i18n-aria="physics.quantainterAria">?</button></label>
+                        <h2 class="group-label">Radiation</h2>
+                        <label class="tick" for="radiation-toggle" style="--ink: var(--ink-ochre)"><input type="checkbox" id="radiation-toggle" checked><span class="tick-frame" data-mark="light"></span><span class="tick-name">Radiation</span><button type="button" class="info-trigger law" data-info="radiation" aria-label="Radiation info">Larmor</button></label>
+                        <label class="tick" for="quantainter-toggle" style="--ink: var(--ink-mulberry)"><input type="checkbox" id="quantainter-toggle"><span class="tick-frame" data-mark="quanta"></span><span class="tick-name">Quanta interact</span><button type="button" class="info-trigger law" data-info="quantainter" aria-label="Quanta interact info">?</button></label>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label" data-i18n="group.fields">Fields</h2>
-                        <label class="tick" for="higgs-toggle" style="--ink: var(--ink-sap)"><input type="checkbox" id="higgs-toggle"><span class="tick-frame" data-mark="higgs"></span><span class="tick-name" data-i18n="force.higgs">Higgs</span><button type="button" class="info-trigger law" data-info="higgs" aria-label="Higgs field info" data-i18n-aria="force.higgsAria">m = m₀|φ|</button></label>
-                        <div class="scale-row sub" id="higgs-sliders" hidden><label for="higgsMassInput" data-i18n="force.higgsMass">mass</label><input type="range" class="scale" id="higgsMassInput" min="0.25" max="0.75" step="0.01" value="0.50" style="--ink: var(--ink-sap)"><output id="higgsMassValue" for="higgsMassInput">0.50</output></div>
-                        <div class="scale-row sub" id="higgs-quench-row" hidden><label for="quenchInput" data-i18n="force.quenchTime">quench time</label><input type="range" class="scale" id="quenchInput" min="1" max="3" step="0.01" value="2.08" style="--ink: var(--ink-sap)"><output id="quenchValue" for="quenchInput">120</output></div>
-                        <label class="tick" for="dilaton-toggle" style="--ink: var(--ink-indigo)"><input type="checkbox" id="dilaton-toggle"><span class="tick-frame" data-mark="dilaton"></span><span class="tick-name" data-i18n="force.dilaton">Dilaton</span><button type="button" class="info-trigger law" data-info="dilaton" aria-label="Dilaton info" data-i18n-aria="force.dilatonAria">gq²∇χ</button></label>
-                        <div class="scale-row sub" id="dilaton-sliders" hidden><label for="dilatonMassInput" data-i18n="force.dilatonMass">mass</label><input type="range" class="scale" id="dilatonMassInput" min="0.01" max="0.10" step="0.01" value="0.05" style="--ink: var(--ink-indigo)"><output id="dilatonMassValue" for="dilatonMassInput">0.05</output></div>
-                        <label class="tick sub" for="fieldDampingToggle" id="field-damping-group" hidden><input type="checkbox" id="fieldDampingToggle" checked><span class="tick-frame" data-mark="damping"></span><span class="tick-name" data-i18n="force.fieldDamping">Damping</span><button type="button" class="info-trigger law" data-info="fieldExcitation" aria-label="Field excitation info" data-i18n-aria="force.fieldExcitationAria">2m<sub>H</sub>, g·m<sub>χ</sub></button></label>
+                        <h2 class="group-label">Fields</h2>
+                        <label class="tick" for="higgs-toggle" style="--ink: var(--ink-sap)"><input type="checkbox" id="higgs-toggle"><span class="tick-frame" data-mark="higgs"></span><span class="tick-name">Higgs</span><button type="button" class="info-trigger law" data-info="higgs" aria-label="Higgs field info">m = m₀|φ|</button></label>
+                        <div class="scale-row sub" id="higgs-sliders" hidden><label for="higgsMassInput">mass</label><input type="range" class="scale" id="higgsMassInput" min="0.25" max="0.75" step="0.01" value="0.50" style="--ink: var(--ink-sap)"><output id="higgsMassValue" for="higgsMassInput">0.50</output></div>
+                        <div class="scale-row sub" id="higgs-quench-row" hidden><label for="quenchInput">quench time</label><input type="range" class="scale" id="quenchInput" min="1" max="3" step="0.01" value="2.08" style="--ink: var(--ink-sap)"><output id="quenchValue" for="quenchInput">120</output></div>
+                        <label class="tick" for="dilaton-toggle" style="--ink: var(--ink-indigo)"><input type="checkbox" id="dilaton-toggle"><span class="tick-frame" data-mark="dilaton"></span><span class="tick-name">Dilaton</span><button type="button" class="info-trigger law" data-info="dilaton" aria-label="Dilaton info">gq²∇χ</button></label>
+                        <div class="scale-row sub" id="dilaton-sliders" hidden><label for="dilatonMassInput">mass</label><input type="range" class="scale" id="dilatonMassInput" min="0.01" max="0.10" step="0.01" value="0.05" style="--ink: var(--ink-indigo)"><output id="dilatonMassValue" for="dilatonMassInput">0.05</output></div>
+                        <label class="tick sub" for="fieldDampingToggle" id="field-damping-group" hidden><input type="checkbox" id="fieldDampingToggle" checked><span class="tick-frame" data-mark="damping"></span><span class="tick-name">Damping</span><button type="button" class="info-trigger law" data-info="fieldExcitation" aria-label="Field excitation info">2m<sub>H</sub>, g·m<sub>χ</sub></button></label>
                     </section>
                 </div>
 
@@ -406,64 +402,64 @@
                 <!-- ── World: which world, what goes in it, its edges and its universe ── -->
                 <div class="tab-panel active" id="tab-world" role="tabpanel">
                     <section class="panel-section">
-                        <div class="worlds" id="world-list" role="group" aria-label="Worlds" data-i18n-aria="group.worlds"></div>
+                        <div class="worlds" id="world-list" role="group" aria-label="Worlds"></div>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label" data-i18n="group.nextBody">The next body</h2>
+                        <h2 class="group-label">The next body</h2>
                         <div class="next-body">
                             <svg id="next-body-glyph" viewBox="-28 -28 56 56" width="56" height="56" aria-hidden="true"></svg>
                             <div>
-                                <div class="scale-row"><label for="massInput" data-i18n="props.mass">mass</label><input type="range" class="scale" id="massInput" min="0.05" max="5" step="0.05" value="1" style="--ink: var(--ink-umber)"><output id="massValue" for="massInput">1.00</output></div>
-                                <div class="scale-row"><label for="chargeInput" data-i18n="props.charge">charge</label><input type="range" class="scale" id="chargeInput" min="-5" max="5" step="0.1" value="0" style="--ink: var(--ink-prussian)"><output id="chargeValue" for="chargeInput">0.00</output></div>
-                                <div class="scale-row"><label for="spinInput" data-i18n="props.spin">spin</label><input type="range" class="scale" id="spinInput" min="-0.99" max="0.99" step="0.01" value="0" style="--ink: var(--ink-violet)"><output id="spinValue" for="spinInput">0.00c</output></div>
+                                <div class="scale-row"><label for="massInput">mass</label><input type="range" class="scale" id="massInput" min="0.05" max="5" step="0.05" value="1" style="--ink: var(--ink-umber)"><output id="massValue" for="massInput">1.00</output></div>
+                                <div class="scale-row"><label for="chargeInput">charge</label><input type="range" class="scale" id="chargeInput" min="-5" max="5" step="0.1" value="0" style="--ink: var(--ink-prussian)"><output id="chargeValue" for="chargeInput">0.00</output></div>
+                                <div class="scale-row"><label for="spinInput">spin</label><input type="range" class="scale" id="spinInput" min="-0.99" max="0.99" step="0.01" value="0" style="--ink: var(--ink-violet)"><output id="spinValue" for="spinInput">0.00c</output></div>
                             </div>
                         </div>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label"><span><span data-i18n="group.bodies">Bodies</span> <button class="info-trigger" data-info="collision" aria-label="Collision modes info" data-i18n-aria="sim.collisionAria">?</button></span></h2>
-                        <div class="field-row"><span class="field-k" data-i18n="sim.collision">Collisions</span>
-                            <div class="choice" id="collision-choice" role="group" aria-label="Collisions" data-i18n-aria="sim.collision">
-                                <button type="button" data-value="pass" aria-pressed="true" data-i18n="sim.collision.pass">pass</button>
-                                <button type="button" data-value="merge" aria-pressed="false" data-i18n="sim.collision.merge">merge</button>
-                                <button type="button" data-value="bounce" aria-pressed="false" data-i18n="sim.collision.bounce">bounce</button>
+                        <h2 class="group-label"><span><span>Bodies</span> <button class="info-trigger" data-info="collision" aria-label="Collision modes info">?</button></span></h2>
+                        <div class="field-row"><span class="field-k">Collisions</span>
+                            <div class="choice" id="collision-choice" role="group" aria-label="Collisions">
+                                <button type="button" data-value="pass" aria-pressed="true">pass</button>
+                                <button type="button" data-value="merge" aria-pressed="false">merge</button>
+                                <button type="button" data-value="bounce" aria-pressed="false">bounce</button>
                             </div>
                         </div>
-                        <div class="scale-row" id="friction-group" hidden><label for="frictionInput" data-i18n="sim.bounceFriction">friction</label><input type="range" class="scale" id="frictionInput" min="0" max="1" step="0.01" value="0.4" style="--ink: var(--text-muted)"><output id="frictionValue" for="frictionInput">0.40</output></div>
-                        <label class="tick" for="blackhole-toggle" style="--ink: var(--text)"><input type="checkbox" id="blackhole-toggle"><span class="tick-frame" data-mark="hole"></span><span class="tick-name" data-i18n="physics.blackhole">Black holes</span><button type="button" class="info-trigger law" data-info="blackhole" aria-label="Black hole info" data-i18n-aria="physics.blackholeAria">Kerr–Newman</button></label>
+                        <div class="scale-row" id="friction-group" hidden><label for="frictionInput">friction</label><input type="range" class="scale" id="frictionInput" min="0" max="1" step="0.01" value="0.4" style="--ink: var(--text-muted)"><output id="frictionValue" for="frictionInput">0.40</output></div>
+                        <label class="tick" for="blackhole-toggle" style="--ink: var(--text)"><input type="checkbox" id="blackhole-toggle"><span class="tick-frame" data-mark="hole"></span><span class="tick-name">Black holes</span><button type="button" class="info-trigger law" data-info="blackhole" aria-label="Black hole info">Kerr–Newman</button></label>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label"><span><span data-i18n="group.edges">Edges</span> <button class="info-trigger" data-info="topology" aria-label="Topology info" data-i18n-aria="sim.topologyAria">?</button></span></h2>
-                        <div class="edges" id="edge-choice" role="group" aria-label="Edges" data-i18n-aria="group.edges">
-                            <button type="button" class="edge" data-value="open" aria-pressed="true"><span class="edge-glyph" data-edge="open"></span><span data-i18n="edge.open">open</span></button>
-                            <button type="button" class="edge" data-value="wall" aria-pressed="false"><span class="edge-glyph" data-edge="wall"></span><span data-i18n="edge.wall">wall</span></button>
-                            <button type="button" class="edge" data-value="torus" aria-pressed="false"><span class="edge-glyph" data-edge="torus"></span><span data-i18n="edge.torus">torus</span></button>
-                            <button type="button" class="edge" data-value="klein" aria-pressed="false"><span class="edge-glyph" data-edge="klein"></span><span data-i18n="edge.klein">Klein</span></button>
-                            <button type="button" class="edge" data-value="rp2" aria-pressed="false"><span class="edge-glyph" data-edge="rp2"></span><span data-i18n="edge.rp2">RP²</span></button>
+                        <h2 class="group-label"><span><span>Edges</span> <button class="info-trigger" data-info="topology" aria-label="Topology info">?</button></span></h2>
+                        <div class="edges" id="edge-choice" role="group" aria-label="Edges">
+                            <button type="button" class="edge" data-value="open" aria-pressed="true"><span class="edge-glyph" data-edge="open"></span><span>open</span></button>
+                            <button type="button" class="edge" data-value="wall" aria-pressed="false"><span class="edge-glyph" data-edge="wall"></span><span>wall</span></button>
+                            <button type="button" class="edge" data-value="torus" aria-pressed="false"><span class="edge-glyph" data-edge="torus"></span><span>torus</span></button>
+                            <button type="button" class="edge" data-value="klein" aria-pressed="false"><span class="edge-glyph" data-edge="klein"></span><span>Klein</span></button>
+                            <button type="button" class="edge" data-value="rp2" aria-pressed="false"><span class="edge-glyph" data-edge="rp2"></span><span>RP²</span></button>
                         </div>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label"><span><span data-i18n="group.universe">Universe</span> <button class="info-trigger" data-info="expansion" aria-label="Expansion info" data-i18n-aria="sim.expansionAria">?</button></span></h2>
-                        <div class="choice" id="universe-choice" role="group" aria-label="Universe" data-i18n-aria="group.universe">
-                            <button type="button" data-value="static" aria-pressed="true" data-i18n="universe.static">static</button>
-                            <button type="button" data-value="expanding" aria-pressed="false" data-i18n="universe.expanding">expanding</button>
+                        <h2 class="group-label"><span><span>Universe</span> <button class="info-trigger" data-info="expansion" aria-label="Expansion info">?</button></span></h2>
+                        <div class="choice" id="universe-choice" role="group" aria-label="Universe">
+                            <button type="button" data-value="static" aria-pressed="true">static</button>
+                            <button type="button" data-value="expanding" aria-pressed="false">expanding</button>
                         </div>
                         <div class="universe-more" id="cosmo-schedule-group" hidden>
-                            <select id="cosmo-schedule" class="sim-select" aria-label="Expansion history" data-i18n-aria="cosmo.schedule">
-                                <option value="0" data-i18n="cosmo.friedmann" selected>Friedmann</option>
-                                <option value="1" data-i18n="cosmo.desitter">de Sitter</option>
-                                <option value="2" data-i18n="cosmo.matter">Matter, a ∝ t^(2/3)</option>
-                                <option value="3" data-i18n="cosmo.radiation">Radiation, a ∝ t^(1/2)</option>
-                                <option value="4" data-i18n="cosmo.lcdm">ΛCDM</option>
+                            <select id="cosmo-schedule" class="sim-select" aria-label="Expansion history">
+                                <option value="0" selected>Friedmann</option>
+                                <option value="1">de Sitter</option>
+                                <option value="2">Matter, a ∝ t^(2/3)</option>
+                                <option value="3">Radiation, a ∝ t^(1/2)</option>
+                                <option value="4">ΛCDM</option>
                             </select>
-                            <div class="scale-row"><label for="hubbleInput" id="hubbleLabel" data-i18n="sim.hubbleVacuum">vacuum H_Λ</label><input type="range" class="scale" id="hubbleInput" min="-4" max="-0.3" step="0.01" value="-2" style="--ink: var(--text-muted)"><output id="hubbleValue" for="hubbleInput">0.0100</output></div>
-                            <label class="tick" for="comovingToggle"><input type="checkbox" id="comovingToggle"><span class="tick-frame" data-mark="comoving"></span><span class="tick-name" data-i18n="cosmo.comoving">Comoving view</span></label>
+                            <div class="scale-row"><label for="hubbleInput" id="hubbleLabel">vacuum H_Λ</label><input type="range" class="scale" id="hubbleInput" min="-4" max="-0.3" step="0.01" value="-2" style="--ink: var(--text-muted)"><output id="hubbleValue" for="hubbleInput">0.0100</output></div>
+                            <label class="tick" for="comovingToggle"><input type="checkbox" id="comovingToggle"><span class="tick-frame" data-mark="comoving"></span><span class="tick-name">Comoving view</span></label>
                         </div>
                     </section>
                     <section class="panel-section">
-                        <h2 class="group-label"><span><span data-i18n="group.external">Applied fields</span> <button class="info-trigger" data-info="external" aria-label="External fields info" data-i18n-aria="ext.aria">?</button></span></h2>
+                        <h2 class="group-label"><span><span>Applied fields</span> <button class="info-trigger" data-info="external" aria-label="External fields info">?</button></span></h2>
                         <div class="pads">
-                            <div class="pad-wrap"><svg class="pad" id="extGravityPad" tabindex="0" role="slider" aria-label="Uniform gravity" data-i18n-aria="ext.gravity" viewBox="-36 -36 72 72" width="72" height="72"></svg><span class="pad-k"><i>g</i> <output id="extGravityValue">none</output></span></div>
-                            <div class="pad-wrap"><svg class="pad" id="extElectricPad" tabindex="0" role="slider" aria-label="Uniform electric field" data-i18n-aria="ext.electric" viewBox="-36 -36 72 72" width="72" height="72"></svg><span class="pad-k"><i>E</i> <output id="extElectricValue">none</output></span></div>
+                            <div class="pad-wrap"><svg class="pad" id="extGravityPad" tabindex="0" role="slider" aria-label="Uniform gravity" viewBox="-36 -36 72 72" width="72" height="72"></svg><span class="pad-k"><i>g</i> <output id="extGravityValue">none</output></span></div>
+                            <div class="pad-wrap"><svg class="pad" id="extElectricPad" tabindex="0" role="slider" aria-label="Uniform electric field" viewBox="-36 -36 72 72" width="72" height="72"></svg><span class="pad-k"><i>E</i> <output id="extElectricValue">none</output></span></div>
                         </div>
                         <div class="scale-row"><label for="extBzInput"><i>B</i><sub>z</sub> <span class="bz-ends">⊙ ⊗</span></label><input type="range" class="scale" id="extBzInput" min="-1.5" max="1.5" step="0.01" value="0" style="--ink: var(--ink-verdigris)"><output id="extBzValue" for="extBzInput">0.00</output></div>
                     </section>
@@ -472,49 +468,49 @@
                 <!-- ── Measure: the numbers ── -->
                 <div class="tab-panel" id="tab-measure" role="tabpanel">
                     <section class="panel-section" aria-live="polite">
-                        <h2 class="group-label"><span><span data-i18n="group.energy">Energy</span> <button class="info-trigger" data-info="energy" aria-label="Energy info" data-i18n-aria="stats.energyAria">?</button></span></h2>
-                        <div class="stat-row"><span class="stat-label" data-i18n="stats.totalEnergy">Total</span><span class="stat-value"><span id="totalE">0</span><svg class="spark" id="spark-energy" width="64" height="14" aria-hidden="true"></svg></span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.massE">Rest mass</span><span class="stat-value" id="massE">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.linearKE">Kinetic</span><span class="stat-value" id="linearKE">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.angularKE">Spin</span><span class="stat-value" id="spinKE">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.potential">Potential</span><span class="stat-value" id="potentialE">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.field">Field</span><span class="stat-value" id="fieldE">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.radiated">Radiated</span><span class="stat-value" id="radiatedE">0</span></div>
-                        <div class="stat-row stat-sub" id="expansion-work-row" hidden><span class="stat-label" data-i18n="stats.expansionWork">Redshift and expansion work</span><span class="stat-value" id="expansionWork">0</span></div>
-                        <div class="stat-row stat-sub" id="agent-work-row" hidden><span class="stat-label" data-i18n="stats.agentWork">Work by prescribed motion</span><span class="stat-value" id="agentWork">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.drift">Drift</span><span class="stat-value" id="energyDrift">+0.00%</span></div>
+                        <h2 class="group-label"><span><span>Energy</span> <button class="info-trigger" data-info="energy" aria-label="Energy info">?</button></span></h2>
+                        <div class="stat-row"><span class="stat-label">Total</span><span class="stat-value"><span id="totalE">0</span><svg class="spark" id="spark-energy" width="64" height="14" aria-hidden="true"></svg></span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Rest mass</span><span class="stat-value" id="massE">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Kinetic</span><span class="stat-value" id="linearKE">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Spin</span><span class="stat-value" id="spinKE">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Potential</span><span class="stat-value" id="potentialE">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Field</span><span class="stat-value" id="fieldE">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Radiated</span><span class="stat-value" id="radiatedE">0</span></div>
+                        <div class="stat-row stat-sub" id="expansion-work-row" hidden><span class="stat-label">Redshift and expansion work</span><span class="stat-value" id="expansionWork">0</span></div>
+                        <div class="stat-row stat-sub" id="agent-work-row" hidden><span class="stat-label">Work by prescribed motion</span><span class="stat-value" id="agentWork">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Drift</span><span class="stat-value" id="energyDrift">+0.00%</span></div>
                     </section>
                     <section class="panel-section" aria-live="polite">
-                        <h2 class="group-label"><span><span data-i18n="group.conserved">Momentum and angular momentum</span> <button class="info-trigger" data-info="conserved" aria-label="Conserved quantities info" data-i18n-aria="stats.conservedAria">?</button></span></h2>
-                        <div class="stat-row"><span class="stat-label" data-i18n="stats.momentum">Momentum |P|</span><span class="stat-value"><span id="momentum">0</span><svg class="spark" id="spark-momentum" width="64" height="14" aria-hidden="true"></svg></span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.particleMom">Bodies</span><span class="stat-value" id="particleMom">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.fieldMom">Field</span><span class="stat-value" id="fieldMom">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.radiatedMom">Radiated</span><span class="stat-value" id="radiatedMom">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.drift">Drift</span><span class="stat-value" id="momentumDrift">+0.00%</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="stats.angularMom">Angular momentum L</span><span class="stat-value"><span id="angularMomentum">0</span><svg class="spark" id="spark-angmom" width="64" height="14" aria-hidden="true"></svg></span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.orbital">Orbital</span><span class="stat-value" id="orbitalAngMom">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.spin">Spin</span><span class="stat-value" id="spinAngMom">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label" data-i18n="stats.drift">Drift</span><span class="stat-value" id="angMomDrift">+0.00%</span></div>
-                        <div class="stat-row"><span class="stat-label"><span data-i18n="stats.forceSum">Forces summed</span> <button class="info-trigger" data-info="barneshut" aria-label="Force summation info" data-i18n-aria="stats.forceSumAria">?</button></span><span class="stat-value" id="force-sum">pairwise</span></div>
+                        <h2 class="group-label"><span><span>Momentum and angular momentum</span> <button class="info-trigger" data-info="conserved" aria-label="Conserved quantities info">?</button></span></h2>
+                        <div class="stat-row"><span class="stat-label">Momentum |P|</span><span class="stat-value"><span id="momentum">0</span><svg class="spark" id="spark-momentum" width="64" height="14" aria-hidden="true"></svg></span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Bodies</span><span class="stat-value" id="particleMom">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Field</span><span class="stat-value" id="fieldMom">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Radiated</span><span class="stat-value" id="radiatedMom">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Drift</span><span class="stat-value" id="momentumDrift">+0.00%</span></div>
+                        <div class="stat-row"><span class="stat-label">Angular momentum L</span><span class="stat-value"><span id="angularMomentum">0</span><svg class="spark" id="spark-angmom" width="64" height="14" aria-hidden="true"></svg></span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Orbital</span><span class="stat-value" id="orbitalAngMom">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Spin</span><span class="stat-value" id="spinAngMom">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Drift</span><span class="stat-value" id="angMomDrift">+0.00%</span></div>
+                        <div class="stat-row"><span class="stat-label"><span>Forces summed</span> <button class="info-trigger" data-info="barneshut" aria-label="Force summation info">?</button></span><span class="stat-value" id="force-sum">pairwise</span></div>
                     </section>
                     <section class="panel-section" id="selected-particle-section">
-                        <h2 class="group-label" data-i18n="group.details">The red body</h2>
+                        <h2 class="group-label">The red body</h2>
                         <p class="panel-hint" id="particle-hint">—</p>
                         <div id="particle-details" hidden>
                             <div class="specimen">
                                 <svg id="sel-glyph" viewBox="-22 -22 44 44" width="44" height="44" aria-hidden="true"></svg>
                                 <div>
-                                    <div class="stat-row"><span class="stat-label" data-i18n="particle.mass">Mass</span><span class="stat-value" id="sel-mass">—</span></div>
-                                    <div class="stat-row"><span class="stat-label" data-i18n="particle.charge">Charge</span><span class="stat-value" id="sel-charge">—</span></div>
-                                    <div class="stat-row"><span class="stat-label" data-i18n="particle.spin">Rim speed</span><span class="stat-value" id="sel-spin">—</span></div>
+                                    <div class="stat-row"><span class="stat-label">Mass</span><span class="stat-value" id="sel-mass">—</span></div>
+                                    <div class="stat-row"><span class="stat-label">Charge</span><span class="stat-value" id="sel-charge">—</span></div>
+                                    <div class="stat-row"><span class="stat-label">Rim speed</span><span class="stat-value" id="sel-spin">—</span></div>
                                 </div>
                             </div>
-                            <div class="stat-row"><span class="stat-label" data-i18n="particle.speed">Speed</span><span class="stat-value" id="sel-speed">—</span></div>
-                            <div class="stat-row"><span class="stat-label" data-i18n="particle.gamma">γ</span><span class="stat-value" id="sel-gamma">—</span></div>
-                            <div class="stat-row"><span class="stat-label" data-i18n="particle.tau">Clock τ</span><span class="stat-value" id="sel-tau">—</span></div>
-                            <div class="stat-row"><span class="stat-label" data-i18n="particle.lapse">Rate dτ/dt</span><span class="stat-value" id="sel-lapse">—</span></div>
+                            <div class="stat-row"><span class="stat-label">Speed</span><span class="stat-value" id="sel-speed">—</span></div>
+                            <div class="stat-row"><span class="stat-label">γ</span><span class="stat-value" id="sel-gamma">—</span></div>
+                            <div class="stat-row"><span class="stat-label">Clock τ</span><span class="stat-value" id="sel-tau">—</span></div>
+                            <div class="stat-row"><span class="stat-label">Rate dτ/dt</span><span class="stat-value" id="sel-lapse">—</span></div>
                             <div id="force-breakdown">
-                                <div class="stat-row"><span class="stat-label" data-i18n="particle.force">Force |F|</span><span class="stat-value" id="sel-force">—</span></div>
+                                <div class="stat-row"><span class="stat-label">Force |F|</span><span class="stat-value" id="sel-force">—</span></div>
                                 <div class="force-row" id="fb-gravity" hidden style="--ink: var(--ink-umber)"><span class="stat-label">F<sub>G</sub> = m<sub>1</sub>m<sub>2</sub>/r²</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-gravity-val">0</span></div>
                                 <div class="force-row" id="fb-coulomb" hidden style="--ink: var(--ink-prussian)"><span class="stat-label">F<sub>C</sub> = q<sub>1</sub>q<sub>2</sub>/r²</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-coulomb-val">0</span></div>
                                 <div class="force-row" id="fb-magnetic" hidden style="--ink: var(--ink-verdigris)"><span class="stat-label">F<sub>B</sub> = q(v×B)</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-magnetic-val">0</span></div>
@@ -530,49 +526,49 @@
                         </div>
                     </section>
                     <section class="panel-section" id="phase-plot-section" hidden>
-                        <h2 class="group-label" data-i18n="group.phaseSpace">Phase space</h2>
+                        <h2 class="group-label">Phase space</h2>
                         <div id="phase-plot-container"></div>
                     </section>
                     <section class="panel-section" id="eff-pot-section" hidden>
-                        <h2 class="group-label" data-i18n="group.effPotential">Effective potential</h2>
+                        <h2 class="group-label">Effective potential</h2>
                         <div id="eff-pot-container"></div>
                     </section>
                     <section class="panel-section" id="frame-readout" hidden>
-                        <h2 class="group-label" data-i18n="group.observerReadout">The observer</h2>
-                        <div class="stat-row"><span class="stat-label" data-i18n="frame.observerSpeed">Speed</span><span class="stat-value" id="frame-speed">—</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="frame.gamma">γ</span><span class="stat-value" id="frame-gamma">—</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="frame.now">Now</span><span class="stat-value" id="frame-now">—</span></div>
-                        <div class="stat-row" id="frame-radar-row" hidden><span class="stat-label" data-i18n="frame.radar">Red body by radar</span><span class="stat-value" id="frame-radar">—</span></div>
-                        <p class="panel-hint" id="frame-extrapolated" data-i18n="frame.extrapolated" hidden>Partly extrapolated</p>
+                        <h2 class="group-label">The observer</h2>
+                        <div class="stat-row"><span class="stat-label">Speed</span><span class="stat-value" id="frame-speed">—</span></div>
+                        <div class="stat-row"><span class="stat-label">γ</span><span class="stat-value" id="frame-gamma">—</span></div>
+                        <div class="stat-row"><span class="stat-label">Now</span><span class="stat-value" id="frame-now">—</span></div>
+                        <div class="stat-row" id="frame-radar-row" hidden><span class="stat-label">Red body by radar</span><span class="stat-value" id="frame-radar">—</span></div>
+                        <p class="panel-hint" id="frame-extrapolated" hidden>Partly extrapolated</p>
                     </section>
                     <section class="panel-section" id="cosmo-section" aria-live="polite" hidden>
-                        <h2 class="group-label"><span><span data-i18n="group.cosmology">Expansion</span> <button class="info-trigger" data-info="expansion" aria-label="Expansion info" data-i18n-aria="sim.expansionAria">?</button></span></h2>
-                        <div class="stat-row"><span class="stat-label" data-i18n="cosmo.scaleFactor">Scale factor a</span><span class="stat-value" id="cosmo-a">1</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="cosmo.hubbleRate">Hubble rate H</span><span class="stat-value" id="cosmo-H">0</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="cosmo.hubbleRadius">Hubble radius c/H</span><span class="stat-value" id="cosmo-rH">∞</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="cosmo.eventHorizon">Event horizon</span><span class="stat-value" id="cosmo-rE">∞</span></div>
-                        <div class="stat-row" id="cosmo-rho-row" hidden><span class="stat-label" data-i18n="cosmo.density">Mean density ρ̄</span><span class="stat-value" id="cosmo-rho">0</span></div>
-                        <canvas id="cosmo-plot" class="cosmo-plot" role="img" aria-label="Scale factor and Hubble rate over time" data-i18n-aria="cosmo.plotAria"></canvas>
+                        <h2 class="group-label"><span><span>Expansion</span> <button class="info-trigger" data-info="expansion" aria-label="Expansion info">?</button></span></h2>
+                        <div class="stat-row"><span class="stat-label">Scale factor a</span><span class="stat-value" id="cosmo-a">1</span></div>
+                        <div class="stat-row"><span class="stat-label">Hubble rate H</span><span class="stat-value" id="cosmo-H">0</span></div>
+                        <div class="stat-row"><span class="stat-label">Hubble radius c/H</span><span class="stat-value" id="cosmo-rH">∞</span></div>
+                        <div class="stat-row"><span class="stat-label">Event horizon</span><span class="stat-value" id="cosmo-rE">∞</span></div>
+                        <div class="stat-row" id="cosmo-rho-row" hidden><span class="stat-label">Mean density ρ̄</span><span class="stat-value" id="cosmo-rho">0</span></div>
+                        <canvas id="cosmo-plot" class="cosmo-plot" role="img" aria-label="Scale factor and Hubble rate over time"></canvas>
                     </section>
                     <section class="panel-section" id="quench-section" aria-live="polite" hidden>
-                        <h2 class="group-label"><span><span data-i18n="group.quench">Quench</span> <button class="info-trigger" data-info="higgs" aria-label="Higgs field info" data-i18n-aria="force.higgsAria">?</button></span></h2>
-                        <div class="stat-row"><span class="stat-label" data-i18n="quench.epsilon">Quench parameter ε</span><span class="stat-value" id="quench-eps">−1.00</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="quench.ordered">Ordered</span><span class="stat-value" id="quench-ordered">0%</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="quench.formed">Wall per area, as formed</span><span class="stat-value" id="quench-formed">—</span></div>
-                        <div class="stat-row"><span class="stat-label" data-i18n="quench.walls">Wall per area, now</span><span class="stat-value" id="quench-walls">—</span></div>
+                        <h2 class="group-label"><span><span>Quench</span> <button class="info-trigger" data-info="higgs" aria-label="Higgs field info">?</button></span></h2>
+                        <div class="stat-row"><span class="stat-label">Quench parameter ε</span><span class="stat-value" id="quench-eps">−1.00</span></div>
+                        <div class="stat-row"><span class="stat-label">Ordered</span><span class="stat-value" id="quench-ordered">0%</span></div>
+                        <div class="stat-row"><span class="stat-label">Wall length per area, as formed</span><span class="stat-value" id="quench-formed">—</span></div>
+                        <div class="stat-row"><span class="stat-label">Wall length per area, now</span><span class="stat-value" id="quench-walls">—</span></div>
                     </section>
                     <section class="panel-section" id="lens-curve-group" hidden>
-                        <h2 class="group-label" data-i18n="group.backdropStar">The backdrop star</h2>
-                        <div class="stat-row"><span class="stat-label" data-i18n="lens.magnification">Magnification μ</span><span class="stat-value" id="lens-mu">—</span></div>
-                        <canvas id="lens-curve" class="cosmo-plot" role="img" aria-label="Microlensing light curve" data-i18n-aria="lens.curveAria"></canvas>
+                        <h2 class="group-label">The backdrop star</h2>
+                        <div class="stat-row"><span class="stat-label">Magnification μ</span><span class="stat-value" id="lens-mu">—</span></div>
+                        <canvas id="lens-curve" class="cosmo-plot" role="img" aria-label="Microlensing light curve"></canvas>
                     </section>
                 </div>
             </div>
         </div>
         <div class="margin-foot">
-            <button id="clearBtn" class="text-btn" type="button" title="Reset (R)" data-i18n="topbar.reset" data-i18n-aria="topbar.resetAria">Reset</button>
-            <button id="saveBtn" class="text-btn" type="button" title="Quick save (Ctrl+S)" data-i18n="topbar.saveShort" data-i18n-title="topbar.save" data-i18n-aria="topbar.saveAria">Save</button>
-            <button id="loadBtn" class="text-btn" type="button" title="Quick load (Ctrl+L)" data-i18n="topbar.loadShort" data-i18n-title="topbar.load" data-i18n-aria="topbar.loadAria">Load</button>
+            <button id="clearBtn" class="text-btn" type="button" title="Reset (R)" aria-label="Reset simulation">Reset</button>
+            <button id="saveBtn" class="text-btn" type="button" title="Quick save (Ctrl+S)" aria-label="Quick save">Save</button>
+            <button id="loadBtn" class="text-btn" type="button" title="Quick load (Ctrl+L)" aria-label="Quick load">Load</button>
         </div>
     </aside>
 
@@ -580,44 +576,44 @@
     <div id="reference-overlay" class="sim-overlay" hidden>
         <div class="sim-overlay-panel glass">
             <div class="stats-header">
-                <h2 id="reference-title" class="stats-title" data-i18n="controls.referenceTitle">Reference</h2>
-                <button id="reference-close" class="tool-btn" aria-label="Close reference" data-i18n-aria="controls.referenceClose" data-icon="close" data-icon-size="16"></button>
+                <h2 id="reference-title" class="stats-title">Reference</h2>
+                <button id="reference-close" class="tool-btn" aria-label="Close reference" data-icon="close" data-icon-size="16"></button>
             </div>
             <div id="reference-body" class="sim-overlay-body scrollbar-thin"></div>
         </div>
     </div>
 
     <details class="edu-content">
-      <summary data-i18n="edu.summary">About this simulation</summary>
+      <summary>About this simulation</summary>
       <article>
-        <h2 data-i18n="edu.h.what">What is Worldline?</h2>
-        <p data-i18n="edu.p.what">Worldline is a real-time N-body simulator for gravity, electromagnetism, scalar fields, and relativistic corrections. Large Newtonian scenes sum their forces with a Barnes–Hut tree, while grid fields and correction terms run in dedicated passes. A Boris integrator advances the particle state with adaptive substeps.</p>
-        <h3 data-i18n="edu.h.physics">Physics</h3>
-        <p data-i18n="edu.p.physics">Eleven force and correction families are exposed: Newtonian gravity, gravitomagnetism (frame-dragging), Coulomb electrostatics, the magnetic Lorentz force, Yukawa interaction, Higgs field coupling, dilaton field coupling, cosmological expansion as a slice of an FRW universe, near-zone post-Newtonian gravity, spin-orbit coupling, and radiation reaction. The controls enforce dependencies between coupled mechanisms.</p>
-        <h3 data-i18n="edu.h.fields">Scalar fields</h3>
-        <p data-i18n="edu.p.fields">Two scalar fields — Higgs and dilaton — live on a PQS grid with C² interpolation. The Higgs field modulates particle mass through its local vacuum expectation value, while the dilaton field couples to charge. Both evolve via Störmer-Verlet integration and exert gradient forces on particles.</p>
-        <h3 data-i18n="edu.h.worlds">Two worlds</h3>
-        <p data-i18n="edu.p.worlds">Worldline opens on one of two worlds, listed in the World tab. The lab is flat spacetime under every law but expansion. It opens on eight charges of both signs gyrating in crossed electric and magnetic fields: they drift at E/B while they trace helices in spacetime and shed synchrotron light. The cosmos is gravity and the Higgs field on a torus. It opens on the field in its symmetric phase as its mass term is quenched through the symmetry-breaking transition, so domains of +v and −v freeze out with walls between them, fewer the slower the quench (the Kibble–Zurek mechanism); expansion can be switched on there. Either opening is only a start: every law, body and field is yours to change, and Reset empties the scene and keeps the world.</p>
-    <h3 data-i18n="edu.h.frames">Frames</h3>
-    <p data-i18n="edu.p.frames">The view can be drawn for observers other than the lab: a moving observer at a chosen speed and direction, the zero-momentum frame, the selected body's rest frame, a frame rotating at a chosen rate, or free fall. Worldline records every body's world line and redraws the scene on the observer's surface of simultaneity, so in a boosted frame moving rulers contract, clocks synchronized in the lab disagree across the view, and a fast wheel can be followed in its own rest frame, where it is round. The observer's present is set far enough into the lab's past that everything shown has already been computed, and the Measure tab reports how far behind the lab it is. A background grid of rulers at rest in the lab contracts and shears with the observer, and tilted into spacetime the same world lines are drawn in the observer's coordinates.</p>
-    <h3 data-i18n="edu.h.expansion">Cosmological expansion</h3>
-    <p data-i18n="edu.p.expansion">With expansion on, the periodic domain becomes a slice of an expanding Friedmann–Robertson–Walker universe. Bodies at rest keep their comoving positions while the space between them grows; peculiar momenta and photon energies fall as 1/a; scalar fields feel Hubble friction; and bound systems keep their size. The history can be imposed (de Sitter, matter, radiation, ΛCDM) or follow from the universe's own contents through the Friedmann equation, with matter, radiation and field energy each diluting at its own rate. Signals travel on light cones that are straight in comoving coordinates and conformal time, and because Maxwell's equations are conformally invariant a charge's Liénard–Wiechert field stays exact, its radiation dimmed by the redshift. The Measure tab shows the scale factor, the Hubble rate, the Hubble radius and the event horizon, and books the energy the expansion takes or gives as its own line, so the energy drift still measures numerical error. An dilaton field frozen by Hubble friction starts oscillating once the Hubble rate falls below its mass and then dilutes like cold matter (misalignment), and a Higgs field quenched through its symmetry-breaking transition freezes into domains, and a slower quench leaves fewer walls between them: the Kibble–Zurek mechanism (Kibble, 1976; Zurek, 1985).</p>
-    <h3 data-i18n="edu.h.lensing">Gravitational lensing</h3>
-    <p data-i18n="edu.p.lensing">With gravity on, the rulers are a backdrop far behind the plane, seen through the bodies' masses as a thin gravitational lens. Each pixel shows the backdrop where its ray came from, β = θ − α(θ), with the deflection α summed from every body's two-dimensional logarithmic potential; a lone mass bends the rulers into an Einstein ring of radius √(4MD), where D sets how far behind the plane the backdrop lies. A backdrop star can be placed in the sheet: its images appear as arcs and rings, and its magnification, measured by shooting a ray through every cell of the view, traces a microlensing light curve as a mass drifts past it, (u² + 2)/(u√(u² + 4)) for a single lens (Paczyński, 1986). The thin-lens approximation has no black-hole shadow, so the photon-capture disk around a black hole is drawn as an imposed overlay.</p>
-    <h3 data-i18n="edu.h.gm">Gravitomagnetism and frame-dragging</h3>
-    <p data-i18n="edu.p.gm">Gravitomagnetism is the gravitational analogue of the magnetic force. In Worldline, a spinning mass's gravitomagnetic field changes nearby trajectories and drags frames, and the pull of moving masses is in the near-zone metric. It comes with Relativity: switch Mechanics between Newton and relativity to watch the velocity- and spin-dependent effects appear.</p>
-    <h3 data-i18n="edu.h.bh">Black hole physics</h3>
-    <p data-i18n="edu.p.bh">In black hole mode, particles use a Kerr-Newman-inspired effective radius characterized by mass, charge, and spin. Sub-extremal parameters use the usual outer-horizon formula; super-extremal toy inputs are clamped rather than modeled as physical naked singularities. Under Relativity, gravity near a hole is the same near-zone metric as everywhere else, so orbits plunge inside the innermost stable orbit as in general relativity, and particles are swallowed on contact with the horizon. Hawking radiation causes evaporation at a rate determined by the Kerr-Newman temperature — smaller black holes radiate faster, leading to runaway evaporation. Charged black holes also undergo Schwinger discharge: the intense electric field near the effective horizon tears electron-positron pairs from the vacuum, with one lepton escaping and the other falling back in. Each event reduces the black hole's charge by one quantized unit, driving it toward neutrality. Overcharged toy black holes shed same-sign leptons in quantized steps and clamp to the nearest allowed Kerr-Newman charge bound as a numerical backstop. Spinning black holes with the dilaton field enabled exhibit superradiance: when the horizon angular velocity exceeds the dilaton mass, the field extracts rotational energy and grows a scalar cloud around the black hole, spinning it down until the superradiance condition fails. All charges in the simulation are quantized in units of the charge quantum, ensuring discrete conservation across emission, decay, and discharge.</p>
-    <h3 data-i18n="edu.h.boris">Boris integrator</h3>
-    <p data-i18n="edu.p.boris">Worldline uses the Boris algorithm to integrate particle trajectories. It splits non-magnetic force application into half-kicks around a magnetic rotation, preserving phase-space volume for that core update. Adaptive substepping limits the timestep under high acceleration or cyclotron frequency.</p>
-    <h3 data-i18n="edu.h.access">Accessibility</h3>
-    <p data-i18n="edu.p.access">Worldline provides keyboard shortcuts, light and dark themes, labelled controls, and numerical readouts for conserved quantities and the selected body. The canvas contains continuous motion and world lines; under a reduced-motion preference the opening scene starts paused and already tilted, and anyone can pause, single-step, or reset to an empty scene.</p>
+        <h2>What is Worldline?</h2>
+        <p>Worldline is a real-time N-body simulator for gravity, electromagnetism, scalar fields, and relativistic corrections. Large Newtonian scenes sum their forces with a Barnes–Hut tree, while grid fields and correction terms run in dedicated passes. A Boris integrator advances the particle state with adaptive substeps.</p>
+        <h3>Physics</h3>
+        <p>Eleven force and correction families are exposed: Newtonian gravity, gravitomagnetism (frame-dragging), Coulomb electrostatics, the magnetic Lorentz force, Yukawa interaction, Higgs field coupling, dilaton field coupling, cosmological expansion as a slice of an FRW universe, near-zone post-Newtonian gravity, spin-orbit coupling, and radiation reaction. The controls enforce dependencies between coupled mechanisms.</p>
+        <h3>Scalar fields</h3>
+        <p>Two scalar fields — Higgs and dilaton — live on a PQS grid with C² interpolation. The Higgs field modulates particle mass through its local vacuum expectation value, while the dilaton field couples to charge. Both evolve via Störmer-Verlet integration and exert gradient forces on particles.</p>
+        <h3>Two worlds</h3>
+        <p>Worldline opens on one of two worlds, listed in the World tab. The lab is flat spacetime under every law but expansion. It opens on eight charges of both signs gyrating in crossed electric and magnetic fields: they drift at E/B while they trace helices in spacetime and shed synchrotron light. The cosmos is gravity and the Higgs field on a torus. It opens on the field in its symmetric phase as its mass term is quenched through the symmetry-breaking transition, so domains of +v and −v freeze out with walls between them, fewer the slower the quench (the Kibble–Zurek mechanism); expansion can be switched on there. Either opening is only a start: every law, body and field is yours to change, and Reset empties the scene and keeps the world.</p>
+    <h3>Frames</h3>
+    <p>The view can be drawn for observers other than the lab: a moving observer at a chosen speed and direction, the zero-momentum frame, the selected body's rest frame, a frame rotating at a chosen rate, or free fall. Worldline records every body's world line and redraws the scene on the observer's surface of simultaneity, so in a boosted frame moving rulers contract, clocks synchronized in the lab disagree across the view, and a fast wheel can be followed in its own rest frame, where it is round. The observer's present is set far enough into the lab's past that everything shown has already been computed, and the Measure tab reports how far behind the lab it is. A background grid of rulers at rest in the lab contracts and shears with the observer, and tilted into spacetime the same world lines are drawn in the observer's coordinates.</p>
+    <h3>Cosmological expansion</h3>
+    <p>With expansion on, the periodic domain becomes a slice of an expanding Friedmann–Robertson–Walker universe. Bodies at rest keep their comoving positions while the space between them grows; peculiar momenta and photon energies fall as 1/a; scalar fields feel Hubble friction; and bound systems keep their size. The history can be imposed (de Sitter, matter, radiation, ΛCDM) or follow from the universe's own contents through the Friedmann equation, with matter, radiation and field energy each diluting at its own rate. Signals travel on light cones that are straight in comoving coordinates and conformal time, and because Maxwell's equations are conformally invariant a charge's Liénard–Wiechert field stays exact, its radiation dimmed by the redshift. The Measure tab shows the scale factor, the Hubble rate, the Hubble radius and the event horizon, and books the energy the expansion takes or gives as its own line, so the energy drift still measures numerical error. An dilaton field frozen by Hubble friction starts oscillating once the Hubble rate falls below its mass and then dilutes like cold matter (misalignment), and a Higgs field quenched through its symmetry-breaking transition freezes into domains, and a slower quench leaves fewer walls between them: the Kibble–Zurek mechanism (Kibble, 1976; Zurek, 1985).</p>
+    <h3>Gravitational lensing</h3>
+    <p>With gravity on, the rulers are a backdrop far behind the plane, seen through the bodies' masses as a thin gravitational lens. Each pixel shows the backdrop where its ray came from, β = θ − α(θ), with the deflection α summed from every body's two-dimensional logarithmic potential; a lone mass bends the rulers into an Einstein ring of radius √(4MD), where D sets how far behind the plane the backdrop lies. A backdrop star can be placed in the sheet: its images appear as arcs and rings, and its magnification, measured by shooting a ray through every cell of the view, traces a microlensing light curve as a mass drifts past it, (u² + 2)/(u√(u² + 4)) for a single lens (Paczyński, 1986). The thin-lens approximation has no black-hole shadow, so the photon-capture disk around a black hole is drawn as an imposed overlay.</p>
+    <h3>Gravitomagnetism and frame-dragging</h3>
+    <p>Gravitomagnetism is the gravitational analogue of the magnetic force. In Worldline, a spinning mass's gravitomagnetic field changes nearby trajectories and drags frames, and the pull of moving masses is in the near-zone metric. It comes with Relativity: switch Mechanics between Newton and relativity to watch the velocity- and spin-dependent effects appear.</p>
+    <h3>Black hole physics</h3>
+    <p>In black hole mode, particles use a Kerr-Newman-inspired effective radius characterized by mass, charge, and spin. Sub-extremal parameters use the usual outer-horizon formula; super-extremal toy inputs are clamped rather than modeled as physical naked singularities. Under Relativity, gravity near a hole is the same near-zone metric as everywhere else, so orbits plunge inside the innermost stable orbit as in general relativity, and particles are swallowed on contact with the horizon. Hawking radiation causes evaporation at a rate determined by the Kerr-Newman temperature — smaller black holes radiate faster, leading to runaway evaporation. Charged black holes also undergo Schwinger discharge near the effective horizon, with one lepton escaping and the other falling back in. Each event reduces the black hole’s charge by one quantized unit, driving it toward neutrality. Overcharged toy black holes shed same-sign leptons in quantized steps and clamp to the nearest allowed Kerr-Newman charge bound as a numerical backstop. Spinning black holes with the dilaton field enabled exhibit superradiance: when the horizon angular velocity exceeds the dilaton mass, the field extracts rotational energy and grows a scalar cloud around the black hole, spinning it down until the superradiance condition fails. All charges in the simulation are quantized in units of the charge quantum, ensuring discrete conservation across emission, decay, and discharge.</p>
+    <h3>Boris integrator</h3>
+    <p>Worldline uses the Boris algorithm to integrate particle trajectories. It splits non-magnetic force application into half-kicks around a magnetic rotation, preserving phase-space volume for that core update. Adaptive substepping limits the timestep under high acceleration or cyclotron frequency.</p>
+    <h3>Accessibility</h3>
+    <p>Worldline provides keyboard shortcuts, light and dark themes, labelled controls, and numerical readouts for conserved quantities and the selected body. The canvas contains continuous motion and world lines; under a reduced-motion preference the opening scene starts paused and already tilted, and anyone can pause, single-step, or reset to an empty scene.</p>
     <p><em>See also: <a href="/lumen">Lumen</a> for cellular energy simulations, <a href="/shoals">Shoals</a> for financial dynamics.</em></p>
-<h3 data-i18n="edu.h.outcomes">Learning outcomes</h3>
-<p data-i18n="edu.p.outcomes">After using Worldline, students should be able to: explain how gravitational and electromagnetic forces produce qualitatively different orbital dynamics; describe the role of the Barnes-Hut algorithm in reducing force computation from O(N²) to O(N log N); identify how relativistic corrections (the post-Newtonian metric, gravitomagnetism) modify Newtonian predictions at high velocities; distinguish between conservative and dissipative forces in phase-space evolution; describe how horizon capture, Hawking radiation, Schwinger discharge, and extremal charge shedding govern black hole evolution in the toy model; and explain how superradiance transfers angular momentum from a spinning black hole to a scalar field.</p>
-<h3 data-i18n="edu.h.prereq">Prerequisites</h3>
-<p data-i18n="edu.p.prereq">Familiarity with Newton's laws of motion and basic vector calculus. No prior knowledge of relativity or particle physics is required: each law's info tip gives its formula and what it does.</p>
-<h3 data-i18n="edu.h.refs">References</h3>
+<h3>Learning outcomes</h3>
+<p>After using Worldline, students should be able to: explain how gravitational and electromagnetic forces produce qualitatively different orbital dynamics; describe the role of the Barnes-Hut algorithm in reducing force computation from O(N²) to O(N log N); identify how relativistic corrections (the post-Newtonian metric, gravitomagnetism) modify Newtonian predictions at high velocities; distinguish between conservative and dissipative forces in phase-space evolution; describe how horizon capture, Hawking radiation, Schwinger discharge, and extremal charge shedding govern black hole evolution in the toy model; and explain how superradiance transfers angular momentum from a spinning black hole to a scalar field.</p>
+<h3>Prerequisites</h3>
+<p>Familiarity with Newton’s laws of motion and basic vector calculus. No prior knowledge of relativity or particle physics is required: each law’s info tip gives its formula and what it does.</p>
+<h3>References</h3>
 <p>J. Barnes and P. Hut, <a href="https://doi.org/10.1038/324446a0" target="_blank" rel="noopener">"A hierarchical O(N log N) force-calculation algorithm"</a> (1986). J. P. Boris, "Relativistic plasma simulation — optimization of a hybrid code" (1970). L. Verlet, <a href="https://doi.org/10.1103/PhysRev.159.98" target="_blank" rel="noopener">"Computer experiments on classical fluids"</a> (1967). J. Schwinger, <a href="https://doi.org/10.1103/PhysRev.82.664" target="_blank" rel="noopener">"On gauge invariance and vacuum polarization"</a> (1951).</p>
       </article>
     </details>

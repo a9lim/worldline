@@ -4,6 +4,7 @@
 // bars in their inks against the largest.
 import { DISPLAY_SCALE, EPSILON } from './config.js';
 import { bodyGlyph, sparkline } from './marks.js';
+import { t } from './strings.js';
 
 const SPARK_LEN = 120;   // readbacks a sparkline remembers
 const fmt = (v) => { v *= DISPLAY_SCALE; return Math.abs(v) > 999 ? v.toExponential(2) : v.toFixed(2); };
@@ -144,8 +145,7 @@ export default class StatsDisplay {
         // How the forces are summed (GPUPhysics._chooseForceSum: pairwise, or a tree past a count)
         const fs = sim._gpuPhysics?.forceSum, el = this.dom.forceSum;
         if (fs && el) {
-            const t = (k, fb) => (window._i18n ? window._i18n.t(k, fb) : fb);
-            _set(el, fs.tree || fs.nearTree ? t('stats.byTree', 'by tree, θ {t}').replace('{t}', fs.theta.toFixed(2)) : t('stats.pairwise', 'pairwise'));
+            _set(el, fs.tree || fs.nearTree ? t('stats.byTree').replace('{t}', fs.theta.toFixed(2)) : t('stats.pairwise'));
         }
     }
 

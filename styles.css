@@ -118,8 +118,6 @@ body.wl.margin-open { grid-template-columns: minmax(0, 1fr) var(--margin-w); }
     color: var(--text-muted);
 }
 
-:lang(ja) .scene-key-title { font-style: normal; font-weight: 500; letter-spacing: 0.1em; }
-
 .scene-key-row {
     display: flex;
     align-items: center;
@@ -741,12 +739,6 @@ kbd.tick-law {
 .stats-title { font-size: 1.15rem; font-weight: 400; }
 #reference-overlay { z-index: 9999; }
 
-/* ─── Japanese: labels upright and tracked, as base.css sets the group labels ─── */
-:lang(ja) .tick-law,
-:lang(ja) .scale-row > output { font-style: normal; }
-:lang(ja) .field-k,
-:lang(ja) .scale-row > label { letter-spacing: 0.05em; }
-
 /* ─── Narrow windows: the margin rises over the scene as a sheet ─── */
 .sheet-handle { display: none; }
 
@@ -793,7 +785,7 @@ kbd.tick-law {
 
 @media (max-width: 600px) {
     .scene-controls { gap: 6px 18px; }
-    /* src/ui.js moves speed and language here, and antimatter into the figure bar */
+    /* src/ui.js moves speed here, and antimatter into the figure bar */
     .margin-foot #speedBtn { margin-left: auto; }
 }
 

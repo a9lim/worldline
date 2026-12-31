@@ -9,12 +9,7 @@
 // receding ones solid, and apparent superluminal motion is a slope. GPUPhysics.requestStreak()
 // computes the rows (frame-slice.wgsl streakRows); this draws the latest readback. A track ends
 // where the source's history, or the observer's, runs out.
-import { getLang } from './i18n.js';
 
-const WORDS = {
-    en: { now: 'now', ago: (n) => `τ − ${n}` },
-    ja: { now: '今', ago: (n) => `τ − ${n}` },
-};
 const LEFT = 52;     // px for the τ labels
 const BOTTOM = 18;   // px for the direction labels
 const TOP = 14;
@@ -65,7 +60,6 @@ export default class StreakPlate {
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const pal = _themePalette(), inks = pal.inks;
-        const L = WORDS[getLang()] || WORDS.en;
         ctx.fillStyle = pal.canvas;
         ctx.fillRect(0, 0, w, h);
         const x0 = LEFT, x1 = w - RIGHT, y0 = TOP, y1 = h - BOTTOM;
@@ -94,7 +88,7 @@ export default class StreakPlate {
             ctx.strokeStyle = _alpha(pal.text, 0.08);
             ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
             ctx.fillStyle = pal.textMuted;
-            ctx.fillText(t === 0 ? L.now : L.ago(_fmt(t)), x0 - 8, y);
+            ctx.fillText(t === 0 ? 'now' : `τ − ${_fmt(t)}`, x0 - 8, y);
         }
 
         // The tracks, in each source's ink (the selection's in the accent)

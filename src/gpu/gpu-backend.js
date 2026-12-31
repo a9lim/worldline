@@ -10,7 +10,7 @@ import GPUPhysics, { LENS_RES } from './gpu-physics.js';
 import { PARTICLE_STATE_SIZE } from './gpu-buffers.js';
 import GPURenderer from './gpu-renderer.js';
 import { relativitySectors } from '../physics-contract.js';
-import { t } from '../i18n.js';
+import { t } from '../strings.js';
 
 // Expansion: the most the scale factor may grow per update (ln a), and the most updates a frame
 const EXPANSION_STEP = 0.02;

@@ -10,8 +10,8 @@ design system, build and deployment. `docs/MODEL.md` is the physics and its know
 ## Running and checking
 
 - Preview: from the site root, `node tools/sims/serve.mjs`, then `http://localhost:8790/worldline/`
-  (`?lang=ja`; `window.sim` is the live `Simulation`).
-- Syntax: `for f in main.js colors.js src/*.js src/gpu/*.js i18n/*.js tests/*.mjs tools/*.mjs; do node --check "$f"; done`
+  (`window.sim` is the live `Simulation`).
+- Syntax: `for f in main.js colors.js src/*.js src/gpu/*.js tests/*.mjs tools/*.mjs; do node --check "$f"; done`
 - Tests: `node --test 'tests/*.test.mjs'` (Node 22+, nothing to install). The GPU oracles
   (`tests/physics-validation.html`, driven by `tests/gpu.test.mjs`) run when `CHROME` names a Chrome
   binary and skip otherwise; `WEBGPU=swiftshader` uses the software adapter (about 110 s, 40 of it
@@ -46,6 +46,7 @@ src/physics-settings.js  the store (sim.settings) and applyConfig(), the one pat
 src/physics-contract.js  toggle and parameter keys shared by saves and the GPU slot map
 src/ui.js                colophon, figure bar, the margin's tabs, LAWS (prerequisites), shortcuts
 src/controls.js, marks.js   the margin's controls; the plate's marks as inline SVG
+src/strings.js           t(key): the text JS builds; strings-reference.js, the Shift+click pages
 src/input.js             spawn, select, delete by GPU hit tests; the hand; the sheet's edge
 src/spacetime.js         the tilted view: orbit camera, the Lab/Observer boost display
 src/caption.js, scene-key.js   the caption and the key
@@ -146,12 +147,14 @@ tools/                   benchmarks, screenshots, colour-vision checks
 
 ## Conventions
 
+- The site is English only. Text the page starts with is written in `index.html`; `src/strings.js`
+  holds only what JS builds or rewrites.
 - `SHADER_VERSION` is the shaders' only cache key (a query string on each fetch), so a WGSL edit
   without a bump serves stale shaders.
 - The toggle bits are written twice in `gpu-constants.js` (WGSL and JS), tree node layouts are
   repeated in `quanta-tree` and `kugelblitz.wgsl`, and `serialize()` maps the toggle bits back by
   hand. A new toggle or parameter touches `physics-contract.js`, `physics-settings.js`, `ui.js` (and
-  its markup), `i18n/strings.js` (en, ja), `setToggles()` and `serialize()`.
+  its markup), `src/strings.js`, `setToggles()` and `serialize()`.
 - JS uniform writers follow WGSL member order (a slip reads wrong values, with no error); event
   records are mirrored between shaders and the readback parsers (`MergeResult` also in
   `MERGE_RESULT_SIZE`, `collision`, `merge-photons` and the field-excitation upload); the stats
@@ -170,7 +173,7 @@ tools/                   benchmarks, screenshots, colour-vision checks
   premultiplied alpha; one buffer never fills two writable bindings of a dispatch; a dispatch can't
   read its indirect size from a buffer it writes.
 - Saves are `version: 2` (bodies with τ, θ and any curve; no fields, quanta or world lines). The
-  storage keys `geon-lang`, `geon-theme`, `nohair-quicksave` and `nohair-state.json` keep the sim's
+  storage keys `geon-theme`, `nohair-quicksave` and `nohair-state.json` keep the sim's
   old names, because renaming them orphans visitors' state.
 - The mechanism is "signal delay" or "finite-speed propagation", and what a source acts from is
   its delayed state, position or emission time. The textbook adjective appears nowhere, in visitor

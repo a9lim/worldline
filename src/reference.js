@@ -1,10 +1,9 @@
 // ─── Reference Pages ───
 // Extended content for each physics concept, shown via Shift+click on info buttons.
 //
-// The actual prose lives in i18n/strings-reference.js so it can be translated.
-// This module is now a thin Proxy that resolves title/body via _i18n.t(), so
-// switching language is just a matter of clearing the reference overlay's
-// rendered cache (handled by main.js's i18n change handler).
+// The prose lives in strings-reference.js; this resolves each concept's title and body.
+
+import { t } from './strings.js';
 
 const REF_KEYS = [
     'gravity', 'coulomb', 'frames', 'lensing', 'radiation',
@@ -14,19 +13,7 @@ const REF_KEYS = [
     'fieldExcitation', 'conserved',
 ];
 
-function _t(key) {
-    return (typeof window !== 'undefined' && window._i18n) ? window._i18n.t(key) : key;
-}
-
-// Build a fresh getter object for each concept. Each access returns the
-// currently-translated title and body — stale captures are impossible because
-// the lookup happens at property-read time.
-function _entry(key) {
-    return {
-        get title() { return _t('ref.' + key + '.title'); },
-        get body()  { return _t('ref.' + key + '.body');  },
-    };
-}
+const _entry = (key) => ({ title: t('ref.' + key + '.title'), body: t('ref.' + key + '.body') });
 
 const _registry = {};
 for (let i = 0; i < REF_KEYS.length; i++) _registry[REF_KEYS[i]] = _entry(REF_KEYS[i]);
@@ -35,11 +22,9 @@ for (let i = 0; i < REF_KEYS.length; i++) _registry[REF_KEYS[i]] = _entry(REF_KE
 // switches of their own, so their pages follow Relativity's on one page.
 const WITH_RELATIVITY = ['nearzone', 'magnetic', 'gravitomag', 'spinorbit'];
 _registry.relativity = {
-    get title() { return _t('ref.relativity.title'); },
-    get body() {
-        return _t('ref.relativity.body') + WITH_RELATIVITY.map((k) =>
-            `<h3>${_t('ref.' + k + '.title')}</h3>` + _t('ref.' + k + '.body')).join('');
-    },
+    title: t('ref.relativity.title'),
+    body: t('ref.relativity.body') + WITH_RELATIVITY.map((k) =>
+        `<h3>${t('ref.' + k + '.title')}</h3>` + t('ref.' + k + '.body')).join(''),
 };
 
 export const REFERENCE = _registry;
