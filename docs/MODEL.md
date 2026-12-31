@@ -247,8 +247,9 @@ ratified 2026-12-30 (roadmap step 3, which records the reasons).
    has its missing cross terms named in its info tip and stays open to experiment; a conservative
    interaction written as a force alone leaves the ledger nothing to book.
 2. **Declared regimes:** gravity, Yukawa and the dipoles become near-zone post-Newtonian
-   (Bažański's Lagrangian and scalar Breit at equal times, gated at creation and removal), with 1PN
-   part of Relativity rather than a switch of its own; electromagnetism stays Liénard–Wiechert, the
+   (Bažański's Lagrangian and scalar Breit at equal times, gated at creation and removal), with
+   1PN, magnetism and gravitomagnetism part of Relativity rather than switches of their own, so
+   the Newtonian regime is rest-frame order; electromagnetism stays Liénard–Wiechert, the
    fields a slab's Klein–Gordon (the axion a dilaton, the Higgs setting Yukawa's range), holes
    Paczyński–Wiita under relativistic kinetics with its shifted radii stated, until a
    pseudo-potential built for those kinetics or a metric regime replaces it. A fixed metric would

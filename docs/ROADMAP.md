@@ -48,10 +48,14 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
      cancellation and drops the self-field half, leaving a spurious 1.5PN force.
    - **Electromagnetism stays Liénard–Wiechert** in place of Bažański's Darwin sector, which it
      matches through 1PN; it is the one sector where the light cone is exact.
-   - **1PN folds into Relativity.** Without it Relativity would be exact kinetics under
-     instantaneous Newtonian gravity, consistent at no order past Newton's. EIH's v₁·v₂ sector
-     rides on Gravitomagnetic's Bg, so whether that switch survives outside Relativity is step 4's
-     detail.
+   - **1PN, Magnetic and Gravitomagnetic fold into Relativity** (a9, who wants as few switches as
+     the model allows). Without 1PN, Relativity would be exact kinetics under instantaneous
+     Newtonian gravity, consistent at no order past Newton's; magnetism and gravitomagnetism are
+     what Coulomb and Newton become in motion, half of Liénard–Wiechert and of EIH (whose v₁·v₂
+     sector rides on Bg), and in the Newtonian regime their velocity forces sit at an order whose
+     kinetics it lacks. So the Newtonian regime is Newton, Coulomb and Yukawa at rest-frame order,
+     and everything velocity-dependent comes with Relativity. The external B_z acts in both, as it
+     already does without Magnetic.
    - **The causal gate covers creation and removal.** An edit as a break of its own (outside its
      cone the body acts from its pre-edit curve, as a removed body acts until its last light
      passes) waits for 3.0's acts.
@@ -69,31 +73,52 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
    - **The Higgs sets Yukawa's range:** μ ∝ √|φ|, from Gell-Mann–Oakes–Renner (m_π² ∝ the quark
      masses ∝ the vev).
 4. **Conservative gravity, the kernels and the Higgs action**, energies and momenta in the same
-   change:
-   - gravity, Yukawa and the dipoles from present positions, gated at creation and removal, so
-     Barnes–Hut can serve gravity under Relativity and only charges pay the pairwise light-cone
-     cost; the toy aberration factor goes, and with it 1PN's double count;
-   - N-body EIH from Landau and Lifshitz's Lagrangian (eq. 106.17), whose −½Σm_aΦ_a² term carries
-     the whole G² sector in one extra pass (energy +½Σm_aΦ_a²), with the combined theory's leading
-     accelerations in the order reduction; Bažański's mixed terms factor the same way;
-   - the ledger books the Lagrangian's own energy and momentum: the 1PN momentum
-     Σm_a v_a(1 + ½v_a² − ½Σ_b m_b/r_ab) − ½Σ_{a≠b}(m_a m_b/r_ab)(n_ab·v_a)n_ab absorbs the static
-     pair's F₁ + F₂ = m₁m₂(m₁ − m₂)/r³ exactly (checked by hand, 2026-12-30), as Darwin's field
-     momentum already does for charges;
-   - 1PN's toggle folded into Relativity (bits, saves, strings and the LAWS row with it);
-   - a compact kernel exactly 1/r beyond contact, h_ij = R_i + R_j (the GADGET cubic spline), with
-     smooth radial and tensor kernels for the velocity-dependent terms;
-   - Paczyński–Wiita as one symmetric pair function with capture on a surface where V is finite,
-     and energy closed at capture once, or step 3's pseudo-potential if the search finds one;
-   - the Higgs coupling from one action, its force the derivative of the discrete energy, and
-     Yukawa's μ set from the local φ;
-   - the dilaton in the axion's place, without the Peccei–Quinn channel, and in the same rename
-     the pools' collective name: "bosons" took in the leptons, which are fermions, so they become
-     **quanta**, a field's quanta as against the bodies (a9, 2026-12-30), in visitor text, docs
-     and code (ja 量子);
-   - each law's info tip naming its regime, and the underived combinations' tips the terms they
-     lack.
-   Both openings are retuned, and their physics hashes move.
+   change, in this order (a9, 2026-12-30), each part a commit with its oracle:
+   1. **Renames and folds.** The axion becomes the dilaton, without the Peccei–Quinn channel. The
+      pools' collective name, "bosons", took in the leptons, which are fermions, so they become
+      **quanta** (a field's quanta, as against the bodies; ja 量子) in visitor text, docs and code.
+      Magnetic and Gravitomagnetic fold into Relativity, and spin–orbit's prerequisite becomes
+      Relativity. 1PN's own fold waits for part 4: over delayed gravity it would switch EIH's double
+      count on by default (Aims 6).
+   2. **Research and derivation for everything after,** written into `docs/DERIVATIONS.md`, checked
+      independently before any code, and moved into MODEL.md as each part lands:
+      - the N-body Bažański terms from the literature, reducing to the shaders' two-body force; the
+        oracle is Majumdar–Papapetrou, under which any static arrangement of extremal bodies
+        (q = m) feels no force, exactly in GR and so at 1PN with every three-body term;
+      - the softened Lagrangian: the compact kernel applied to the Lagrangian, so the radial and
+        tensor kernels of the velocity-dependent terms follow from it rather than being chosen
+        force by force;
+      - the gate's rules: how a young body enters the sums (pairwise until its light has crossed
+        the domain, for the tree), and what a removed body acts from until its last light passes;
+      - the tree's aggregates for EIH at monopole order (Σm, Σmv, Σmvv, ΣmΦ, Σma);
+      - the Higgs action: mass from φ, Yukawa's μ ∝ √|φ| with a symmetric rule for a pair (the
+        geometric mean of the two bodies' μ, say), and the pair energy's ∂V/∂φ fed back to the
+        field as a source, without which the ledger leaks;
+      - the dilaton's action, its force g·q²∇φ, its source and its energy one function's
+        derivatives;
+      - the holes' pseudo-potential search (step 3);
+      - each later part's oracle.
+   3. **The compact kernel,** exactly 1/r beyond contact, h_ij = R_i + R_j (the GADGET cubic
+      spline), with the velocity-dependent terms' kernels from part 2.
+   4. **Near-zone gravity.** Gravity, Yukawa and the dipoles from present positions, gated at
+      creation and removal; the toy aberration factor goes, and with it 1PN's double count, so 1PN
+      folds into Relativity here (bits, saves, strings and the LAWS row). N-body EIH from Landau and
+      Lifshitz's Lagrangian (eq. 106.17), whose −½Σm_aΦ_a² term carries the whole G² sector in one
+      extra pass (energy +½Σm_aΦ_a²), with the combined theory's leading accelerations in the order
+      reduction, and Bažański's mixed terms beside it. The ledger books the Lagrangian's own energy
+      and momentum: the 1PN momentum Σm_a v_a(1 + ½v_a² − ½Σ_b m_b/r_ab) −
+      ½Σ_{a≠b}(m_a m_b/r_ab)(n_ab·v_a)n_ab absorbs the static pair's F₁ + F₂ = m₁m₂(m₁ − m₂)/r³
+      exactly (checked by hand, 2026-12-30), as Darwin's field momentum already does for charges.
+   5. **Barnes–Hut for gravity under Relativity,** so only charges pay the pairwise light-cone
+      cost.
+   6. **The Higgs action,** its force the derivative of the discrete energy, with Yukawa's μ set
+      from the local φ.
+   7. **The dilaton's action.**
+   8. **Holes:** the search's pseudo-potential, or failing one Paczyński–Wiita as one symmetric
+      pair function with capture on a surface where V is finite, and energy closed at capture once.
+   9. **Tips and the retune:** each law's info tip names its regime, and the underived
+      combinations' tips the terms they lack; both openings are retuned, and their physics hashes
+      move.
 5. **Radiation and the ledger's columns, each certified independently:** 2.5PN reaction for
    isolated binaries (not every pair: the rotating equilateral triple loses nothing), with its
    Schott column; the electromagnetic self-force by reduced-order Abraham–Lorentz–Dirac; charge
