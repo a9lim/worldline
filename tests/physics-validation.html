@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Worldline — physics oracles</title>
+<meta name="robots" content="noindex, nofollow">
+<!-- Resolve the production modules and shader fetches exactly as /worldline/ does. -->
+<base href="/worldline/">
+<script src="/shared/tokens.js"></script>
+<script src="colors.js"></script>
+<style>
+  body { margin: 24px auto; max-width: 1080px; padding: 0 16px; font: 15px/1.5 var(--font-text, serif);
+         background: var(--bg-canvas, #fcfcfb); color: var(--text, #161514); }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: right; vertical-align: top; border-bottom: 1px solid #0002; }
+  th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; }
+  tr.fail td:first-child { color: var(--accent, #983432); font-weight: 600; }
+  pre { white-space: pre-wrap; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Physics oracles</h1>
+<p>Analytic oracles against the production <code>GPUPhysics</code>, headless, on this browser's
+WebGPU device. Press Run, or call <code>await window.__run(filter)</code>, which resolves to
+<code>{ passed, failed, skipped, results }</code>; <code>tests/gpu.test.mjs</code> drives it.</p>
+<p><button id="runBtn">Run</button> <span id="status">Idle.</span></p>
+<table>
+  <thead><tr><th>Status</th><th>Case</th><th>Expected</th><th>Measured</th><th>Metric</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<pre id="log"></pre>
+
+<script type="module">
+import GPUPhysics from './src/gpu/gpu-physics.js';
+import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
+import {
+    PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
+    GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
+    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, YUKAWA_COUPLING,
+} from './src/config.js';
+import { WL_STRIDE, NEAR_LAYOUT } from './src/gpu/gpu-constants.js';
+import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
+import { curveAt } from './src/prescribed.js';
+import { kernel, kernelEnclosed, kernelYukawa, bodyRadius } from './src/kernel.js';
+import { metricW, metricVel, lambdaKappa, pairWeights, staticPairForce, pairPositionForce, pairD, canonicalW,
+         wellChi, wellBackground, wellPairForce, massSlopes, bodyMassSlope } from './src/metric.js';
+
+const rowsEl = document.getElementById('rows');
+const logEl = document.getElementById('log');
+const statusEl = document.getElementById('status');
+const fmt = (v, d = 4) => (typeof v === 'number' && isFinite(v)) ? v.toPrecision(d) : String(v);
+const logln = (text) => { logEl.textContent += text + '\n'; };
+
+// ── Harness ──
+
+let _device = null, _gp = null, _gpuErrors = [];
+async function getDevice() {
+    if (_device) return _device;
+    const adapter = navigator.gpu && await navigator.gpu.requestAdapter();
+    if (!adapter) return null;
+    _device = await adapter.requestDevice({
+        requiredLimits: {
+            maxStorageBufferBindingSize: 256 * 1024 * 1024,
+            maxBufferSize: 256 * 1024 * 1024,
+            maxComputeWorkgroupsPerDimension: 65535,
+            maxStorageBuffersPerShaderStage: Math.min(adapter.limits.maxStorageBuffersPerShaderStage, 10),
+            maxBindingsPerBindGroup: adapter.limits.maxBindingsPerBindGroup,
+        },
+    });
+    // A WGSL compile or validation error doesn't throw: it lands here, and fails the case it hit
+    _device.addEventListener('uncapturederror', (e) => _gpuErrors.push(e.error.message));
+    return _device;
+}
+
+/** A physics store: every toggle off, the parameters the cases assume, overrides on top. */
+function physicsWith(on = [], params = {}) {
+    const p = {
+        yukawaMu: 0.15, higgsMass: 0.5, dilatonMass: 0.05, hubbleParam: 0.001, cosmoSchedule: 0, fieldDamping: 1,
+        extGravity: 0, extGravityAngle: 0, extElectric: 0, extElectricAngle: 0, extBz: 0,
+        bounceFriction: 0.4, collisionMode: 0, yukawaCoupling: 14,
+    };
+    for (const k of TOGGLE_KEYS) p[k] = false;
+    for (const k of on) p[k] = true;
+    return Object.assign(p, params);
+}
+
+/**
+ * The headless GPUPhysics, configured for one case. There is one, cleared by reset() (the
+ * Clear button's path) between cases: init() compiles every pipeline, which takes most of a
+ * minute on a software adapter. `tree` pins the force summation ('pairwise' | 'tree'; null
+ * leaves it to the automatic rule) and `theta` the opening angle.
+ */
+async function makeSim({ on = [], params = {}, domainW = 64, domainH = 48, boundary = 0, tree = null, theta = null } = {}) {
+    if (!_gp) {
+        _gp = new GPUPhysics(await getDevice(), domainW, domainH);
+        await _gp.init();
+        await _gp._ensurePhase5Pipelines();
+    }
+    const gp = _gp;
+    gp.reset();
+    gp.boundaryMode = boundary;
+    gp.topologyMode = TORUS;
+    gp.treeOverride = tree;
+    gp.thetaOverride = theta;
+    gp.setComovingDomain(domainW, domainH);
+    gp.setToggles(physicsWith());           // so switching expansion on starts the schedule afresh
+    gp.setToggles(physicsWith(on, params));
+    return gp;
+}
+
+async function readBuffer(gp, buf, bytes) {
+    const staging = gp.device.createBuffer({ size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const enc = gp.device.createCommandEncoder();
+    enc.copyBufferToBuffer(buf, 0, staging, 0, bytes);
+    gp.device.queue.submit([enc.finish()]);
+    await staging.mapAsync(GPUMapMode.READ);
+    const out = staging.getMappedRange().slice(0);
+    staging.unmap();
+    staging.destroy();
+    return out;
+}
+
+async function readParticles(gp) {
+    const raw = await readBuffer(gp, gp.buffers.particleState, gp.aliveCount * PARTICLE_STATE_SIZE);
+    const f = new Float32Array(raw), u = new Uint32Array(raw);
+    return Array.from({ length: gp.aliveCount }, (_, i) => {
+        const b = i * 9;
+        return { x: f[b], y: f[b + 1], wx: f[b + 2], wy: f[b + 3], mass: f[b + 4], charge: f[b + 5], alive: (u[b + 8] & 1) !== 0 };
+    });
+}
+
+/** Clocks of the first n slots: [{tau, phase, theta, lapse}]. */
+async function readClocks(gp, n) {
+    const f = new Float32Array(await readBuffer(gp, gp.buffers.clocks, n * 16));
+    return Array.from({ length: n }, (_, i) => ({ tau: f[i * 4], phase: f[i * 4 + 1], theta: f[i * 4 + 2], lapse: f[i * 4 + 3] }));
+}
+
+/** Slot 1's force from the last force pass (allForces f0.zw is Coulomb). */
+async function coulombOnSlot1(gp) {
+    const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * 160));
+    return [af[42], af[43]];
+}
+
+/** Request a stats readback and wait for it (the ledger and the Friedmann density ride on it). */
+async function statsNow(gp) {
+    while (gp._statsPending) await new Promise(r => setTimeout(r, 2));
+    gp.requestStats(-1);
+    while (gp._statsPending) await new Promise(r => setTimeout(r, 2));
+    return gp.readStats();
+}
+
+/** Photons straight into the pool: [{x, y, vx, vy, energy, lifetime?, alive?}]. */
+function addPhotons(gp, list) {
+    const buf = new ArrayBuffer(list.length * 32);
+    const f = new Float32Array(buf), u = new Uint32Array(buf);
+    list.forEach((p, i) => {
+        const b = i * 8;
+        f[b] = p.x; f[b + 1] = p.y; f[b + 2] = p.vx ?? 1; f[b + 3] = p.vy ?? 0; f[b + 4] = p.energy;
+        u[b + 5] = 0xFFFFFFFF; f[b + 6] = p.lifetime ?? 1; u[b + 7] = (p.alive ?? true) ? 1 : 0;
+    });
+    gp.device.queue.writeBuffer(gp.buffers.photonPool, 0, buf);
+    gp.device.queue.writeBuffer(gp.buffers.phCount, 0, new Uint32Array([list.length]));
+}
+
+/** Pions straight into the pool: [{x, y, wx, wy, mass, charge, kind}] (kind 1: a lepton). */
+function addPions(gp, list) {
+    const buf = new ArrayBuffer(list.length * PION_SIZE);
+    const f = new Float32Array(buf), u = new Uint32Array(buf);
+    list.forEach((p, i) => {
+        const b = i * 12;
+        f[b] = p.x; f[b + 1] = p.y; f[b + 2] = p.wx; f[b + 3] = p.wy;
+        f[b + 4] = p.mass; f[b + 5] = p.charge; f[b + 6] = 0;
+        u[b + 7] = 0xFFFFFFFF; f[b + 8] = 1; u[b + 9] = 1; u[b + 10] = p.kind ?? 0; u[b + 11] = 0;   // past the minimum age
+    });
+    gp.device.queue.writeBuffer(gp.buffers.pionPool, 0, buf);
+    gp.device.queue.writeBuffer(gp.buffers.piCount, 0, new Uint32Array([list.length]));
+}
+
+/** Slot idx's world-line ring, oldest first: [{t, x, y, wx, wy, ax, ay, tau}] on the world-line clock. */
+async function readRing(gp, idx) {
+    const meta = new Uint32Array(await readBuffer(gp, gp.buffers.wlMeta, (idx + 1) * 32));
+    const writeIdx = meta[idx * 8], count = meta[idx * 8 + 1];
+    const f = new Float32Array(await readBuffer(gp, gp.buffers.wlData, (idx + 1) * WORLDLINE_LEN * WL_STRIDE * 4));
+    return Array.from({ length: count }, (_, k) => {
+        const b = (idx * WORLDLINE_LEN + ((writeIdx - count + k + WORLDLINE_LEN) % WORLDLINE_LEN)) * WL_STRIDE;
+        return { t: f[b] + gp.timeEpoch, x: f[b + 1], y: f[b + 2], wx: f[b + 3], wy: f[b + 4], ax: f[b + 5], ay: f[b + 6], tau: f[b + 7] };
+    });
+}
+
+/** The view buffers a frame's slice wrote: the first n slots as the observer has them. */
+async function readView(gp, n) {
+    const fb = gp.frameBuffers;
+    const st = new Float32Array(await readBuffer(gp, fb.viewState, n * PARTICLE_STATE_SIZE));
+    const st32 = new Uint32Array(st.buffer);
+    const dv = new Float32Array(await readBuffer(gp, fb.viewDerived, n * 32));
+    const ck = new Float32Array(await readBuffer(gp, fb.viewClocks, n * 16));
+    return Array.from({ length: n }, (_, i) => ({
+        x: st[i * 9], y: st[i * 9 + 1], valid: (st32[i * 9 + 8] & 1) !== 0, vx: dv[i * 8 + 4], vy: dv[i * 8 + 5], tau: ck[i * 4],
+    }));
+}
+
+async function readFrameState(gp) {
+    const f = new Float32Array(await readBuffer(gp, gp.frameBuffers.frameState, 80));
+    return { ux: f[0], uy: f[1], gamma: f[2], tA: f[3], xA: [f[4], f[5]], lag: f[9], valid: f[11] > 0.5 };
+}
+
+function frameParams(o) {
+    return Object.assign({
+        kind: 3, slot: 0, lorentz: true, images: 1, boostX: 0, boostY: 0, originX: 0, originY: 0,
+        refT: 0, lookBack: 0, viewX: 0, viewY: 0, viewHalfW: 40, viewHalfH: 40, omega: 0,
+    }, o);
+}
+
+/** Relativistic circular-orbit speed under the central force k·g3(r)·r on mass m, the kernel at h. */
+function vCircRel(k, r, m, h) {
+    const s = Math.abs(k) * r * r * kernel(r, h)[1] / m;
+    return Math.sqrt((-s * s + Math.sqrt(s ** 4 + 4 * s * s)) / 2);
+}
+
+/** Advance lab time T in steps of dt, each of `substeps` (else from the state's rate). */
+async function run(gp, T, dt, substeps) {
+    const frames = Math.round(T / dt);
+    for (let i = 0; i < frames; i++) {
+        gp.update(dt, substeps);
+        if ((i & 63) === 63) await gp.device.queue.onSubmittedWorkDone();
+    }
+    await gp.device.queue.onSubmittedWorkDone();
+}
+
+/** A seeded uniform generator on [0, 1). */
+const lcg = (s) => () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
+
+// ── Cases ──
+// Each case is one mechanism, checked against an independent prediction. Each returns
+// { expected, measured, metric, pass }.
+
+const cases = [];
+
+// ── Clocks and spin ──
+
+// A test body moves in the others' metric, which outside the kernel is isotropic Schwarzschild, so
+// on its circular geodesic dτ/dt = √(1 − 3M/r) at the areal radius r = R(1 + M/2R)² exactly: the
+// lapse's potential and velocity terms, and the force that holds the orbit, together. Kepler's
+// Ω² = M/r³ holds at the areal radius, and the coordinate speed is ΩR.
+cases.push({
+    name: 'Proper time: a circular-orbit clock runs at √(1 − 3M/r)',
+    async run() {
+        const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled'], domainW: 1024, domainH: 1024 });
+        const M = 10, R = 150, r = R * (1 + M / (2 * R)) ** 2, v = R * Math.sqrt(M / r ** 3);
+        gp.addParticle({ x: 512, y: 512, mass: M, bornAt: -Infinity });
+        gp.addParticle({ x: 512 + R, y: 512, vy: metricW([0, v], M / R, 0)[1], mass: 1e-4, bornAt: -Infinity });
+        await run(gp, 50, 0.5);
+        const [, clock] = await readClocks(gp, 2);
+        const expected = Math.sqrt(1 - 3 * M / r), rate = clock.tau / 50;
+        return { expected: fmt(expected, 5), measured: fmt(rate, 5),
+                 metric: `${fmt((rate / expected - 1) * 100, 3)}%`, pass: Math.abs(rate / expected - 1) < 1e-3 };
+    },
+});
+
+// Thomas precession: a non-spinning charge on a circular Coulomb orbit turns its spoke by
+// −2π(γ − 1) per orbit. Gravity plays no part.
+cases.push({
+    name: 'Thomas precession: −2π(γ − 1) per Coulomb orbit',
+    async run() {
+        const gp = await makeSim({ on: ['coulombEnabled', 'relativityEnabled'], domainW: 128, domainH: 128 });
+        const r = 16, Q = 12, q = -2;
+        const v = vCircRel(Q * Math.abs(q), r, 1, bodyRadius(1e5) + bodyRadius(1)), gamma = 1 / Math.sqrt(1 - v * v);
+        gp.addParticle({ x: 64, y: 64, mass: 1e5, charge: Q, bornAt: -Infinity });
+        gp.addParticle({ x: 64 + r, y: 64, vy: gamma * v, mass: 1, charge: q, bornAt: -Infinity });
+        // One lab-time orbit, the spoke angle unwrapped
+        const dt = 0.2, frames = Math.round(2 * Math.PI * r / v / dt), every = Math.floor(frames / 40);
+        let theta = (await readClocks(gp, 2))[1].theta, turned = 0;
+        for (let i = 0; i < frames; i++) {
+            gp.update(dt);
+            if ((i + 1) % every && i !== frames - 1) continue;
+            const next = (await readClocks(gp, 2))[1].theta;
+            let d = next - theta;
+            d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+            turned += d;
+            theta = next;
+        }
+        const expected = -2 * Math.PI * (gamma - 1);
+        return { expected: `${fmt(expected * 180 / Math.PI)}° (v = ${fmt(v, 3)})`, measured: `${fmt(turned * 180 / Math.PI)}°`,
+                 metric: `${fmt((turned / expected - 1) * 100, 2)}%`, pass: Math.abs(turned / expected - 1) < 0.03 };
+    },
+});
+
+// ── Force laws ──
+
+// Co-moving like charges: the partner's magnetic field takes v² of the electric repulsion away,
+// whatever the softening, since B = n̂ × E and n̂ leans forward by v, so F_y = qE_y(1 − v²); a
+// reversed sign adds it. Magnetism comes with Relativity, so E is the Liénard–Wiechert field of
+// uniform motion (uniformLW, below).
+cases.push({
+    name: 'Magnetism: co-moving like charges lose v² of their repulsion (the sign of B)',
+    async run() {
+        const w = 0.75, v = w / Math.sqrt(1 + w * w), q = 2, m = 1000, b = 10, T = 1;
+        const gp = await makeSim({ on: ['coulombEnabled', 'relativityEnabled'], domainW: 256, domainH: 256 });
+        gp.addParticle({ x: 100, y: 128, vx: w, mass: m, charge: q, bornAt: -Infinity });
+        gp.addParticle({ x: 100, y: 128 + b, vx: w, mass: m, charge: q, bornAt: -Infinity });
+        await run(gp, T, 0.05);
+        const measured = (await readParticles(gp))[1].wy;
+        const Ey = uniformLW((t) => 100 + v * t, 100, b, v, q, q, 0, 2 * bodyRadius(m))[1];
+        // A stored velocity is half a substep behind its position (the kick, boris-fused.wgsl)
+        const expected = (1 - v * v) * Ey * (T - gp._lastSub / 2) / m;
+        return { expected: fmt(expected, 6), measured: fmt(measured, 6),
+                 metric: `${fmt((measured / expected - 1) * 100, 2)}%`, pass: Math.abs(measured / expected - 1) < 2e-3 };
+    },
+});
+
+// Gravitomagnetic clock effect: about a spinning mass, prograde circular orbits run slow and
+// retrograde fast, T₊ − T₋ = 4πJ/M at first order in J (Cohen and Mashhoon 1993; exact for
+// Kerr's equatorial orbits). Gravitomagnetism comes with Relativity. A test body's circular orbit
+// at R, with s = g3(R), balances γΩ²R = F(w)/m ∓ 2JsΩR, γ = |w|/|v| in the mass's metric and F
+// the static force at w (src/metric.js), which fixes Ω± without the integrator; the orbit sits
+// well outside the isotropic ISCO (R ≈ 4.95M), where it is stable.
+cases.push({
+    name: 'Gravitomagnetism: prograde minus retrograde period about a spinning mass is 4πJ/M',
+    async run() {
+        const M = 10, r = 100, m = 1e-3, R = Math.cbrt(M), omega = 1.5 / R;
+        const J = INERTIA_K * M * omega * R * R, h = R + bodyRadius(m), [K, s3] = kernel(r, h);
+        const residual = (sign, o) => {
+            const v = o * r, w = metricW([0, v], M * K, 0), gamma = w[1] / v;
+            const lamA = lambdaKappa(m, 0, w, M * K, 0), lamC = lambdaKappa(M, 0, [0, 0], m * K, 0);
+            const f = staticPairForce([-r, 0], h, { m, q: 0, lambda: lamA[0], kappa: lamA[1] },
+                                      { m: M, q: 0, lambda: lamC[0], kappa: lamC[1] });
+            return gamma * o * o * r + f[0] / m + sign * 2 * J * s3 * v;
+        };
+        const Om = (sign) => {
+            let lo = 0.5 * Math.sqrt(M / r ** 3), hi = 2 * Math.sqrt(M / r ** 3);
+            for (let k = 0; k < 100; k++) { const mid = (lo + hi) / 2; if (residual(sign, mid) > 0) hi = mid; else lo = mid; }
+            const o = (lo + hi) / 2;
+            return { o, w: metricW([0, o * r], M * K, 0)[1] };
+        };
+        // One orbit a run: two test bodies on one circle in opposite senses would meet head on
+        const period = async (sign) => {
+            const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled'], domainW: 256, domainH: 256 });
+            gp.addParticle({ x: 128, y: 128, mass: M, angw: omega, bornAt: -Infinity });
+            gp.addParticle({ x: 128 + r, y: 128, vy: sign * Om(sign).w, mass: m, bornAt: -Infinity });
+            const angle = (p, c) => Math.atan2(p.y - c.y, p.x - c.x);
+            let ps = await readParticles(gp), last = angle(ps[1], ps[0]), swept = 0;
+            const dt = 2, T = 2 * Math.PI / Om(sign).o;
+            for (let t = dt; t < 1.2 * T; t += dt) {
+                gp.update(dt);
+                ps = await readParticles(gp);
+                const a = angle(ps[1], ps[0]);
+                let d = a - last;
+                d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+                const before = swept;
+                swept += Math.abs(d);
+                last = a;
+                if (swept >= 2 * Math.PI) return t - dt + dt * (2 * Math.PI - before) / (swept - before);
+            }
+            return NaN;
+        };
+        const expected = 2 * Math.PI / Om(1).o - 2 * Math.PI / Om(-1).o, measured = await period(1) - await period(-1);
+        return { expected: `${fmt(expected, 4)} (4πJ/M = ${fmt(4 * Math.PI * J / M, 4)})`, measured: fmt(measured, 4),
+                 metric: `${fmt((measured / expected - 1) * 100, 2)}%`, pass: Math.abs(measured / expected - 1) < 0.03 };
+    },
+});
+
+// ── Near-zone gravity (shared-metric.wgsl, potentials.wgsl) ──
+
+/** Φ, Ψ, ∇Φ, ∇Ψ at each of `bodies` from the others, on the kernel at R_a + R_c. */
+function nearPotentials(B) {
+    return B.map((a, i) => {
+        const P = { phi: 0, psi: 0, gphi: [0, 0], gpsi: [0, 0] };
+        B.forEach((c, j) => {
+            if (i === j) return;
+            const rs = [c.x[0] - a.x[0], c.x[1] - a.x[1]], [K, g3] = kernel(Math.hypot(...rs), a.R + c.R);
+            P.phi += c.m * K; P.psi += c.q * K;
+            for (const k of [0, 1]) { P.gphi[k] += c.m * g3 * rs[k]; P.gpsi[k] += c.q * g3 * rs[k]; }
+        });
+        return P;
+    });
+}
+
+// The motion the GPU applies under Relativity is the resummed Hamiltonian's (src/metric.js, which
+// tests/metric.test.mjs checks against a finite difference of the Hamiltonian): each body's
+// static weights at its momentum in the others' field, the pairs' position force at the flat
+// readings of the momenta, the pairs' share D of the drift and the shared well's terms, for
+// three charged bodies with one pair inside contact, so Ψ's dressing and the kernel's core both
+// count, a plunge past the floor, and four charged bodies sharing a well near Φ ≈ 1. Gravity's slots
+// (Newton's and the post-Newtonian remainder) against the reference; Coulomb is
+// Liénard–Wiechert's. The GPU sums D after the kick, half a substep on, which at dt = 1e-4 moves
+// it by about 1e-5.
+cases.push({
+    name: 'Near-zone gravity: the GPU’s force and drift are the resummed Hamiltonian’s (src/metric.js), weak and past the floor',
+    async run() {
+        // Three charged bodies (charges on the quantum, as addParticle stores them), then a light
+        // body plunging through a heavy one's core, past the horizon's floor (Φ ≈ 3.4 and 5.7)
+        const sets = [[
+            { m: 0.3, q: CHARGE_QUANTUM, x: [0, 0], v: [0.05, 0.12] },
+            { m: 0.15, q: -CHARGE_QUANTUM, x: [0.8, 0.4], v: [-0.2, 0.04] },
+            { m: 0.12, q: CHARGE_QUANTUM, x: [-2, 2.5], v: [0.1, -0.3] },
+        ], [
+            { m: 5, q: 0, x: [0, 0], w: [0.4, 0.3] },
+            { m: 0.2, q: 0, x: [1.44, 0.3], w: [-31, 4] },
+        ], [
+            { m: 5, q: 0, x: [0, 0], w: [1.2, -0.2] },
+            { m: 0.2, q: 0, x: [0.45, -0.1], w: [-50, 6] },
+        ], [
+            { m: 1.2, q: 3 * CHARGE_QUANTUM, x: [0, 0], w: [0.1, -0.2] },
+            { m: 0.9, q: -2 * CHARGE_QUANTUM, x: [1.7, 0.6], w: [-0.3, 0.15] },
+            { m: 1.0, q: CHARGE_QUANTUM, x: [-0.8, 1.9], w: [0.2, 0.25] },
+            { m: 0.6, q: 0, x: [0.9, -1.6], w: [0, -0.4] },
+        ]];
+        let worstF = 0, worstD = 0;
+        for (const set of sets) {
+            const B = set.map((b) => ({ ...b, R: bodyRadius(b.m) }));
+            const P = nearPotentials(B);
+            const W = B.map((b, i) => b.w ?? metricW(b.v, P[i].phi, P[i].psi));
+            const U = W.map((w, i) => metricVel(w, P[i].phi, P[i].psi));
+            // Each body's D from the others' velocities, then its weights, the pairs' share in
+            const Ds = B.map((a, i) => {
+                const D = [0, 0];
+                B.forEach((c, j) => {
+                    if (i === j) return;
+                    const d = pairD([a.x[0] - c.x[0], a.x[1] - c.x[1]], U[j], c.m, a.R + c.R);
+                    D[0] += d[0]; D[1] += d[1];
+                });
+                return D;
+            });
+            // Each pair's shared well, and each body's ξ, η from it
+            const PP = B.map((_, i) => [P[i].phi, P[i].psi]);
+            const chiOf = (i, j) => {
+                const K = kernel(Math.hypot(B[i].x[0] - B[j].x[0], B[i].x[1] - B[j].x[1]), B[i].R + B[j].R)[0];
+                const [pb, qb] = wellBackground(B[i], B[j], PP[i], PP[j], K);
+                return [K, wellChi(B[i].m, B[i].q, B[j].m, B[j].q, pb, qb)];
+            };
+            const LK = B.map((b, i) => {
+                const one = lambdaKappa(b.m, b.q, W[i], P[i].phi, P[i].psi), pair = pairWeights(b.m, W[i], P[i].phi, P[i].psi, Ds[i]);
+                let xi = 0, eta = 0;
+                B.forEach((_, j) => {
+                    if (i === j) return;
+                    const [K, chi] = chiOf(i, j);
+                    xi += 0.5 * K * chi[1];
+                    eta += 0.5 * K * chi[2];
+                });
+                return [one[0] + pair[0] - xi, one[1] + pair[1] - eta];
+            });
+            const gp = await makeSim({ on: ['gravityEnabled', 'coulombEnabled', 'relativityEnabled'], domainW: 64, domainH: 64 });
+            B.forEach((b, i) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: W[i][0], vy: W[i][1], mass: b.m, charge: b.q, bornAt: -Infinity }));
+            gp.update(1e-4, 1);
+            const n = B.length;
+            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, n * 160));
+            const pot = new Float32Array(await readBuffer(gp, gp.buffers.potentials, n * 48));
+            let scaleF = 0, scaleD = 0;
+            const diffs = B.map((a, i) => {
+                const F = [0, 0], D = Ds[i];
+                B.forEach((c, j) => {
+                    if (i === j) return;
+                    const h = a.R + c.R, rs = [c.x[0] - a.x[0], c.x[1] - a.x[1]], ro = [-rs[0], -rs[1]];
+                    const fs = staticPairForce(rs, h, { m: a.m, q: a.q, lambda: LK[i][0], kappa: LK[i][1] },
+                                               { m: c.m, q: c.q, lambda: LK[j][0], kappa: LK[j][1] });
+                    const fp = pairPositionForce(ro, U[i], U[j], a.m, c.m, h);
+                    const fw = wellPairForce(rs, h, a, c, chiOf(i, j)[1]);
+                    for (const k of [0, 1]) { F[k] += fs[k] + fp[k] + fw[k]; }
+                });
+                const got = [af[40 * i] + af[40 * i + 8], af[40 * i + 1] + af[40 * i + 9]];
+                const gotD = [pot[12 * i + 6], pot[12 * i + 7]];
+                scaleF = Math.max(scaleF, Math.hypot(...F));
+                scaleD = Math.max(scaleD, Math.hypot(...D));
+                return [Math.hypot(got[0] - F[0], got[1] - F[1]), Math.hypot(gotD[0] - D[0], gotD[1] - D[1])];
+            });
+            for (const [dF, dD] of diffs) { worstF = Math.max(worstF, dF / scaleF); worstD = Math.max(worstD, dD / scaleD); }
+        }
+        return { expected: 'GPU = src/metric.js',
+                 measured: `largest difference ${fmt(worstF, 3)} of the largest force, ${fmt(worstD, 3)} of the largest D`,
+                 metric: fmt(Math.max(worstF, worstD), 3), pass: worstF < 2e-4 && worstD < 2e-4 };
+    },
+});
+
+// Majumdar–Papapetrou: with every q = m, the resummed static sector is −Σm whatever the positions,
+// so bodies at rest feel no force, the three-body terms (each body's weights in the others' field)
+// included, overlapping or not. Coulomb here is Liénard–Wiechert's at rest, on the same kernel.
+cases.push({
+    name: 'Majumdar–Papapetrou: four extremal bodies at rest feel no force, overlapping or not',
+    async run() {
+        const B = [[0.5, 0, 0], [1.2, 1.1, 0.3], [0.3, -0.6, 1.4], [0.8, 3, -2]];
+        const gp = await makeSim({ on: ['gravityEnabled', 'coulombEnabled', 'relativityEnabled'], domainW: 64, domainH: 64 });
+        for (const [m, x, y] of B) gp.addParticle({ x: 32 + x, y: 32 + y, mass: m, charge: m, bornAt: -Infinity });
+        gp.update(1e-3, 1);
+        const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * 160));
+        let net = 0, newton = 0;
+        B.forEach((_, i) => {
+            net = Math.max(net, Math.hypot(af[40 * i + 36], af[40 * i + 37]));
+            newton = Math.max(newton, Math.hypot(af[40 * i], af[40 * i + 1]));
+        });
+        return { expected: 'no force', measured: `|F| ${fmt(net / newton, 3)} of Newton's`,
+                 metric: fmt(net / newton, 3), pass: net / newton < 1e-4 };
+    },
+});
+
+// Three equal masses on a rotating equilateral triangle of side a hold their shape at
+// ω² = (M/a³)[1 − (73/24)M/a] (harmonic coordinates, isotropic at this order; Ichita, Yamada and
+// Asada 2011, eq. 28; docs/DERIVATIONS.md §10), which needs the three-body terms in motion. At
+// m/a = 0.005 the 1PN shift is 4.6% of ω², so launched at Newton's ω the triangle breathes by
+// several percent, and launched at the 1PN ω by the 2PN remainder, about a tenth of a percent.
+cases.push({
+    name: 'Rotating triangle: three equal masses stay rigid at ω² = (M/a³)[1 − (73/24)M/a]',
+    async run() {
+        const m = 0.1, a = 20, M = 3 * m, rho = a / Math.sqrt(3);
+        const omega = Math.sqrt(M / a ** 3 * (1 - (73 / 24) * M / a)), omegaN = Math.sqrt(M / a ** 3);
+        const breathe = async (om) => {
+            const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled'], domainW: 128, domainH: 128 });
+            const B = [0, 1, 2].map((k) => {
+                const t = 2 * Math.PI * k / 3, v = om * rho;
+                return { m, q: 0, R: bodyRadius(m), x: [rho * Math.cos(t), rho * Math.sin(t)], v: [-v * Math.sin(t), v * Math.cos(t)] };
+            });
+            canonicalW(B).forEach((w, k) => gp.addParticle({ x: 64 + B[k].x[0], y: 64 + B[k].x[1], vx: w[0], vy: w[1], mass: m, bornAt: -Infinity }));
+            let worst = 0;
+            const T = 2 * Math.PI / om, frames = Math.round(T);
+            for (let i = 0; i < frames; i += 8) {
+                await run(gp, 8, 1);
+                const ps = await readParticles(gp);
+                for (let k = 0; k < 3; k++) {
+                    const p = ps[k], q = ps[(k + 1) % 3];
+                    worst = Math.max(worst, Math.abs(Math.hypot(p.x - q.x, p.y - q.y) / a - 1));
+                }
+            }
+            return worst;
+        };
+        const at1PN = await breathe(omega), atNewton = await breathe(omegaN);
+        return { expected: 'rigid at the 1PN ω (sides within 0.5%); breathing at Newton’s',
+                 measured: `sides vary ${fmt(at1PN * 100, 3)}% at the 1PN ω, ${fmt(atNewton * 100, 3)}% at Newton’s`,
+                 metric: `${fmt(at1PN * 100, 3)}%`, pass: at1PN < 0.005 && atNewton > 4 * at1PN };
+    },
+});
+
+// An unequal eccentric binary under the resummed Hamiltonian keeps its energy (each body's in the
+// other's metric, Newton's pair energy, less the pairs' velocity terms) and its momentum Σm·w,
+// w being canonical, through periapsis at M/r = 0.05. Run as a Lagrangian with the sources'
+// accelerations order-reduced, the same orbit swings by 3.4% of its energy even integrated
+// exactly (docs/DERIVATIONS.md §4). Closer in, the tidal torque spins the bodies up at periapsis
+// with nothing taken from the orbit, and under Relativity the spin feeds back through
+// gravitomagnetism (docs/MODEL.md), which this orbit keeps below 10⁻⁶ of the energy.
+cases.push({
+    name: 'Eccentric binary: the energy and the canonical momentum hold through periapsis',
+    async run() {
+        const m1 = 0.3, m2 = 0.1, M = m1 + m2, ra = 24, e = 0.5;
+        const vRel = Math.sqrt(M * (1 - e) / ra), semi = ra / (1 + e), T = 2 * Math.PI * Math.sqrt(semi ** 3 / M);
+        const B = [
+            { m: m1, q: 0, R: bodyRadius(m1), x: [-ra * m2 / M, 0], v: [0, vRel * m2 / M] },
+            { m: m2, q: 0, R: bodyRadius(m2), x: [ra * m1 / M, 0], v: [0, -vRel * m1 / M] },
+        ];
+        const W = canonicalW(B), pScale = m1 * Math.hypot(...W[0]);
+        const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled'], domainW: 128, domainH: 128 });
+        B.forEach((b, i) => gp.addParticle({ x: 64 + b.x[0], y: 64 + b.x[1], vx: W[i][0], vy: W[i][1], mass: b.m, bornAt: -Infinity }));
+        gp.update(1, 8);
+        const s0 = await statsNow(gp), E0 = s0.linearKE + s0.pe;
+        let lo = E0, hi = E0, dP = 0;
+        for (let t = 0; t < T; t += 1) {
+            gp.update(1, 8);
+            const st = await statsNow(gp), E = st.linearKE + st.pe;
+            lo = Math.min(lo, E); hi = Math.max(hi, E);
+            dP = Math.max(dP, Math.hypot(st.px - s0.px, st.py - s0.py));
+        }
+        const swing = (hi - lo) / Math.abs(E0);
+        return { expected: 'ΔE under 0.1% of |E| (order-reduced: 3.4%); Σm·w held',
+                 measured: `ΔE ${fmt(swing * 100, 3)}% of |E|; ΔΣm·w ${fmt(dP / pScale, 3)} of a body’s momentum`,
+                 metric: `${fmt(swing * 100, 3)}%`, pass: swing < 1e-3 && dP / pScale < 1e-4 };
+    },
+});
+
+// A light body falls into a heavy one. Near Φ = 2, the horizon of isotropic coordinates, its v
+// freezes as its canonical w grows, and through the pairs' terms the heavy body takes the recoil,
+// which in the test limit it shouldn't; past the floor such bodies carried momentum at no cost
+// and ran crowds away. So at the floor (Φ ≈ 1.9, just outside contact here) the light body is
+// captured (capture.wgsl): the heavy one keeps its slot and takes the pair's canonical momentum,
+// nearly zero, and the mass that closes the pair's energy, its own plus the light one's energy at
+// infinity less what its new spin carries (the light body's angular momentum about it). The
+// ledger's whole energy, rest mass included, holds across the capture to the fraction of the
+// binding that the approach itself swings.
+cases.push({
+    name: 'Capture at the floor: a light body falling into a heavy one merges with the pair’s energy and momentum',
+    async run() {
+        const B = [
+            { m: 5, q: 0, R: bodyRadius(5), x: [0, 0], v: [0, -0.002] },
+            { m: 0.2, q: 0, R: bodyRadius(0.2), x: [15, 0], v: [0, 0.05] },
+        ];
+        const W = canonicalW(B);
+        const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled'], domainW: 128, domainH: 128 });
+        B.forEach((b, i) => gp.addParticle({ x: 64 + b.x[0], y: 64 + b.x[1], vx: W[i][0], vy: W[i][1], mass: b.m, bornAt: -Infinity }));
+        gp.update(1);
+        const total = (st) => st.totalMass + st.linearKE + st.spinKE + st.pe;
+        const s0 = await statsNow(gp), E0 = total(s0), bind = Math.abs(E0 - s0.totalMass);
+        let worst = 0, tCap = null, after = null;
+        for (let t = 1; t < 240 && !(tCap !== null && t > tCap + 10); t += 1) {
+            gp.update(1);
+            const st = await statsNow(gp);
+            worst = Math.max(worst, Math.abs(total(st) - E0) / bind);
+            const flags = new Uint32Array(await readBuffer(gp, gp.buffers.particleState, 2 * 36));
+            if (tCap === null && (flags[17] & 1) === 0) tCap = t;
+            after = st;
+        }
+        const f = new Float32Array(await readBuffer(gp, gp.buffers.particleState, 36));
+        const dP = Math.hypot(after.px - s0.px, after.py - s0.py);
+        const wAfter = Math.hypot(f[2], f[3]), mAfter = f[4];
+        const eAfter = mAfter + after.spinKE;
+        return { expected: 'captured; E within a few % of the binding throughout, ΣP kept, the merged body slow with M + its spin’s energy ≈ E',
+                 measured: `captured at t ≈ ${tCap}; |ΔE| ${fmt(worst * 100, 3)}% of the binding; |ΔP| ${fmt(dP, 3)}; M ${fmt(mAfter, 5)} + spin ${fmt(after.spinKE, 3)} (E ${fmt(E0, 5)}), w ${fmt(wAfter, 3)}`,
+                 metric: `${fmt(worst * 100, 3)}%`,
+                 pass: tCap !== null && worst < 0.05 && dP < 1e-3 && wAfter < 0.01 && Math.abs(eAfter - E0) < 0.05 * bind };
+    },
+});
+
+// The compact kernel (shared-kernel.wgsl): gravity, Coulomb and Yukawa on the GPU equal
+// src/kernel.js at separations inside and outside contact, exactly 1/r² outside. And two bodies
+// falling through each other twice, on the automatic step, keep the ledger's T + V: through the
+// core the force falls to zero as the speed peaks, so the step has to read the local dynamical
+// frequency (boris-fused.wgsl) ahead of its readback's lag, kick across half of each substep on
+// either side of a change of step, and the ledger has to bring the velocity level with the
+// position (compute-stats.wgsl); without each, a pass loses from a few to tens of percent of its
+// kinetic energy.
+cases.push({
+    name: 'Compact kernel: the pair laws equal the kernel inside and out, and T + V holds through passes',
+    async run() {
+        const m = 0.5, q = 0.2, g = 14, mu = 0.15, h = 2 * bodyRadius(m);
+        let worst = 0;
+        for (const r of [0.3 * h, 0.75 * h, 1.5 * h]) {
+            const gp = await makeSim({ on: ['gravityEnabled', 'coulombEnabled', 'yukawaEnabled'], domainW: 64, domainH: 64 });
+            gp.addParticle({ x: 32, y: 32, mass: m, charge: q, bornAt: -Infinity });
+            gp.addParticle({ x: 32 + r, y: 32, mass: m, charge: q, bornAt: -Infinity });
+            gp.update(0.01, 1);
+            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * 160));
+            const k = kernel(r, h), ky = kernelYukawa(k, mu);
+            // On slot 1 the source is at −r: attraction points −x, like-charge repulsion +x
+            const want = [-m * m * k[1] * r, q * q * k[1] * r, -g * m * m * ky[1] * r];
+            const got = [af[40], af[42], af[54]];
+            for (let i = 0; i < 3; i++) worst = Math.max(worst, Math.abs(got[i] / want[i] - 1));
+        }
+        const gp = await makeSim({ on: ['gravityEnabled', 'coulombEnabled'], domainW: 64, domainH: 64 });
+        gp.addParticle({ x: 32 - 1.5 * h, y: 32, mass: m, charge: q, bornAt: -Infinity });
+        gp.addParticle({ x: 32 + 1.5 * h, y: 32, mass: m, charge: -q, bornAt: -Infinity });
+        const st0 = await statsNow(gp), E0 = st0.linearKE + st0.pe;
+        let swing = 0, peak = 0, E = E0;
+        // Frames of 0.25 with every readback landing before the next, as in the app
+        for (let i = 0; i < 192; i++) {
+            gp.update(0.25);
+            const st = await statsNow(gp);
+            E = st.linearKE + st.pe;
+            swing = Math.max(swing, st.linearKE);
+            peak = Math.max(peak, Math.abs(E - E0));
+        }
+        const end = Math.abs(E - E0) / swing;
+        return { expected: 'GPU = kernel.js; |ΔE| < 3% of max T through a pass, < 0.5% after',
+                 measured: `force ${fmt(worst * 100, 2)}% off; |ΔE| ${fmt(peak / swing * 100, 3)}% peak, ${fmt(end * 100, 3)}% after`,
+                 metric: `${fmt(end * 100, 3)}%`, pass: worst < 1e-4 && peak / swing < 0.03 && end < 0.005 };
+    },
+});
+
+// ── Signal delay ──
+
+/**
+ * The Liénard–Wiechert force on charge q at rest b from the line of a charge Q moving at v along
+ * x, at time te, softened as the force pass softens it: the kernel's enclosed fraction (support h)
+ * at the rest-frame distance, which for uniform motion is the distance in the source's frame.
+ */
+function uniformLW(xs, obsX, b, v, Q, q, te, h) {
+    const Rp = [obsX - xs(te), b], Rlen = Math.hypot(...Rp), sin2 = (b / Rlen) ** 2;
+    const rest = Math.hypot(Rp[0] / Math.sqrt(1 - v * v), b);
+    const k = q * Q * (1 - v * v) / (Rlen ** 3 * Math.pow(1 - v * v * sin2, 1.5)) * kernelEnclosed(rest, h);
+    return [k * Rp[0], k * Rp[1]];
+}
+
+// A charge in uniform motion pulls along the line from its present position,
+// E = q(1 − v²)R̂/(R²(1 − v² sin²ψ)^{3/2}) (Jackson §11.10), times the kernel's enclosed fraction;
+// the force pass ran at the start of the last substep. Here after the source has wrapped a
+// torus several times and the GPU epoch has rebased: the world line stays continuous on the
+// covering plane, and the observer sees the image nearest it now.
+cases.push({
+    name: 'Liénard–Wiechert: a uniformly moving charge acts from its present position, across torus wraps and epoch rebases',
+    async run() {
+        const W = 128, v = 0.6, g = 1 / Math.sqrt(1 - v * v), Q = 10, q = 0.1, b = 20, dt = 1, T = 700;
+        const gp = await makeSim({ on: ['coulombEnabled', 'relativityEnabled'], domainW: W, domainH: W, boundary: BOUND_LOOP });
+        gp.addParticle({ x: 10, y: 64, vx: g * v, mass: 1e6, charge: Q, bornAt: -Infinity });
+        gp.addParticle({ x: 100, y: 64 + b, mass: 1e6, charge: q, bornAt: -Infinity });
+        await run(gp, T, dt);
+        const F = await coulombOnSlot1(gp), epoch = gp.timeEpoch, te = T - dt;
+        const shift = -W * Math.round((100 - (10 + v * te)) / W);   // the image nearest now, followed back
+        const want = uniformLW((t) => 10 + v * t - shift, 100, b, v, Q, q, te, 2 * bodyRadius(1e6));
+        const err = Math.hypot(F[0] - want[0], F[1] - want[1]) / Math.hypot(...want);
+        return { expected: `(${fmt(want[0], 4)}, ${fmt(want[1], 4)}), ${Math.floor((10 + v * te) / W)} wraps`,
+                 measured: `(${fmt(F[0], 4)}, ${fmt(F[1], 4)}), epoch ${epoch}`,
+                 metric: `${fmt(err * 100, 2)}%`, pass: err < 2e-3 && epoch > 0 };
+    },
+});
+
+/** The Liénard–Wiechert force on a charge q at rest at obs, time T, from charge Q on curve c, on the kernel at h. */
+function lwForceFromCurve(c, Q, q, obs, T, h) {
+    let tr = T;
+    for (let k = 0; k < 60; k++) { const p = curveAt(c, tr); tr = T - Math.hypot(obs[0] - p.x, obs[1] - p.y); }
+    const p = curveAt(c, tr), g = Math.sqrt(1 + p.wx * p.wx + p.wy * p.wy);
+    const beta = [p.wx / g, p.wy / g], ba = beta[0] * p.ax + beta[1] * p.ay;
+    const bdot = [(p.ax - beta[0] * ba) / g, (p.ay - beta[1] * ba) / g];
+    const Rv = [obs[0] - p.x, obs[1] - p.y], R = Math.hypot(...Rv), n = [Rv[0] / R, Rv[1] / R];
+    const k3 = (1 - (n[0] * beta[0] + n[1] * beta[1])) ** 3, nb = [n[0] - beta[0], n[1] - beta[1]];
+    const b2 = beta[0] ** 2 + beta[1] ** 2, nbd = n[0] * bdot[0] + n[1] * bdot[1], nnb = n[0] * nb[0] + n[1] * nb[1];
+    const s3 = kernelEnclosed(R * (1 - n[0] * beta[0] - n[1] * beta[1]) * g, h);
+    // n̂ × ((n̂ − β) × β̇) = (n̂ − β)(n̂·β̇) − β̇(n̂·(n̂ − β))
+    return [0, 1].map((i) => q * Q * s3 * (nb[i] * (1 - b2) / (k3 * R * R) + (nb[i] * nbd - bdot[i] * nnb) / (k3 * R)));
+}
+
+// Radiation: a prescribed oscillating charge, its past written at once, acts with the full
+// Liénard–Wiechert field of its curve, the 1/R acceleration term included.
+cases.push({
+    name: 'Radiation field: an oscillating charge acts with the Liénard–Wiechert field of its past',
+    async run() {
+        const gp = await makeSim({ on: ['coulombEnabled', 'relativityEnabled'], domainW: 512, domainH: 512 });
+        const c = { kind: 'oscillation', t0: 0, cx: 256, cy: 256, nx: 1, ny: 0, amp: 4, omega: 0.15, phase: 0 };
+        const Q = 10, q = 0.1, obs = [256, 296];
+        gp.addPrescribed(c, { mass: 1, charge: Q, bornAt: -Infinity });
+        gp.addParticle({ x: obs[0], y: obs[1], mass: 1e6, charge: q, bornAt: -Infinity });
+        const rows = [];
+        for (const T of [3, 17, 31]) {
+            await run(gp, T - gp.simTime, 0.25, 1);
+            const F = await coulombOnSlot1(gp), want = lwForceFromCurve(c, Q, q, obs, gp.simTime - 0.25, bodyRadius(1) + bodyRadius(1e6));
+            rows.push({ F, want, err: Math.hypot(F[0] - want[0], F[1] - want[1]) / Math.hypot(...want) });
+        }
+        const err = Math.max(...rows.map((r) => r.err));
+        return { expected: rows.map((r) => `(${fmt(r.want[0], 3)}, ${fmt(r.want[1], 3)})`).join(' '),
+                 measured: rows.map((r) => `(${fmt(r.F[0], 3)}, ${fmt(r.F[1], 3)})`).join(' '),
+                 metric: `${fmt(err * 100, 2)}%`, pass: err < 5e-3 };
+    },
+});
+
+// ── Trees ──
+
+// Barnes–Hut against the pairwise sum on a torus: within θ's error, every body in the tree
+// exactly once (the root counts every slot, ghosts included), and the same bits on a rerun.
+cases.push({
+    name: 'Barnes–Hut: 600 bodies within θ’s error of pairwise, every body once, the same bits twice',
+    async run() {
+        const N = 600, W = 96;
+        const step = async (bh) => {
+            const gp = await makeSim({ on: ['gravityEnabled'], tree: bh ? 'tree' : 'pairwise', theta: 0.5,
+                                       domainW: W, domainH: W, boundary: BOUND_LOOP });
+            const r = lcg(0x9E3779B9);
+            for (let i = 0; i < N; i++) gp.addParticle({ x: r() * W, y: r() * W, mass: 0.5 + r() });
+            gp.update(0.01);
+            const ps = await readParticles(gp);
+            const count = new Uint32Array(await readBuffer(gp, gp.buffers.qtNodeBuffer, 80))[17];
+            const slots = gp.aliveCount + new Uint32Array(await readBuffer(gp, gp.buffers.ghostCounter, 4))[0];
+            return { w: ps.map(p => [p.wx, p.wy]), count, slots };
+        };
+        const pair = await step(false), a = await step(true), b = await step(true);
+        let num = 0, den = 0, same = true;
+        for (let i = 0; i < N; i++) {
+            num += (a.w[i][0] - pair.w[i][0]) ** 2 + (a.w[i][1] - pair.w[i][1]) ** 2;
+            den += pair.w[i][0] ** 2 + pair.w[i][1] ** 2;
+            if (a.w[i][0] !== b.w[i][0] || a.w[i][1] !== b.w[i][1]) same = false;
+        }
+        const rms = Math.sqrt(num / den);
+        return { expected: 'rms < 4%, every slot in the tree, identical reruns',
+                 measured: `root ${a.count} of ${a.slots}${same ? '' : ', reruns differ'}`,
+                 metric: `rms ${fmt(rms * 100, 3)}%`, pass: rms < 0.04 && a.count === a.slots && same };
+    },
+});
+
+// The near zone's tree under Relativity (near-tree.wgsl) against the pairwise sum it stands in
+// for, on an open domain: spinning, moving bodies under gravity, Coulomb and Yukawa. A charged
+// body and one whose light hasn't crossed the domain act pairwise from their own state, so the
+// tree holds the rest; a node carries the terms linear in its sources exactly and the rest at
+// monopole order about its centre of mass, so the force is within θ²'s error and the potentials
+// within θ's. The sums run in a fixed order, so a rerun gives the same bits.
+cases.push({
+    name: 'Barnes–Hut under Relativity: 1500 bodies within θ’s error of pairwise, charged and new ones pairwise, the same bits twice',
+    async run() {
+        const N = 1500, W = 384;
+        const step = async (bh) => {
+            const gp = await makeSim({ on: ['gravityEnabled', 'relativityEnabled', 'coulombEnabled', 'yukawaEnabled'],
+                                       tree: bh ? 'tree' : 'pairwise', theta: 0.5, domainW: W, domainH: W,
+                                       boundary: BOUND_BOUNCE });
+            const r = lcg(0x5EED1E55);
+            let charged = 0, fresh = 0;
+            for (let i = 0; i < N; i++) {
+                const rad = 110 * Math.sqrt(r()), a = 2 * Math.PI * r();
+                const q = i % 10 === 0 ? CHARGE_QUANTUM : 0, born = i % 23 === 0 ? null : -Infinity;
+                if (q) charged++; else if (born === null) fresh++;
+                gp.addParticle({ x: W / 2 + rad * Math.cos(a), y: W / 2 + rad * Math.sin(a),
+                                 vx: 0.1 * (r() - 0.5), vy: 0.1 * (r() - 0.5), mass: 0.02 + 0.04 * r(),
+                                 charge: q, angw: 0.4 * (r() - 0.5), bornAt: born });
+            }
+            gp.update(1 / 64, 1);
+            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
+            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * 48));
+            const near = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, (NEAR_LAYOUT.classAt + N) * 4));
+            const inTree = near.subarray(NEAR_LAYOUT.classAt).filter((c) => c === 1).length;
+            return { F, P, mode: near[0], pairs: near[1], inTree, pairwise: charged + fresh };
+        };
+        const pair = await step(false), a = await step(true), b = await step(true);
+        const rms = (pick) => {
+            let num = 0, den = 0;
+            for (let i = 0; i < N; i++) {
+                const [x, y] = pick(a, i), [u, v] = pick(pair, i);
+                num += (x - u) ** 2 + (y - v) ** 2;
+                den += u * u + v * v;
+            }
+            return Math.sqrt(num / den);
+        };
+        const force = rms((s, i) => [s.F[i * 40 + 36], s.F[i * 40 + 37]]);
+        const phi = rms((s, i) => [s.P[i * 12], 0]);
+        const same = a.F.every((v, i) => Object.is(v, b.F[i])) && a.P.every((v, i) => Object.is(v, b.P[i]));
+        const split = a.mode === 1 && a.pairs === a.pairwise && a.inTree === N - a.pairwise;
+        return { expected: `force rms < 0.5%, Φ < 1%; ${a.pairwise} pairwise, ${N - a.pairwise} in the tree; identical reruns`,
+                 measured: `${a.pairs} pairwise, ${a.inTree} in the tree${same ? '' : ', reruns differ'}`,
+                 metric: `force ${fmt(force * 100, 3)}%, Φ ${fmt(phi * 100, 3)}%`,
+                 pass: force < 5e-3 && phi < 1e-2 && split && same && pair.mode === 0 };
+    },
+});
+
+// Collision detection through the tree finds every overlapping pair once, on a torus with
+// giants among the bodies, against a direct count by minimum image. The tree is from before the
+// substep's drift, so a pair that overlaps only after it must still merge.
+cases.push({
+    name: 'Collisions: every overlapping pair found once (700 bodies with giants, on a torus)',
+    async run() {
+        const W = 96, r = lcg(0xC0FFEE), bodies = [];
+        const gp = await makeSim({ params: { collisionMode: COL_MERGE }, domainW: W, domainH: W, boundary: BOUND_LOOP });
+        for (let i = 0; i < 700; i++) {
+            const m = i % 100 === 0 ? 300 + 700 * r() : 0.2 + 2 * r();
+            bodies.push({ x: r() * W, y: r() * W, r: Math.cbrt(m) });
+            gp.addParticle({ x: bodies[i].x, y: bodies[i].y, mass: m });
+        }
+        let want = 0;
+        for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+            let dx = Math.abs(bodies[i].x - bodies[j].x), dy = Math.abs(bodies[i].y - bodies[j].y);
+            dx = Math.min(dx, W - dx); dy = Math.min(dy, W - dy);
+            if (dx * dx + dy * dy < (bodies[i].r + bodies[j].r) ** 2) want++;
+        }
+        gp.update(1 / 1024, 1);   // the counter holds the last substep's pairs
+        const got = new Uint32Array(await readBuffer(gp, gp.buffers.collisionPairCounter, 4))[0];
+        const pair = await makeSim({ params: { collisionMode: COL_MERGE }, domainW: 64, domainH: 64, boundary: 1 });
+        pair.addParticle({ x: 30, y: 32, vx: 0.1, mass: 1 });
+        pair.addParticle({ x: 32.015, y: 32, vx: -0.1, mass: 1 });
+        pair.update(0.1);
+        const alive = (await readParticles(pair)).filter(p => p.alive && p.mass > 0).length;
+        return { expected: `${want} pairs; the closing pair merges`, measured: `${got} pairs; ${alive} left of the closing pair`,
+                 metric: `${got - want}`, pass: got === want && alive === 1 };
+    },
+});
+
+// ── Quanta ──
+
+// π⁰ beam at γ = 5: survival exp(−ln2·t/(γT½)) in lab time.
+cases.push({
+    name: 'Pion decay runs on proper time: a γ = 5 beam halves in γT½',
+    async run() {
+        const gp = await makeSim({ on: ['yukawaEnabled'] });
+        gp.addParticle({ x: 63, y: 47, mass: 0.001 });   // the step needs a body; far from the beam
+        const n = 1024, gamma = 5, w = Math.sqrt(gamma * gamma - 1), tHalf = gamma * PION_HALF_LIFE;
+        addPions(gp, Array.from({ length: n }, (_, i) => ({ x: 4, y: 4 + (i % 32), wx: w, wy: 0, mass: 0.15, charge: 0 })));
+        const alive = async () => {
+            const u = new Uint32Array(await readBuffer(gp, gp.buffers.pionPool, n * PION_SIZE));
+            let k = 0;
+            for (let i = 0; i < n; i++) if ((u[i * 12 + 9] & 1) && u[i * 12 + 10] === 0) k++;
+            return k / n;
+        };
+        await run(gp, tHalf, 1);
+        const f1 = await alive();
+        await run(gp, tHalf, 1);
+        const f2 = await alive();
+        const sigma = (p) => Math.sqrt(p * (1 - p) / n);
+        return { expected: `0.500, 0.250 (undilated ${fmt(Math.exp(-Math.LN2 * gamma), 2)})`, measured: `${fmt(f1, 3)}, ${fmt(f2, 3)}`,
+                 metric: `${fmt((f1 - 0.5) / sigma(0.5), 2)}σ, ${fmt((f2 - 0.25) / sigma(0.25), 2)}σ`,
+                 pass: Math.abs(f1 - 0.5) < 4 * sigma(0.5) && Math.abs(f2 - 0.25) < 4 * sigma(0.25) };
+    },
+});
+
+// Absorption across a torus seam: a body on the corner takes a fan of photons and charged
+// pions from both sides, half crossing a seam on the way. Energy, momentum and charge are
+// conserved through the ledger, and the tree's walk agrees with the pairwise search.
+cases.push({
+    name: 'Absorption on a torus seam: every quantum taken, E, p and q conserved, tree = pairwise',
+    async run() {
+        const W = 64, cx = 0.4, cy = 0.5, m = 8;   // radius ∛8 = 2, straddling both seams
+        const wrap = v => ((v % W) + W) % W;
+        const photons = [], pions = [];
+        for (let s = 0; s < 2; s++) {
+            for (let k = 0; k < 12; k++) {
+                const th = (s ? Math.PI : 0) + (k / 11 - 0.5) * (2 * Math.PI / 3), dx = Math.cos(th), dy = Math.sin(th);
+                photons.push({ x: wrap(cx - 6 * dx), y: wrap(cy - 6 * dy), vx: dx, vy: dy, energy: s ? 0.04 : 0.07 });
+            }
+            for (let k = 0; k < 2; k++) {
+                const th = (s ? Math.PI : 0) + (k ? 0.35 : -0.35), dx = Math.cos(th), dy = Math.sin(th);
+                pions.push({ x: wrap(cx - 3.5 * dx), y: wrap(cy - 3.5 * dy), wx: 2 * dx, wy: 2 * dy,
+                             mass: 0.1, charge: (s && k) ? -CHARGE_QUANTUM : CHARGE_QUANTUM });
+            }
+        }
+        const before = { E: m, px: 0, py: 0, q: 0 };
+        for (const p of photons) { before.E += p.energy; before.px += p.energy * p.vx; before.py += p.energy * p.vy; }
+        for (const p of pions) {
+            before.E += p.mass * Math.hypot(1, p.wx, p.wy); before.px += p.mass * p.wx; before.py += p.mass * p.wy; before.q += p.charge;
+        }
+        const variant = async (bh) => {
+            const gp = await makeSim({ tree: bh ? 'tree' : 'pairwise', domainW: W, domainH: W, boundary: BOUND_LOOP });
+            gp.addParticle({ x: cx, y: cy, mass: m, bornAt: -Infinity });
+            addPhotons(gp, photons);
+            addPions(gp, pions);
+            await run(gp, 8, 0.25);
+            await statsNow(gp);   // collects the ledger's escaped radiation
+            const [body] = await readParticles(gp);
+            // The pools are packed each frame, so their counts bound the live entries
+            const nPh = new Uint32Array(await readBuffer(gp, gp.buffers.phCount, 4))[0];
+            const nPi = new Uint32Array(await readBuffer(gp, gp.buffers.piCount, 4))[0];
+            const ph = new Float32Array(await readBuffer(gp, gp.buffers.photonPool, Math.max(nPh, 1) * 32)), phu = new Uint32Array(ph.buffer);
+            const pi = new Float32Array(await readBuffer(gp, gp.buffers.pionPool, Math.max(nPi, 1) * PION_SIZE)), piu = new Uint32Array(pi.buffer);
+            const t = { E: gp.ledger.escapedE, px: gp.ledger.escapedPx, py: gp.ledger.escapedPy, q: 0, alive: 0 };
+            for (let i = 0; i < nPh; i++) if (phu[i * 8 + 7] & 1) {
+                const b = i * 8; t.alive++; t.E += ph[b + 4]; t.px += ph[b + 4] * ph[b + 2]; t.py += ph[b + 4] * ph[b + 3];
+            }
+            for (let i = 0; i < nPi; i++) if (piu[i * 12 + 9] & 1) {
+                const b = i * 12, mm = pi[b + 4];
+                t.alive++; t.E += mm * Math.hypot(1, pi[b + 2], pi[b + 3]); t.px += mm * pi[b + 2]; t.py += mm * pi[b + 3]; t.q += pi[b + 5];
+            }
+            t.E += body.mass * Math.hypot(1, body.wx, body.wy); t.px += body.mass * body.wx; t.py += body.mass * body.wy; t.q += body.charge;
+            return { body, t };
+        };
+        const pair = await variant(false), tree = await variant(true);
+        const drift = (v) => Math.max(Math.abs(v.t.E - before.E), Math.abs(v.t.px - before.px), Math.abs(v.t.py - before.py)) / before.E;
+        const agree = Math.max(...['mass', 'wx', 'wy', 'charge'].map(k => Math.abs(pair.body[k] - tree.body[k]))) / before.E;
+        const worst = Math.max(drift(pair), drift(tree), agree);
+        const dq = Math.max(Math.abs(pair.t.q - before.q), Math.abs(tree.t.q - before.q));
+        return { expected: `0 left of ${photons.length + pions.length}; E = ${fmt(before.E, 6)}, q = ${fmt(before.q, 2)}`,
+                 measured: `${pair.t.alive}, ${tree.t.alive} left; E = ${fmt(pair.t.E, 6)}, ${fmt(tree.t.E, 6)}`,
+                 metric: `max rel ${fmt(worst, 2)}, Δq ${fmt(dq, 2)}`,
+                 pass: pair.t.alive === 0 && tree.t.alive === 0 && worst < 2e-5 && dq < 1e-5 };
+    },
+});
+
+// The pools are packed once a frame: dead entries free their slots in order, and a pool full of
+// photons past their cull age still takes a π⁺π⁻ pair's annihilation photons the same frame.
+cases.push({
+    name: 'Pools of quanta: packed each frame, a full pool recovers, annihilation conserves energy',
+    async run() {
+        let gp = await makeSim({ domainW: 512, domainH: 512 });
+        gp.addParticle({ x: 2, y: 2, mass: 0.05 });
+        addPhotons(gp, Array.from({ length: 1000 }, (_, i) => ({ x: 100, y: 100 + (i % 200), energy: i + 1, lifetime: 0, alive: i % 2 === 0 })));
+        gp.update(1e-3);
+        await gp.device.queue.onSubmittedWorkDone();
+        const n1 = new Uint32Array(await readBuffer(gp, gp.buffers.phCount, 4))[0];
+        const packed = new Float32Array(await readBuffer(gp, gp.buffers.photonPool, 500 * 32));
+        let inOrder = true;
+        for (let k = 0; k < 500; k++) if (packed[k * 8 + 4] !== 2 * k + 1) inOrder = false;
+        gp = await makeSim({ on: ['gravityEnabled', 'quantaInterEnabled'], domainW: 512, domainH: 512 });
+        gp.addParticle({ x: 2, y: 2, mass: 0.01 });
+        addPhotons(gp, Array.from({ length: GPU_MAX_PHOTONS }, (_, i) => ({ x: 300 + (i % 100), y: 300 + Math.floor(i / 100) % 100,
+                                                                             energy: 1e-3, lifetime: PHOTON_CULL_AGE + 1 })));
+        addPions(gp, [{ x: 50, y: 50, wx: 0, wy: 0, mass: 0.15, charge: 0.1 }, { x: 51, y: 50, wx: 0, wy: 0, mass: 0.15, charge: -0.1 }]);
+        gp.update(1 / 1024);
+        gp.update(1 / 1024);
+        await gp.device.queue.onSubmittedWorkDone();
+        const n2 = new Uint32Array(await readBuffer(gp, gp.buffers.phCount, 4))[0];
+        const ph = new Float32Array(await readBuffer(gp, gp.buffers.photonPool, Math.max(n2, 1) * 32)), phu = new Uint32Array(ph.buffer);
+        let E = 0;
+        for (let i = 0; i < n2; i++) if (phu[i * 8 + 7] & 1) E += ph[i * 8 + 4];
+        return { expected: '500 live of 1000, in order; after a full pool culls, 2 photons of E = 0.3',
+                 measured: `${n1} live, ${inOrder ? 'in order' : 'out of order'}; ${n2} photons, E = ${fmt(E, 4)}`,
+                 metric: '', pass: n1 === 500 && inOrder && n2 === 2 && Math.abs(E - 0.3) < 1e-4 };
+    },
+});
+
+// ── Black holes ──
+
+// Schwarzschild Hawking power P = 1/(15360π M²) on the hole's clock: M³ = M₀³ − 3C·t/γ.
+cases.push({
+    name: 'Hawking: a hole loses mass at 1/(15360πM²) on its own clock (γ = 1, 2)',
+    async run() {
+        const C = 1 / (15360 * Math.PI), T = 2000, out = [];
+        for (const gamma of [1, 2]) {
+            const gp = await makeSim({ on: ['blackHoleEnabled', 'radiationEnabled', 'relativityEnabled'], boundary: BOUND_LOOP });
+            gp.addParticle({ x: 32, y: 24, vx: Math.sqrt(gamma * gamma - 1), mass: 1 });
+            await run(gp, T, 8);
+            const want = Math.cbrt(1 - 3 * C * T / gamma), got = (await readParticles(gp))[0].mass;
+            out.push({ want, got, err: Math.abs(got - want) / (1 - want) });
+        }
+        return { expected: out.map(o => `M = ${fmt(o.want, 5)}`).join(', '), measured: out.map(o => `M = ${fmt(o.got, 5)}`).join(', '),
+                 metric: out.map(o => `ΔM ${fmt(o.err * 100, 2)}%`).join(', '), pass: out.every(o => o.err < 0.02) };
+    },
+});
+
+// ── Expansion ──
+
+cases.push({
+    name: 'Expansion: de Sitter a = e^{H₀t}; comoving bodies stay put, a·w and photon a·E are constant',
+    async run() {
+        const H0 = 0.01, T = 100;
+        const gp = await makeSim({ on: ['expansionEnabled', 'relativityEnabled'], params: { hubbleParam: H0, cosmoSchedule: 1 },
+                                   domainW: 64, domainH: 64, boundary: BOUND_LOOP });
+        gp.addParticle({ x: 10, y: 20, mass: 1, bornAt: -Infinity });
+        gp.addParticle({ x: 40, y: 44, vx: 2, vy: 0, mass: 1, bornAt: -Infinity });
+        addPhotons(gp, [{ x: 5, y: 5, vx: 0, vy: 1, energy: 1, lifetime: 0 }]);
+        await run(gp, T, 0.5);
+        const a = gp.scaleA, [rest, mover] = await readParticles(gp);
+        const ph = new Float32Array(await readBuffer(gp, gp.buffers.photonPool, 32));
+        const aExp = Math.exp(H0 * T);
+        const errs = [Math.abs(a / aExp - 1), Math.hypot(rest.x / a - 10, rest.y / a - 20) / 10, Math.abs(mover.wx * a / 2 - 1), Math.abs(ph[4] * a - 1)];
+        return { expected: `a = ${fmt(aExp)}; x/a = (10, 20); a·w = 2; a·E = 1`,
+                 measured: `a = ${fmt(a)}; (${fmt(rest.x / a)}, ${fmt(rest.y / a)}); ${fmt(mover.wx * a)}; ${fmt(ph[4] * a)}`,
+                 metric: `max rel ${fmt(Math.max(...errs) * 100, 2)}%`, pass: Math.max(...errs) < 1e-3 };
+    },
+});
+
+// Matter at rest with no forces: ρ ∝ a⁻³ and H² = (8π/3)ρ give Einstein–de Sitter.
+cases.push({
+    name: 'Friedmann closure: dust alone expands as a ∝ (1 + 3H₀t/2)^{2/3}',
+    async run() {
+        const gp = await makeSim({ on: ['expansionEnabled'], params: { hubbleParam: 0, cosmoSchedule: 0 },
+                                   domainW: 64, domainH: 64, boundary: BOUND_LOOP });
+        for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) gp.addParticle({ x: 8 + 16 * i, y: 8 + 16 * j, mass: 10, bornAt: -Infinity });
+        gp.update(1e-4);
+        await statsNow(gp);
+        const H0 = gp.cosmology.hubble(gp.scaleA), a0 = gp.scaleA, T = 20;
+        await run(gp, T, 0.25);
+        const a = gp.scaleA / a0, aExp = Math.pow(1 + 1.5 * H0 * T, 2 / 3);
+        const hExp = Math.sqrt(8 * Math.PI / 3 * 160 / (64 * 64 * SHEET_THICKNESS));
+        return { expected: `H₀ = √(8πρ/3) = ${fmt(hExp)}; a(${T}) = ${fmt(aExp)}`, measured: `H₀ = ${fmt(H0)}; a = ${fmt(a)}`,
+                 metric: `${fmt((a / aExp - 1) * 100, 2)}%, ${fmt((H0 / hExp - 1) * 100, 2)}%`,
+                 pass: Math.abs(a / aExp - 1) < 0.005 && Math.abs(H0 / hExp - 1) < 0.002 };
+    },
+});
+
+// A misaligned dilaton under a radiation-era schedule: the slab energy a·Σ(½ȧ² + ½m²a²)dA grows
+// while the field is frozen and then dilutes; field-ledger.wgsl books Hubble friction and the
+// stretch, so E + W does not move.
+cases.push({
+    name: 'Expansion ledger: a field’s slab energy plus the booked work stays constant',
+    async run() {
+        const m = 0.1;
+        const gp = await makeSim({ on: ['coulombEnabled', 'dilatonEnabled', 'expansionEnabled'],
+                                   params: { hubbleParam: 0.5, cosmoSchedule: 3, dilatonMass: m, fieldDamping: 0 },
+                                   domainW: 64, domainH: 64, boundary: BOUND_LOOP });
+        gp.addParticle({ x: 32, y: 32, mass: 0.05, bornAt: -Infinity });
+        gp.setField('dilaton', 1);
+        const slab = async () => {
+            const f = new Float32Array(await readBuffer(gp, gp._dilatonBuffers.field, 4));
+            const fd = new Float32Array(await readBuffer(gp, gp._dilatonBuffers.fieldDot, 4));
+            return gp.scaleA * gp.domainW * gp.domainH * (0.5 * fd[0] * fd[0] + 0.5 * m * m * f[0] * f[0]);
+        };
+        const takeWork = async () => {
+            const w = new Float32Array(await readBuffer(gp, gp._cosmoAccum, 4))[0];
+            gp.device.queue.writeBuffer(gp._cosmoAccum, 0, new Uint32Array(8));
+            return w;
+        };
+        await takeWork();
+        const e0 = await slab();
+        let W = 0, eMax = e0;
+        for (let k = 0; k < 40; k++) {
+            await run(gp, 10, 0.5);
+            W += await takeWork();
+            eMax = Math.max(eMax, await slab());
+        }
+        const e1 = await slab(), err = (e1 + W - e0) / eMax;
+        return { expected: `E + W = E₀ = ${fmt(e0)}`, measured: `E = ${fmt(e1)} (peak ${fmt(eMax)}), W = ${fmt(W)}`,
+                 metric: `${fmt(err * 100, 2)}% of the peak`, pass: Math.abs(err) < 0.01 };
+    },
+});
+
+// ── Scalar fields ──
+
+// Grid gravity: the bodies' potential, the metric the fields evolve in, from the FFT convolution
+// against a direct circular convolution of the same deposited mass with the sheet kernel
+// −1/√(r² + ℓ²), less its mean (the torus's, which Ĝ drops at k = 0). The bound allows Vulkan's
+// sin/cos (absolute error 2⁻¹¹, which software adapters use) in the twiddles; a wrong stage
+// parameter is off by order one.
+cases.push({
+    name: 'Grid gravity: the FFT’s Φ equals the direct sheet convolution, less its mean',
+    async run() {
+        const gp = await makeSim({ on: ['gravityEnabled', 'higgsEnabled'] });
+        gp.addParticle({ x: 20, y: 20, mass: 5 });
+        gp.addParticle({ x: 41.3, y: 30.2, mass: 8 });
+        gp.addParticle({ x: 50, y: 9.7, mass: 3 });
+        await run(gp, 2 * STEP_GRID, STEP_GRID);
+        const N = GPU_SCALAR_GRID, g = gp._gravGrid;
+        const mass = new Float32Array(await readBuffer(gp, g.massGrid, N * N * 4));
+        const phiP = new Float32Array(await readBuffer(gp, g.metricPhi, N * N * 4));
+        const cw = gp.domainW / N, ch = gp.domainH / N, src = [];
+        let M = 0, sumG = 0;
+        for (let i = 0; i < N * N; i++) if (mass[i] !== 0) { src.push([i % N, Math.floor(i / N), mass[i]]); M += mass[i]; }
+        for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+            const dx = (ix <= N / 2 ? ix : ix - N) * cw, dy = (iy <= N / 2 ? iy : iy - N) * ch;
+            sumG -= 1 / Math.sqrt(dx * dx + dy * dy + SHEET_THICKNESS_SQ);
+        }
+        const mean = M * sumG / (N * N);
+        let maxErr = 0, maxPhi = 0;
+        for (let iy = 0; iy < N; iy += 3) for (let ix = 0; ix < N; ix += 3) {
+            let s = 0;
+            for (const [sx, sy, m] of src) {
+                let dx = ((ix - sx) % N + N) % N, dy = ((iy - sy) % N + N) % N;
+                if (dx > N / 2) dx -= N;
+                if (dy > N / 2) dy -= N;
+                s -= m / Math.sqrt((dx * cw) ** 2 + (dy * ch) ** 2 + SHEET_THICKNESS_SQ);
+            }
+            s -= mean;
+            maxErr = Math.max(maxErr, Math.abs(s - phiP[iy * N + ix]));
+            maxPhi = Math.max(maxPhi, Math.abs(s));
+        }
+        const rel = maxErr / maxPhi;
+        return { expected: `max |Φ| ${fmt(maxPhi)}`, measured: `max err ${fmt(maxErr, 3)}`,
+                 metric: `rel ${fmt(rel, 2)}`, pass: maxPhi > 0.5 && rel < 1e-3 };
+    },
+});
+
+// The Higgs from one action (docs/DERIVATIONS.md §5): each body's mass is m(φ) at its position, so
+// the field's pull, its source and the pairs' share (Yukawa's strength, range and contact, all
+// moving with the mass) are one energy's derivatives, and the bodies, their pairs and the field
+// keep its sum. Without damping, bath or quench nothing else enters. Four motions, each from the
+// vacuum, so the swing is the field's whole response: a Yukawa orbit that radiates into the field
+// (the pairs' mass and range terms), an opposite-charge pass through contact (the kernel's h moving
+// with the mass), a binary under gravity (the pairs' −m/r, and field gravity's Φ_F at each body, in
+// ∂E/∂m), and six spinning bodies under Relativity, the Higgs alone (the lapse and the spin's
+// energy at fixed J; scalar Breit's mass slope is one of the terms not derived). The steps are fixed, since the closure is the derivation's and
+// not the step rule's; the error converges at second order away from contact, and at 8 substeps a
+// grid unit it is 0.1% of the swing or less. A first step comes before the ledger's start: until a
+// substep has cached each body's derived state, the stats read the previous case's.
+cases.push({
+    name: 'Higgs: bodies, their pairs and the field keep one energy (Yukawa, contact, Relativity)',
+    async run() {
+        const runs = [
+            { label: 'orbit', on: ['higgsEnabled', 'yukawaEnabled'], frames: 160, bodies: (() => {
+                const m = 0.6, r = 8, mu = 0.15;
+                const F = YUKAWA_COUPLING * m * m * (1 + mu * r) * Math.exp(-mu * r) / (r * r), v = Math.sqrt(F * r / 2 / m);
+                return [{ x: 24 - r / 2, y: 24, vy: v, mass: m, angw: 0.3 }, { x: 24 + r / 2, y: 24, vy: -v, mass: m, angw: -0.3 }];
+            })() },
+            { label: 'contact', on: ['higgsEnabled', 'coulombEnabled'], frames: 60, bodies: [
+                { x: 21, y: 24, mass: 0.8, charge: 0.4, angw: 0.3 }, { x: 27, y: 24, mass: 0.6, charge: -0.4, angw: -0.2 }] },
+            { label: 'gravity', on: ['higgsEnabled', 'gravityEnabled'], frames: 160, bodies: (() => {
+                const m1 = 2, m2 = 1.5, r = 8, v = Math.sqrt((m1 + m2) / r);
+                return [{ x: 24 - r * m2 / (m1 + m2), y: 24, vy: v * m2 / (m1 + m2), mass: m1 },
+                        { x: 24 + r * m1 / (m1 + m2), y: 24, vy: -v * m1 / (m1 + m2), mass: m2 }];
+            })() },
+            { label: 'rel', on: ['higgsEnabled', 'relativityEnabled'], frames: 160, bodies: (() => {
+                const rnd = lcg(11);
+                return Array.from({ length: 6 }, () => {
+                    const a = 2 * Math.PI * rnd();
+                    return { x: 8 + 32 * rnd(), y: 8 + 32 * rnd(), vx: 0.5 * Math.cos(a), vy: 0.5 * Math.sin(a),
+                             mass: 0.5 + rnd(), angw: 1.5 * (rnd() - 0.5) };
+                });
+            })() },
+        ];
+        const rows = [];
+        let pass = true, worst = 0;
+        for (const { label, on, frames, bodies } of runs) {
+            const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+            for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
+            gp.update(1e-4, 1);
+            const parts = (st) => ({ kin: st.linearKE + st.spinKE, pe: st.pe, field: st.higgsFieldEnergy, pfi: st.pfiEnergy });
+            const total = (e) => e.kin + e.pe + e.field + e.pfi;
+            const e0 = parts(await statsNow(gp)), E0 = total(e0);
+            let peak = 0, swing = 0;
+            for (let i = 0; i < frames; i++) {
+                gp.update(0.25, 8);
+                const e = parts(await statsNow(gp));
+                // What the Higgs moved: the field's energy and the masses' share, from the start
+                swing = Math.max(swing, Math.abs(e.field - e0.field) + Math.abs(e.pfi - e0.pfi));
+                peak = Math.max(peak, Math.abs(total(e) - E0));
+            }
+            const rel = peak / swing;
+            worst = Math.max(worst, rel);
+            rows.push(`${label}: swing ${fmt(swing)}, |ΔE| ${fmt(rel * 100, 2)}%`);
+            pass &&= swing > 0.1 && rel < 5e-3;
+        }
+        return { expected: '|ΔE| < 0.5% of what the Higgs moved', measured: rows.join('; '),
+                 metric: `${fmt(worst * 100, 2)}%`, pass };
+    },
+});
+
+// Field gravity from one energy (docs/DERIVATIONS.md §7): a cell's energy in the bodies' metric Φ
+// is ½e^{−4Φ}φ̇² + ½|∇φ|² + e^{−2Φ}V, so the field moves in Φ and the bodies move in the fields'
+// Φ_F = G * (2e^{−4Φ}φ̇² − 2e^{−2Φ}V). A binary under gravity orbits through a bump in φ, with the
+// Higgs's mass coupling at 0 so field gravity is the only channel between them (the Higgs
+// closure's gravity run has both). The swing is the coupling's own energy,
+// Σ[½(e^{−4Φ}−1)φ̇² + (e^{−2Φ}−1)V]·dA, read from the grid, so a pull of the wrong size or sign,
+// a φ̇ not carried at fixed π as the bodies move, or a ledger without the metric shows as a drift
+// of that order; at 8 substeps a grid unit it closes to 0.05% of it.
+cases.push({
+    name: 'Field gravity: a binary orbiting through a bump in φ keeps one energy with it',
+    async run() {
+        const gp = await makeSim({ on: ['higgsEnabled', 'gravityEnabled'], params: { fieldDamping: 0 },
+                                   domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+        gp._higgsCoupling = 0;
+        const m1 = 2, m2 = 1.5, r = 8, vRel = Math.sqrt((m1 + m2) / r);
+        gp.addParticle({ x: 24 - r * m2 / (m1 + m2), y: 24, vy: vRel * m2 / (m1 + m2), mass: m1, bornAt: -Infinity });
+        gp.addParticle({ x: 24 + r * m1 / (m1 + m2), y: 24, vy: -vRel * m1 / (m1 + m2), mass: m2, bornAt: -Infinity });
+        gp.update(1e-4, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        const N = GPU_SCALAR_GRID, cw = gp.domainW / N, ch = gp.domainH / N, A = cw * ch;
+        const bump = new Float32Array(N * N);
+        for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+            const dx = (ix + 0.5) * cw - 24, dy = (iy + 0.5) * ch - 27;
+            bump[iy * N + ix] = 1 + 0.5 * Math.exp(-(dx * dx + dy * dy) / (2 * 2.5 * 2.5));
+        }
+        gp.device.queue.writeBuffer(gp._higgsBuffers.field, 0, bump);
+        gp.device.queue.writeBuffer(gp._higgsBuffers.fieldDot, 0, new Float32Array(N * N));
+        gp.update(1e-4, 1);
+        const muSq = 0.5 * gp._higgsMass ** 2;
+        const coupling = async () => {
+            const g = gp._gravGrid, hb = gp._higgsBuffers;
+            const [f, fd, phi] = await Promise.all([hb.field, hb.fieldDot, g.metricPhi]
+                .map(async b => new Float32Array(await readBuffer(gp, b, N * N * 4))));
+            let e = 0;
+            for (let i = 0; i < N * N; i++) {
+                const e2 = Math.exp(-2 * phi[i]), V = muSq * (-0.5 * f[i] ** 2 + 0.25 * f[i] ** 4) + 0.25 * muSq;
+                e += (0.5 * (e2 * e2 - 1) * fd[i] ** 2 + (e2 - 1) * V) * A;
+            }
+            return e;
+        };
+        const total = (st) => st.linearKE + st.spinKE + st.pe + st.higgsFieldEnergy + st.pfiEnergy;
+        const E0 = total(await statsNow(gp)), c0 = await coupling();
+        let peak = 0, swing = 0, cMax = Math.abs(c0);
+        for (let i = 0; i < 120; i++) {
+            gp.update(0.25, 8);
+            const E = total(await statsNow(gp));
+            peak = Math.max(peak, Math.abs(E - E0));
+            if (i % 4 === 3) {
+                const c = await coupling();
+                swing = Math.max(swing, Math.abs(c - c0));
+                cMax = Math.max(cMax, Math.abs(c));
+            }
+        }
+        gp._higgsCoupling = HIGGS_COUPLING;
+        const rel = peak / swing;
+        return { expected: '|ΔE| < 0.5% of the coupling’s swing', measured: `coupling ${fmt(c0)} (peak ${fmt(cMax)}), swing ${fmt(swing)}, |ΔE| ${fmt(peak)}`,
+                 metric: `${fmt(rel * 100, 2)}%`, pass: swing > 0.01 && rel < 5e-3 };
+    },
+});
+
+// The Higgs's ∂E/∂m under Relativity with gravity: the body's own slope and the pairs' shares,
+// which the pair pass sums into torques.y and the Higgs pass adds, against src/metric.js's
+// massSlopes (which tests/metric.test.mjs checks against a finite difference of the booked energy),
+// for charged, spinning, moving bodies with pairs in contact and four sharing a well near Φ ≈ 1.3,
+// where the shared well's own terms are most of the slope. Then the near zone's tree against the
+// pairwise sum among 1500 bodies, the pairs' share within θ's error. The GPU reads w half a kick on,
+// which at dt = 1e-4 moves the slope by about 1e-5.
+cases.push({
+    name: 'Higgs: the mass’s slope under Relativity with gravity is the booked energy’s ∂E/∂m (src/metric.js), pairwise and through the near tree',
+    async run() {
+        const on = ['higgsEnabled', 'gravityEnabled', 'coulombEnabled', 'relativityEnabled'];
+        const sets = [[
+            { m: 0.3, q: CHARGE_QUANTUM, x: [0, 0], w: [0.05, 0.12], angw: 0.4 },
+            { m: 0.15, q: -CHARGE_QUANTUM, x: [0.8, 0.4], w: [-0.25, 0.04], angw: -0.6 },
+            { m: 0.12, q: CHARGE_QUANTUM, x: [-2, 2.5], w: [0.1, -0.35], angw: 0.3 },
+        ], [
+            { m: 1.2, q: 3 * CHARGE_QUANTUM, x: [0, 0], w: [0.1, -0.2], angw: 0.5 },
+            { m: 0.9, q: -2 * CHARGE_QUANTUM, x: [1.7, 0.6], w: [-0.3, 0.15], angw: -0.4 },
+            { m: 1.0, q: CHARGE_QUANTUM, x: [-0.8, 1.9], w: [0.2, 0.25], angw: 0.2 },
+            { m: 0.6, q: 0, x: [0.9, -1.6], w: [0, -0.4], angw: 0.9 },
+        ], [
+            { m: 0.8, q: 2 * CHARGE_QUANTUM, x: [0, 0], w: [0.6, -0.4], angw: 0.8 },
+            { m: 0.5, q: -2 * CHARGE_QUANTUM, x: [1.1, 0.3], w: [-0.7, 0.5], angw: -0.5 },
+            { m: 0.4, q: 0, x: [-0.5, 1.0], w: [0.3, 0.6], angw: 0.3 },
+        ]];
+        // Each set pairwise and through the near tree, whose few bodies are all leaves of one
+        // group's list (the neutral ones; the charged stay pairwise): its sorted observers
+        let worst = 0, treeRan = true;
+        const rows = [];
+        for (const set of sets) {
+            const B = set.map((b) => {
+                const R = bodyRadius(b.m);
+                return { ...b, P: [b.m * b.w[0], b.m * b.w[1]], J: INERTIA_K * b.m * R * R * b.angw };
+            });
+            const S = massSlopes(B, true);
+            for (const tree of ['pairwise', 'tree']) {
+                const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 64, domainH: 64, tree });
+                B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.w[0], vy: b.w[1], mass: b.m, charge: b.q,
+                                                  angw: b.angw, bornAt: -Infinity }));
+                gp.update(1e-4, 1);
+                const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * 160));
+                const mode = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4))[0];
+                treeRan &&= mode === (tree === 'tree' ? 1 : 0);
+                const scale = Math.max(...S.map((s) => Math.abs(s.pairs)));
+                S.forEach((s, i) => {
+                    const want = Math.max(s.own + s.pairs, 0), got = af[40 * i + 25];
+                    worst = Math.max(worst, Math.abs(got - want) / scale);
+                });
+                if (tree === 'pairwise') rows.push(S.map((s, i) => `${fmt(af[40 * i + 25], 5)}/${fmt(s.own + s.pairs, 5)}`).join(' '));
+            }
+        }
+        // The near tree: 1500 bodies in a well of Φ ≈ 1, every tenth charged and every 23rd new
+        // (pairwise), the rest in the tree; the own slope is the same function of Φ either way
+        const N = 1500, W = 384;
+        const step = async (bh) => {
+            const gp = await makeSim({ on, params: { fieldDamping: 0 }, tree: bh ? 'tree' : 'pairwise', theta: 0.5,
+                                       domainW: W, domainH: W, boundary: BOUND_BOUNCE });
+            const r = lcg(0x5EED1E55);
+            for (let i = 0; i < N; i++) {
+                const rad = 110 * Math.sqrt(r()), a = 2 * Math.PI * r();
+                gp.addParticle({ x: W / 2 + rad * Math.cos(a), y: W / 2 + rad * Math.sin(a),
+                                 vx: 0.1 * (r() - 0.5), vy: 0.1 * (r() - 0.5), mass: 0.02 + 0.04 * r(),
+                                 charge: i % 10 === 0 ? CHARGE_QUANTUM : 0, angw: 0.4 * (r() - 0.5),
+                                 bornAt: i % 23 === 0 ? null : -Infinity });
+            }
+            gp.update(1 / 64, 1);
+            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
+            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * 48));
+            const st = new Float32Array(await readBuffer(gp, gp.buffers.particleState, N * PARTICLE_STATE_SIZE));
+            const near = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4));
+            return { F, P, st, mode: near[0] };
+        };
+        const pair = await step(false), tree = await step(true);
+        // The pairs' share, the slope less the body's own (from the state after the step, which
+        // is only the scale's)
+        let num = 0, den = 0;
+        for (let i = 0; i < N; i++) {
+            const a = tree.F[40 * i + 25], b = pair.F[40 * i + 25];
+            if (!(a > 0 && b > 0)) continue;
+            const s = i * 9, m = pair.st[s + 4];
+            const own = bodyMassSlope([pair.st[s + 2], pair.st[s + 3]], pair.P[12 * i], pair.P[12 * i + 1], pair.st[s + 6] * Math.cbrt(m));
+            num += (a - b) ** 2;
+            den += (b - own) ** 2;
+        }
+        const treeErr = Math.sqrt(num / den);
+        return { expected: 'GPU = src/metric.js; the near tree within 1% of pairwise',
+                 measured: `${rows.join('; ')}; tree ${fmt(treeErr * 100, 3)}% of the pairs’ share`,
+                 metric: `${fmt(worst, 3)} of the largest pairs’ share`,
+                 pass: worst < 2e-4 && treeErr < 1e-2 && treeRan && tree.mode === 1 && pair.mode === 0 };
+    },
+});
+
+// Yukawa's range follows the Higgs: m_π² ∝ the quark masses (Gell-Mann–Oakes–Renner), which go
+// as the body's mass, so μ = μ₀√(m/baseMass). A uniform φ₀ sets each mass to
+// baseMass·[1 + g(s − 1)], s = √(φ₀² + f²)/√(1 + f²), at the end of the substep, and the next
+// one's pair force is −g m₁m₂∂K_Y at μ = μ₀√(m/baseMass).
+cases.push({
+    name: 'Higgs: a uniform φ sets each mass, and Yukawa’s range follows it (μ = μ₀√(m/m₀))',
+    async run() {
+        const phi0 = 0.36, mu0 = 0.15, g = 14, r = 6, bm = [0.8, 1.6];
+        const gp = await makeSim({ on: ['higgsEnabled', 'yukawaEnabled'], domainW: 64, domainH: 64 });
+        gp.addParticle({ x: 32, y: 32, mass: bm[0], bornAt: -Infinity });
+        gp.addParticle({ x: 32 + r, y: 32, mass: bm[1], bornAt: -Infinity });
+        gp.setField('higgs', phi0);
+        gp.update(0.01, 1);
+        gp.update(0.01, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        const ps = await readParticles(gp);
+        const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * 160));
+        const f = HIGGS_MASS_FLOOR, ratio = 1 + HIGGS_COUPLING * (Math.hypot(phi0, f) / Math.hypot(1, f) - 1);
+        const m = bm.map(b => b * ratio);
+        const massErr = Math.max(...ps.map((p, i) => Math.abs(p.mass / m[i] - 1)));
+        // The force read the masses the first substep set; the separation has barely moved
+        const h = bodyRadius(m[0]) + bodyRadius(m[1]);
+        const ky = kernelYukawa(kernel(r, h), mu0 * Math.sqrt(ratio));
+        const want = -g * m[0] * m[1] * ky[1] * r, got = af[54];
+        const atMu0 = -g * m[0] * m[1] * kernelYukawa(kernel(r, h), mu0)[1] * r;
+        const fErr = Math.abs(got / want - 1);
+        return { expected: `m = ${m.map(x => fmt(x)).join(', ')}; F = ${fmt(want)} (μ₀'s ${fmt(atMu0)})`,
+                 measured: `m ${fmt(massErr, 2)} off; F = ${fmt(got)}`, metric: `${fmt(fErr * 100, 3)}%`,
+                 pass: massErr < 2e-3 && fErr < 2e-3 };
+    },
+});
+
+// A merge under the Higgs (collision.wgsl): the merged body sits at its parents' centre of mass,
+// where its mass ratio m/baseMass is φ's there rather than the parents' mean, so the next mass pass
+// keeps the merge's mass and sets baseMass from φ (FLAG_REBASE). Two bodies merge on a ramp in φ;
+// after that pass, baseMass·ratio(φ) at the body, φ on the deposit's stencil, is the merge's mass,
+// so the substeps after move it only as φ moves (the body's own source digs φ beneath it at once,
+// so the mass alone is no measure). The parents' mean ratio leaves it the ratios' difference off.
+cases.push({
+    name: 'Higgs: a merge on a ramp in φ takes its base mass from φ where it lands',
+    async run() {
+        const gp = await makeSim({ on: ['higgsEnabled'], params: { collisionMode: COL_MERGE, fieldDamping: 0 },
+                                   domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+        gp.update(1e-4, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        const N = GPU_SCALAR_GRID, cw = gp.domainW / N;
+        const ramp = (x) => 0.65 + 0.35 * Math.tanh((x - 24) / 3);
+        const field = new Float32Array(N * N);
+        for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) field[iy * N + ix] = ramp((ix + 0.5) * cw);
+        gp.device.queue.writeBuffer(gp._higgsBuffers.field, 0, field);
+        gp.device.queue.writeBuffer(gp._higgsBuffers.fieldDot, 0, new Float32Array(N * N));
+        gp.addParticle({ x: 23, y: 24, mass: 1, bornAt: -Infinity });
+        gp.addParticle({ x: 25, y: 24, mass: 3, bornAt: -Infinity });
+        const dt = 1 / 32;
+        gp.update(dt, 1);
+        const alive = (ps) => ps.filter(p => p.alive);
+        const merged = alive(await readParticles(gp));
+        if (merged.length !== 1) return { expected: 'one merged body', measured: `${merged.length} bodies`, metric: '—', pass: false };
+        const m0 = merged[0].mass;
+        gp.update(dt, 1);
+        const raw = new Float32Array(await readBuffer(gp, gp.buffers.particleState, gp.aliveCount * PARTICLE_STATE_SIZE));
+        const slot = (await readParticles(gp)).findIndex(p => p.alive);
+        const b = slot * PARTICLE_STATE_SIZE / 4, x = raw[b], y = raw[b + 1], m1 = raw[b + 4], bm = raw[b + 7];
+        const phiGrid = new Float32Array(await readBuffer(gp, gp._higgsBuffers.field, N * N * 4));
+        const pqs = (g) => { const i = Math.floor(g), d = g - i;
+            return [i, [(1 - d) ** 3 / 6, (4 - 6 * d * d + 3 * d ** 3) / 6, (1 + 3 * d + 3 * d * d - 3 * d ** 3) / 6, d ** 3 / 6]]; };
+        const [ix, wx] = pqs(x / cw - 0.5), [iy, wy] = pqs(y / cw - 0.5);
+        let phi = 0;
+        for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++)
+            phi += wx[k] * wy[j] * phiGrid[((iy + j - 1 + N) % N) * N + (ix + k - 1 + N) % N];
+        const f = HIGGS_MASS_FLOOR, ratio = 1 + HIGGS_COUPLING * (Math.hypot(phi, f) / Math.hypot(1, f) - 1);
+        const err = Math.abs(bm * ratio / m1 - 1), keep = Math.abs(m1 / m0 - 1);
+        // The parents' mean ratio keeps baseMass at 1 + 3
+        const meanErr = Math.abs(4 * ratio / m1 - 1);
+        return { expected: `baseMass·ratio(φ) = m = ${fmt(m0)} (the mean ratio’s ${fmt(meanErr * 100, 2)}% off)`,
+                 measured: `m = ${fmt(m1)}, baseMass ${fmt(bm)}, φ ${fmt(phi)}`, metric: `${fmt(err * 100, 2)}%`,
+                 pass: err < 1e-4 && keep < 1e-5 && meanErr > 0.01 };
+    },
+});
+
+// ── Lensing ──
+
+/** Build the lens map over a square of side `side` centred on (cx, cy), and wait for the probe. */
+async function lensMap(gp, cx, cy, side, distance, star = null, massTotal = undefined) {
+    gp.lensHits = null;
+    gp.dispatchLens({ left: cx - side / 2, top: cy - side / 2, width: side, height: side, distance, star, massTotal });
+    await gp.device.queue.onSubmittedWorkDone();
+    while (star && !gp.lensHits) await new Promise(r => setTimeout(r, 2));
+    return new Float32Array(await readBuffer(gp, gp.lensBuffers.map, 512 * 512 * 16));
+}
+
+// The map is α(x) = Σ 4M𝒟(x − xᵢ)/(|x − xᵢ|² + 10⁻⁴·4M𝒟), summed by the GPU over the compacted
+// lens list: against the double-precision sum over 400 slots with dead ones among them, two tiles
+// of lenses, and each lens at its image nearest the view's centre.
+cases.push({
+    name: 'Lensing: the deflection map equals the exact sum over live lenses and their nearest images',
+    async run() {
+        const W = 64, side = 40, res = 512, D = 0.5, n = 400, rnd = lcg(12345);
+        const gp = await makeSim({ domainW: W, domainH: W, boundary: BOUND_LOOP });
+        for (let i = 0; i < n; i++) gp.addParticle({ x: rnd() * W, y: rnd() * W, mass: 0.2 + 0.8 * rnd() });
+        for (let i = 5; i < n; i += 11) gp.removeParticle(i);
+        const map = await lensMap(gp, W / 2, W / 2, side, D);
+        const c = W / 2, cell = side / res, wrap = (r) => (r > W / 2 ? r - W : r < -W / 2 ? r + W : r);
+        const lenses = (await readParticles(gp)).filter(p => p.alive && p.mass > 0)
+            .map(p => ({ x: c + wrap(p.x - c), y: c + wrap(p.y - c), k: 4 * D * p.mass }));
+        let worst = 0, top = 0, cells = 0;
+        for (let iy = 7; iy < res; iy += 31) for (let ix = 3; ix < res; ix += 29) {
+            const tx = c - side / 2 + (ix + 0.5) * cell, ty = c - side / 2 + (iy + 0.5) * cell;
+            let ax = 0, ay = 0, near = Infinity;
+            for (const l of lenses) {
+                const dx = tx - l.x, dy = ty - l.y, rSq = dx * dx + dy * dy, q = l.k / (rSq + 1e-4 * l.k);
+                ax += q * dx; ay += q * dy; near = Math.min(near, Math.sqrt(rSq));
+            }
+            if (near < 0.3) continue;   // on a lens's core f32 rounding of the position shows
+            const k = (iy * res + ix) * 4;
+            worst = Math.max(worst, Math.hypot(map[k] - ax, map[k + 1] - ay));
+            top = Math.max(top, Math.hypot(ax, ay));
+            cells++;
+        }
+        return { expected: `${lenses.length} live lenses of ${n} slots, ${cells} cells`, measured: `worst error ${worst.toExponential(2)}`,
+                 metric: `${(worst / top * 100).toFixed(4)}% of max |α|`, pass: worst / top < 1e-5 && cells > 100 };
+    },
+});
+
+// Inverse ray shooting on the probe's window: a point lens magnifies a uniform disk star by the
+// point-lens μ = (u² + 2)/(u√(u² + 4)) averaged over the disk. u = 3 checks the window holds the
+// faint inner image.
+cases.push({
+    name: 'Microlensing: a point lens magnifies a backdrop star by (u² + 2)/(u√(u² + 4))',
+    async run() {
+        const M = 16, D = 1, thetaE = 8, rs = 1.6, side = 48;
+        const muPoint = (u) => (u * u + 2) / (u * Math.sqrt(u * u + 4));
+        const muDisk = (u) => {
+            let sum = 0, n = 0;
+            const N = 200, rho = rs / thetaE;
+            for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+                const dx = (2 * (i + 0.5) / N - 1) * rho, dy = (2 * (j + 0.5) / N - 1) * rho;
+                if (dx * dx + dy * dy > rho * rho) continue;
+                sum += muPoint(Math.hypot(u + dx, dy));
+                n++;
+            }
+            return sum / n;
+        };
+        const gp = await makeSim({ domainW: 128, domainH: 128 });
+        gp.addParticle({ x: 64, y: 64, mass: M });
+        const rows = [];
+        for (const u of [0.5, 3]) {
+            await lensMap(gp, 64, 64, side, D, { x: 64 + u * thetaE, y: 64, r: rs }, M);
+            rows.push({ u, mu: gp.lensHits.magnification, exp: muDisk(u) });
+        }
+        const worst = Math.max(...rows.map(r => Math.abs(r.mu / r.exp - 1)));
+        return { expected: rows.map(r => `μ(${r.u}) = ${fmt(r.exp, 4)}`).join(', '), measured: rows.map(r => fmt(r.mu, 4)).join(', '),
+                 metric: `worst ${fmt(worst * 100, 2)}%`, pass: worst < 0.01 };
+    },
+});
+
+// ── Frames and sight ──
+
+// A boost frame cuts world lines on t − u·x = const: lab-static bodies L apart along u sit L/γ
+// apart and move at −u, a body at v composes to (v − u)/(1 − uv), and lab-synchronized clocks
+// L apart read u·L apart (relativity of simultaneity).
+cases.push({
+    name: 'Boost frame: rulers contract by 1/γ, velocities compose, lab clocks read u·L apart',
+    async run() {
+        const gp = await makeSim({ on: ['relativityEnabled'], domainW: 512, domainH: 512 });
+        const L = 60, u = 0.6, g = 1.25, v = 0.5;
+        gp.addParticle({ x: 200, y: 256, mass: 1, bornAt: -Infinity });
+        gp.addParticle({ x: 200 + L, y: 256, mass: 1, bornAt: -Infinity });
+        gp.addParticle({ x: 230, y: 300, vx: v / Math.sqrt(1 - v * v), mass: 1, bornAt: -Infinity });
+        await run(gp, 60, 0.25);
+        gp.sliceFrame(frameParams({ boostX: u, originX: 230, originY: 256, refT: gp.simTime }));
+        const [a, b, c] = await readView(gp, 3);
+        const sep = b.x - a.x, dTau = b.tau - a.tau, vC = (v - u) / (1 - u * v);
+        const worst = Math.max(...[sep / (L / g) - 1, a.vx / -u - 1, c.vx / vC - 1, dTau / (u * L) - 1].map(Math.abs));
+        return { expected: `Δx′ ${fmt(L / g, 4)}, v′ −0.6 and ${fmt(vC, 4)}, Δτ ${fmt(u * L, 4)}`,
+                 measured: `${fmt(sep, 4)}, ${fmt(a.vx, 4)} and ${fmt(c.vx, 4)}, ${fmt(dTau, 4)}`,
+                 metric: `${fmt(worst * 100, 2)}%`, pass: a.valid && b.valid && c.valid && worst < 2e-3 };
+    },
+});
+
+// Rindler: the accelerated observer's instantaneous rest-frame slices all pass one event, its
+// corner, at proper distance 1/α behind it.
+cases.push({
+    name: 'Accelerated observer: every slice passes its corner, 1/α behind it',
+    async run() {
+        const a = 0.04;
+        const gp = await makeSim({ on: ['relativityEnabled'], domainW: 2048, domainH: 512 });
+        gp.addParticle({ x: 200, y: 256, mass: 1, bornAt: -Infinity });
+        const slices = [];
+        for (const T of [20, 45]) {
+            await run(gp, T - gp.simTime, 0.25);
+            gp.sliceFrame(frameParams({ kind: 6, boostX: a, originX: 300, originY: 256, viewHalfW: 1, viewHalfH: 1 }));
+            slices.push(await readFrameState(gp));
+        }
+        const c = slices.map((s) => s.tA - s.ux * s.xA[0]);
+        const xP = (c[0] - c[1]) / (slices[1].ux - slices[0].ux), tP = c[1] + slices[1].ux * xP;
+        const err = Math.hypot(xP - (300 - 1 / a), tP);   // the corner: x = 300 − 1/α at t = 0
+        const s2 = slices[1], proper = Math.sqrt((s2.xA[0] - xP) ** 2 - (s2.tA - tP) ** 2);
+        return { expected: `corner (${fmt(300 - 1 / a, 4)}, 0); 1/α = ${fmt(1 / a, 3)} behind`,
+                 measured: `(${fmt(xP, 4)}, ${fmt(tP, 3)}); ${fmt(proper, 4)} behind`,
+                 metric: `${fmt(err, 2)}`, pass: slices.every((s) => s.valid) && err < 0.05 && Math.abs(proper * a - 1) < 2e-3 };
+    },
+});
+
+// Seen cuts every world line by the observer's past light cone: a ring of static sources seen by
+// an observer at β crowds forward, cos θ′ = (cos θ + β)/(1 + β cos θ), each at the distance its
+// light travelled, γR(1 + β cos θ). The streak plate's newest row carries the same directions
+// and the Doppler factor D = γ_o(1 − n̂·u)/γ_s(1 − n̂·v), here for a moving source too.
+cases.push({
+    name: 'Seen and the streak plate: aberration, the light’s distance, and Doppler D',
+    async run() {
+        const gp = await makeSim({ on: ['relativityEnabled'], domainW: 256, domainH: 256 });
+        const R = 30, N = 8, beta = 0.6, g = 1 / Math.sqrt(1 - beta * beta);
+        const ths = Array.from({ length: N }, (_, k) => (k + 0.5) * 2 * Math.PI / N);
+        for (const th of ths) gp.addPrescribed({ kind: 'uniform', t0: 0, x: 128 + R * Math.cos(th), y: 128 + R * Math.sin(th), wx: 0, wy: 0 }, { bornAt: -Infinity });
+        const mover = { kind: 'uniform', t0: 0, x: 100, y: 160, wx: 0.5, wy: -0.3 };
+        gp.addPrescribed(mover, { bornAt: -Infinity });
+        await run(gp, 1, 0.25);
+        gp.sliceFrame(frameParams({ kind: 3, boostX: beta, originX: 128, originY: 128, refT: gp.simTime, seen: true, viewHalfW: 1, viewHalfH: 1 }));
+        const view = await readView(gp, N);
+        gp.requestStreak({ dTau: 0.5, forward: [1, 0] });
+        let st = null;
+        for (let i = 0; i < 200 && !st; i++) { await new Promise((r) => setTimeout(r, 5)); st = gp.readStreak(); }
+        const T = gp.simTime, row0 = (j) => st.data.subarray(j * 4, j * 4 + 4);
+        const aberr = (th) => Math.sign(Math.sin(th)) * Math.acos((Math.cos(th) + beta) / (1 + beta * Math.cos(th)));
+        let worstA = 0, worstR = 0, worstD = 0;
+        ths.forEach((th, k) => {
+            worstA = Math.max(worstA, Math.abs(Math.atan2(view[k].y, view[k].x) - aberr(th)), Math.abs(row0(k)[0] - aberr(th)));
+            worstR = Math.max(worstR, Math.abs(Math.hypot(view[k].x, view[k].y) / (g * R * (1 + beta * Math.cos(th))) - 1));
+            worstD = Math.max(worstD, Math.abs(row0(k)[1] / (g * (1 + beta * Math.cos(th))) - 1));
+        });
+        let tr = T;   // the moving source, from its analytic emission event
+        for (let i = 0; i < 60; i++) { const p = curveAt(mover, tr); tr = T - Math.hypot(128 - p.x, 128 - p.y); }
+        const p = curveAt(mover, tr), gs = Math.sqrt(1 + p.wx ** 2 + p.wy ** 2);
+        const r = Math.hypot(128 - p.x, 128 - p.y), n = [(128 - p.x) / r, (128 - p.y) / r];
+        const Dm = g * (1 - n[0] * beta) / (gs * (1 - n[0] * p.wx / gs - n[1] * p.wy / gs)), errM = Math.abs(row0(N)[1] / Dm - 1);
+        return { expected: `D from ${fmt(g * (1 - beta), 3)} to ${fmt(g * (1 + beta), 3)}; mover D ${fmt(Dm, 4)}`,
+                 measured: `${view.filter((b) => b.valid).length} of ${N} seen; mover D ${fmt(row0(N)[1], 4)}`,
+                 metric: `|Δθ′| ${fmt(worstA, 2)}, r′ ${fmt(worstR * 100, 2)}%, D ${fmt(worstD * 100, 2)}%, mover ${fmt(errM * 100, 2)}%`,
+                 pass: view.every((b) => b.valid) && worstA < 1e-3 && worstR < 1e-3 && worstD < 1e-3 && errM < 1e-3 };
+    },
+});
+
+// ── World lines ──
+
+// A free body's samples record what the integrator did (worldline.wgsl writeCentred): a charge
+// driven across a field while radiation reaction drains it has every part of its acceleration in
+// its samples, the drag that no force carries included, so each sample's velocity and dw/dt are
+// its neighbours' central differences of position and of w.
+cases.push({
+    name: 'World lines: a sample carries what the step did (a charge driven by a field under radiation reaction)',
+    async run() {
+        const gp = await makeSim({ on: ['coulombEnabled', 'radiationEnabled', 'relativityEnabled'],
+                                   params: { extElectric: 0.1, extElectricAngle: Math.PI / 2 }, domainW: 256, domainH: 256 });
+        gp.addParticle({ x: 128, y: 128, vx: 0.6, mass: 1, charge: 1 });
+        await run(gp, 16, 0.25);
+        const s = await readRing(gp, 0);
+        let ea = 0, ev = 0, drag = Infinity;
+        for (let k = 8; k < s.length - 1; k++) {
+            const a = s[k - 1], b = s[k], c = s[k + 1], h = c.t - a.t;
+            const g = Math.hypot(1, b.wx, b.wy);
+            const fa = [(c.wx - a.wx) / h, (c.wy - a.wy) / h];
+            ea = Math.max(ea, Math.hypot(b.ax - fa[0], b.ay - fa[1]) / Math.hypot(...fa));
+            ev = Math.max(ev, Math.hypot(b.wx / g - (c.x - a.x) / h, b.wy / g - (c.y - a.y) / h) / Math.hypot(b.wx, b.wy) * g);
+            // the drag: dw/dt's part against w, beyond the field's own qE·ŵ
+            const wh = [b.wx / Math.hypot(b.wx, b.wy), b.wy / Math.hypot(b.wx, b.wy)];
+            drag = Math.min(drag, (0.1 * wh[1] - (b.ax * wh[0] + b.ay * wh[1])) / Math.hypot(b.ax, b.ay));
+        }
+        return { expected: 'dw/dt and v within 1% of the central differences; the drag in dw/dt',
+                 measured: `dw/dt ${fmt(ea * 100, 2)}%, v ${fmt(ev * 100, 2)}%, drag ${fmt(drag * 100, 2)}% of |dw/dt|, ${s.length} samples`,
+                 metric: `${fmt(ea * 100, 2)}%`, pass: s.length > 100 && ea < 0.01 && ev < 0.01 && drag > 0.02 };
+    },
+});
+
+// ── Prescribed world lines ──
+
+/** The fastest the curve between two samples moves, as wlFit builds it (shared-worldline.wgsl):
+ *  the cubic velocity with its drift, else the linear one, else the chord (17 points along it). */
+function curveTopSpeed(a, b) {
+    const h = b.t - a.t, lim = h * h * 0.999999;
+    const kin = (s) => {
+        const g = Math.hypot(1, s.wx, s.wy), v = [s.wx / g, s.wy / g], vd = v[0] * s.ax + v[1] * s.ay;
+        return [v.map((x) => h * x), [0, 1].map((i) => h * h * ([s.ax, s.ay][i] - v[i] * vd) / g)];
+    };
+    const [V0, A0] = kin(a), [V1, A1] = kin(b), D = [b.x - a.x, b.y - a.y];
+    const add = (p, q, k = 1) => [p[0] + k * q[0], p[1] + k * q[1]], sq = (p) => p[0] ** 2 + p[1] ** 2;
+    const R3 = [0, 1].map((i) => D[i] - (V0[i] + V1[i]) / 2 - (A0[i] - A1[i]) / 12);
+    const R1 = [0, 1].map((i) => D[i] - (V0[i] + V1[i]) / 2);
+    const hull = [V0, add(V0, A0, 1 / 3), add(V1, A1, -1 / 3), V1].map((p) => add(p, R3));
+    let vel;
+    if (Math.max(...hull.map(sq)) < lim) {
+        const c3 = [0, 1].map((i) => 3 * (V1[i] - V0[i]) - 2 * A0[i] - A1[i]);
+        const c4 = [0, 1].map((i) => 2 * (V0[i] - V1[i]) + A0[i] + A1[i]);
+        vel = (u) => [0, 1].map((i) => V0[i] + R3[i] + A0[i] * u + c3[i] * u * u + c4[i] * u ** 3);
+    } else if (Math.max(sq(add(V0, R1)), sq(add(V1, R1))) < lim) {
+        vel = (u) => [0, 1].map((i) => V0[i] + R1[i] + (V1[i] - V0[i]) * u);
+    } else {
+        vel = () => D;
+    }
+    let top = 0;
+    for (let k = 0; k <= 16; k++) top = Math.max(top, Math.hypot(...vel(k / 16)) / h);
+    return top;
+}
+
+// The GPU evaluates the curves again (shared-prescribed.wgsl) and must agree with prescribed.js:
+// every kind's samples, accelerations and clock follow its curve under forces it ignores, and the
+// interpolant between samples stays timelike.
+cases.push({
+    name: 'Prescribed world lines: every kind’s samples and clock follow its curve (GPU = prescribed.js)',
+    async run() {
+        const gp = await makeSim({ on: ['relativityEnabled', 'gravityEnabled', 'coulombEnabled'], domainW: 256, domainH: 256 });
+        gp.addParticle({ x: 140, y: 120, mass: 50, charge: 5, bornAt: -Infinity });
+        const cx = 128, cy = 128;
+        const curves = [
+            { kind: 'uniform', t0: 0, x: cx - 20, y: cy, wx: 0.75, wy: 0.4 },
+            { kind: 'hyperbola', t0: 6, x: cx, y: cy, nx: 0.6, ny: -0.8, alpha: 0.12 },
+            { kind: 'circle', t0: 0, cx, cy, r: 9, omega: -0.1, phase: 1 },
+            { kind: 'oscillation', t0: 0, cx, cy, nx: 0, ny: 1, amp: 6, omega: 0.15, phase: 0.3 },
+            { kind: 'shuttle', t0: -3, x: cx - 15, y: cy, nx: 1, ny: 0, v: 0.8, alpha: 0.5, coast: 6 },
+        ];
+        const slots = curves.map((c) => gp.addPrescribed(c, { mass: 1, charge: 1 }));
+        await run(gp, 30, 0.25);
+        let worstX = 0, worstW = 0, worstA = 0, worstTau = 0, top = 0, n = 0;
+        for (const s of slots) {
+            const ring = await readRing(gp, s), cu = gp.prescribed.get(s);
+            for (let j = 1; j < ring.length; j++) {
+                const r = ring[j], c = curveAt(cu, r.t);
+                worstX = Math.max(worstX, Math.hypot(r.x - c.x, r.y - c.y));
+                worstW = Math.max(worstW, Math.hypot(r.wx - c.wx, r.wy - c.wy));
+                // A shuttle's acceleration jumps where a turn begins or ends: a sample on the edge may take either side
+                const aErr = (q) => Math.hypot(r.ax - q.ax, r.ay - q.ay);
+                worstA = Math.max(worstA, Math.min(aErr(c), aErr(curveAt(cu, r.t - 1e-3)), aErr(curveAt(cu, r.t + 1e-3))));
+                worstTau = Math.max(worstTau, Math.abs(r.tau - c.tau));
+                top = Math.max(top, curveTopSpeed(ring[j - 1], r));
+                n++;
+            }
+        }
+        const ck = await readClocks(gp, gp.aliveCount);
+        const worstClock = Math.max(...slots.map((s) => Math.abs(ck[s].tau - curveAt(gp.prescribed.get(s), gp.conformalTime).tau)));
+        return { expected: 'samples on the curves; |v| < 1 between them', measured: `${n} samples; fastest interpolant ${fmt(top, 4)}`,
+                 metric: `|Δx| ${fmt(worstX, 2)}, |Δw| ${fmt(worstW, 2)}, |Δa| ${fmt(worstA, 2)}, |Δτ| ${fmt(worstTau, 2)}, clock ${fmt(worstClock, 2)}`,
+                 pass: n >= 500 && worstX < 2e-3 && worstW < 2e-3 && worstA < 2e-3 && worstTau < 2e-3 && worstClock < 2e-3 && top < 1 };
+    },
+});
+
+// ── Saves ──
+
+// serialize() maps the toggle bits back to TOGGLE_KEYS by hand, and deserialize() writes the
+// bodies back with their clocks and curves: a state survives the trip unchanged.
+cases.push({
+    name: 'Saves round-trip: every toggle and parameter, bodies with their clocks, antimatter and a curve',
+    async run() {
+        const stub = { collisionMode: 0, boundaryMode: 0, topology: 0, speedScale: 1, camera: { x: 0, y: 0, zoom: 1 } };
+        let gp = await makeSim({ on: TOGGLE_KEYS });
+        gp.addParticle({ x: 10, y: 10, mass: 1 });
+        const toggles = (await gp.serialize(stub)).toggles;
+        const missing = TOGGLE_KEYS.filter((k) => toggles[k] !== true);
+        gp = await makeSim({ on: ['relativityEnabled', 'gravityEnabled'], params: { yukawaMu: 0.2, extBz: 0.03 }, domainW: 128, domainH: 128 });
+        gp.addParticle({ x: 30, y: 40, vx: 0.4, mass: 2, charge: 1, angw: 0.2 });
+        gp.addParticle({ x: 90, y: 70, vy: -0.3, mass: 1, antimatter: true });
+        gp.addPrescribed({ kind: 'circle', t0: 0, cx: 64, cy: 64, r: 9, omega: 0.1, phase: 0 }, { mass: 1 });
+        await run(gp, 5, 0.25);
+        const a = await gp.serialize(stub);
+        gp.deserialize(a, stub);
+        const b = await gp.serialize(stub);
+        const same = JSON.stringify(a.particles) === JSON.stringify(b.particles)
+            && Object.keys(GPU_PARAMETER_SLOTS).every((k) => a[k] === b[k]) && a.yukawaMu === 0.2;
+        const moved = a.particles.every((p) => p.tau > 0);
+        return { expected: `${TOGGLE_KEYS.length} toggles; ${a.particles.length} bodies identical after a load`,
+                 measured: `missing ${missing.join(', ') || 'none'}; ${same ? 'identical' : 'changed'}`,
+                 metric: '', pass: missing.length === 0 && same && moved && a.particles.some((p) => p.antimatter) && a.particles.some((p) => p.curve) };
+    },
+});
+
+// ── Runner ──
+
+/**
+ * Run every case, or those whose name contains `filter`. Resolves to { passed, failed, skipped,
+ * results }, where skipped is the reason when there is no WebGPU adapter.
+ */
+async function runAll(filter = '') {
+    rowsEl.textContent = '';
+    logEl.textContent = '';
+    const out = { passed: 0, failed: 0, skipped: null, results: [] };
+    if (!await getDevice()) {
+        out.skipped = navigator.gpu ? 'no WebGPU adapter' : 'no navigator.gpu';
+        statusEl.textContent = `Skipped: ${out.skipped}.`;
+        return (window.__results = out);
+    }
+    for (const c of cases.filter(c => c.name.includes(filter))) {
+        const tr = rowsEl.insertRow();
+        for (let i = 0; i < 5; i++) tr.insertCell();
+        tr.cells[1].textContent = c.name;
+        statusEl.textContent = c.name;
+        _gpuErrors = [];
+        const t0 = performance.now();
+        let r;
+        try {
+            r = await c.run();
+            await _gp.device.queue.onSubmittedWorkDone();
+            if (_gpuErrors.length) r = { ...r, pass: false, error: _gpuErrors.join('; ') };
+        } catch (e) {
+            r = { pass: false, error: String(e.stack || e) };
+        }
+        const seconds = (performance.now() - t0) / 1000;
+        out.results.push({ name: c.name, seconds, ...r });
+        r.pass ? out.passed++ : out.failed++;
+        tr.className = r.pass ? 'pass' : 'fail';
+        tr.cells[0].textContent = r.pass ? 'pass' : (r.error ? 'ERROR' : 'FAIL');
+        tr.cells[2].textContent = r.expected ?? '';
+        tr.cells[3].textContent = r.measured ?? '';
+        tr.cells[4].textContent = r.metric ?? '';
+        logln(`${r.pass ? 'pass' : 'FAIL'}  ${c.name}  (${seconds.toFixed(1)} s)${r.error ? '\n      ' + r.error : ''}`);
+    }
+    statusEl.textContent = out.failed ? `${out.failed} of ${out.results.length} failed.` : `All ${out.results.length} passed.`;
+    return (window.__results = out);
+}
+
+document.getElementById('runBtn').addEventListener('click', () => runAll());
+window.__run = window.runAll = runAll;
+window.__ready = true;
+</script>
+</body>
+</html>
