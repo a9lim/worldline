@@ -36,8 +36,9 @@ const TILE_SIZE: u32 = 64u;            // sources per tile, at most WG_SIZE
 // Source particle data loaded into shared memory per tile
 struct TileParticle {
     posX: f32, posY: f32,     // now (a removed body's death position)
-    velX: f32, velY: f32,     // coordinate velocity at the force's time (a removed body's last)
-    uX: f32, uY: f32,         // the velocity in the metric at the force's time (a removed body's last v)
+    velX: f32, velY: f32,     // the velocity in the metric at the force's time (a removed body's last
+                              // v, a node's Σm u/Σm): the near-zone laws' and the pairs' terms'
+    flatX: f32, flatY: f32,   // w's flat reading there, Darwin's velocity in the ledger (with the Higgs)
     mass: f32,
     charge: f32,
     lambda: f32,              // the static force's weights (potentials.wgsl)
@@ -92,6 +93,7 @@ struct Observer {
     pos: vec2<f32>,
     vel: vec2<f32>,
     u: vec2<f32>,      // the velocity in the metric at the force's time
+    flat: vec2<f32>,   // w's flat reading w/√(1 + w²) there (Darwin's, in the ledger)
     mass: f32,
     charge: f32,
     angVel: f32,
@@ -105,6 +107,9 @@ struct Observer {
     psi: f32,
     yukMu: f32,
     dRdm: f32,         // its radius's slope against its mass (kernelRadiusSlope), for ∂V/∂m in contact
+    invG2: f32,        // 1/G² and 1/(1 + w²): the velocity's slope at fixed P, −v/(mG²), in the metric
+    invGam2: f32,      // and flat (with the Higgs, under Relativity)
+    dmu: f32,          // ∂μ/∂m at fixed J (with the Higgs)
 };
 
 struct Laws {
@@ -118,6 +123,7 @@ struct NearSource {
     r: vec2<f32>,      // source − observer, image resolved
     vel: vec2<f32>,
     u: vec2<f32>,      // the velocity in the metric at the force's time
+    flat: vec2<f32>,   // w's flat reading there (a body's, with the Higgs and Coulomb)
     mass: f32,
     charge: f32,
     lambda: f32,
@@ -173,8 +179,9 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
     let rDotVr = dot(r, vr);
     let ahead = g3Ahead(rLen, rDotVr, h);
 
-    // ∂K/∂h inside contact, where a pair's energy moves with the radii (with the Higgs)
+    // ∂K/∂h and ∂g3/∂h inside contact, where a pair's energy moves with the radii (with the Higgs)
     let dKdh = select(0.0, kernelDh(rLen, h, kr), L.higgsOn);
+    let dG3dh = select(0.0, kernelG3Dh(rLen, h, kr), L.higgsOn);
 
     // -- Gravity: Newton, and under Relativity the resummed Lagrangian's excess over it --
     if (L.gravOn) {
@@ -184,23 +191,43 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         (*accum).gravY += r.y * fDir;
         (*accum).tide += mm * ahead;
         var wStatic = mm;   // the static pair energy's −w·K
+        var chi = vec4(0.0);
         if (L.relOn) {
-            let chi = wellChiBar(o.mass, o.charge, s.mass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x,
-                                 s.wellM, s.wellQ, L.coulOn);
+            chi = wellChiMass(o.mass, o.charge, s.mass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x,
+                              s.wellM, s.wellQ, L.coulOn);
             let w = o.lambda * s.mass + o.kappa * s.charge + s.lambda * o.mass + s.kappa * o.charge
-                  + wellPairCoefficient(o.mass, o.charge, s.wellM, s.wellQ, chi, kr.x);
+                  + wellPairCoefficient(o.mass, o.charge, s.wellM, s.wellQ, chi.xyz, kr.x);
             let pv = pairPositionForce(-r, o.u, s.u, mm, kr);
             (*accum).pnX += r.x * g3 * (w - mm) + pv.x;
             (*accum).pnY += r.y * g3 * (w - mm) + pv.y;
             wStatic = w;
         }
         if (L.higgsOn) {
-            // ∂V/∂m_o: Newton's −m_s K; under Relativity the source's energy in the metric moves
-            // with the Φ the observer's mass makes, ∂h_s/∂Φ_s·K = −λ_s K (a removed body has none)
-            // (the observer's own ∂h/∂m, its lapse and ½Φ, is field-forces.wgsl's)
+            // ∂V/∂m_o at fixed momenta and spins (src/metric.js pairMassSlope; the observer's own
+            // ∂h/∂m, its lapse and ½Φ, is field-forces.wgsl's). Newton's −m_s K, and in contact
+            // the pair's −w·∂K/∂h through the radius. Under Relativity:
+            //   - the source's energy in the metric moves with the Φ the observer's mass makes,
+            //     −λ_s K; λ_s holds ξ_s, which moves the background of this pair too, but
+            //     Φ̄ = ½[(Φ_o − m_s K) + (Φ_s − m_o K)] holds still as m_o moves, so ½K²χ_Φ goes back;
+            //   - the shared well's own mass factor, K·∂χ/∂m_o;
+            //   - the velocity term m_o m_s v_oᵀM v_s through its factor m_o and v_o, which at fixed
+            //     P moves as −v/(mG²): −(1 − 1/G²)·v_o·D_s;
+            //   - in contact the velocity term's own ∂/∂h beside the static one.
+            // A removed source books no pair, only its share of the observer's own Φ.
             var dV = -s.mass * kr.x;
-            if (L.relOn) { dV = select(-s.lambda * kr.x, 0.0, s.removed); }
-            (*accum).dVdm += dV - wStatic * dKdh * o.dRdm;
+            var dEdh = wStatic * dKdh;
+            if (L.relOn) {
+                if (s.removed) {
+                    dV = 0.0;
+                    dEdh = (o.lambda * s.mass + o.kappa * s.charge) * dKdh;
+                } else {
+                    let ro = -r;
+                    dV = -s.lambda * kr.x + kr.x * (chi.w - 0.5 * kr.x * chi.y)
+                       - (1.0 - o.invG2) * dot(o.u, pairD(ro, s.u, s.mass, kr));
+                    dEdh += mm * (PAIR_ALPHA * dKdh * dot(o.u, s.u) - PAIR_BETA * dG3dh * dot(ro, o.u) * dot(ro, s.u));
+                }
+            }
+            (*accum).dVdm += dV - dEdh * o.dRdm;
         }
         if (L.radOn) {
             let jRadial = -mm * g5 * rDotVr;
@@ -235,6 +262,19 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             (*accum).jerkX += vr.x * fDir + r.x * jRadial;
             (*accum).jerkY += vr.y * fDir + r.y * jRadial;
         }
+    }
+
+    // -- Coulomb's booked energy under Relativity, for the Higgs: the force is Liénard–Wiechert's
+    //    (accumulateLW), but the ledger books q_o q_s K and Darwin's ½q_o q_s[K v·v − rK′(n·v)(n·v)]
+    //    at equal times, at the flat readings of w; their ∂/∂m_o through v_o (−v/(m(1 + w²)) at
+    //    fixed P) and, in contact, h. A node is neutral where Coulomb acts. --
+    if (L.coulOn && L.relOn && L.higgsOn && !s.removed && s.charge != 0.0) {
+        let hq = 0.5 * o.charge * s.charge;
+        let ro = -r;
+        let vv = dot(o.flat, s.flat);
+        let nn = dot(ro, o.flat) * dot(ro, s.flat);
+        (*accum).dVdm += (2.0 * hq * dKdh + hq * (dKdh * vv + dG3dh * nn)) * o.dRdm
+                       - o.invGam2 / max(o.mass, EPSILON) * hq * (kr.x * vv + g3 * nn);
     }
 
     // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact, and scalar Breit under Relativity, at
@@ -274,6 +314,8 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         (*accum).magX += r.x * fDir;
         (*accum).magY += r.y * fDir;
         (*accum).tide += abs(fDir);
+        // ∂/∂m_o of μ_o μ_s g3: the moment at fixed J, and in contact h
+        (*accum).dVdm += o.dmu * s.magMoment * g3 + mm * dG3dh * o.dRdm;
         if (L.radOn) {
             let jRadial = mm * kernelG7(rLen, h) * rDotVr;
             (*accum).jerkX += vr.x * fDir + r.x * jRadial;
@@ -298,6 +340,8 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             (*accum).gmX += r.x * fDir;
             (*accum).gmY += r.y * fDir;
             (*accum).tide += abs(fDir);
+            // ∂/∂m_o of −J_o J_s g3 at fixed J: h alone, in contact
+            (*accum).dVdm -= ll * dG3dh * o.dRdm;
             if (L.radOn) {
                 let jRadial = -ll * kernelG7(rLen, h) * rDotVr;
                 (*accum).jerkX += vr.x * fDir + r.x * jRadial;
@@ -380,8 +424,6 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
         s.posY = sp.posY;
         s.velX = sd.velX;
         s.velY = sd.velY;
-        s.uX = sd.velX;
-        s.uY = sd.velY;
         s.charge = sp.charge;
         s.radius = aux.radius;
         s.srcIdx = j;
@@ -391,6 +433,12 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
             s.kappa = pot.kappa;
             s.phi = pot.phi;
             s.psi = pot.psi;
+            // Darwin's velocity in the ledger, for the Higgs's ∂E/∂m
+            if (live && sp.charge != 0.0 && hasToggle0(HIGGS_BIT) && hasToggle0(COULOMB_BIT)) {
+                let f = flatVel(forceTimeW(sp, pot.accel, uniforms.kickDt, uniforms.dt));
+                s.flatX = f.x;
+                s.flatY = f.y;
+            }
         }
         if (live) {
             s.mass = sp.mass;
@@ -426,8 +474,6 @@ fn nodeTile(node: u32) -> TileParticle {
     s.posY = nearAgg(node, AG_CY);
     s.velX = u.x;
     s.velY = u.y;
-    s.uX = u.x;
-    s.uY = u.y;
     s.mass = M;
     s.charge = nearAgg(node, AG_Q);
     s.lambda = nearAgg(node, AG_LAM);
@@ -529,6 +575,17 @@ fn main(
                 o.phi = pot.phi;
                 o.psi = pot.psi;
                 o.u = o.vel;   // potentials.wgsl's, in the metric at the force's time
+                if (laws.higgsOn) {
+                    // w at the force's time, as potentials.wgsl took it for u
+                    let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
+                    let w2 = dot(w, w);
+                    let S = metricSN(pot.phi, pot.psi).x;
+                    o.invG2 = 1.0 / (1.0 + w2 / (S * S));
+                    o.invGam2 = 1.0 / (1.0 + w2);
+                    o.flat = flatVel(w);
+                    // μ = (1/5)q ω R² with s = angW·R ∝ m^{−4/3} at fixed J: ∂ln μ/∂ln m = −1 + (4/3)ω²R²
+                    o.dmu = d.magMoment / max(p.mass, EPSILON) * (-1.0 + (4.0 / 3.0) * d.angVel * d.angVel * d.bodyRSq);
+                }
             }
         }
 
@@ -566,7 +623,8 @@ fn main(
 
                     var ns: NearSource;
                     ns.vel = sVel;
-                    ns.u = vec2(s.uX, s.uY);
+                    ns.u = sVel;
+                    ns.flat = vec2(s.flatX, s.flatY);
                     ns.mass = s.mass;
                     ns.charge = s.charge;
                     ns.lambda = s.lambda;
