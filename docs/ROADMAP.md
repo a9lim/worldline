@@ -103,6 +103,24 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
         derivatives;
       - the holes' pseudo-potential search (step 3);
       - each later part's oracle.
+
+      *Written 2026-12-30*, with its check scripts in `docs/derivations/`, and checked
+      independently by Gemini, whose corrections are folded in. What it changes downstream:
+      - Part 3: the velocity terms take K and −rK′, since boost consistency needs W′ = rK, so they
+        are point-like beyond contact with no second kernel. Liénard–Wiechert softens by the
+        enclosed fraction at the invariant distance u·R, which also removes the time-odd fault for
+        smooth motion.
+      - Part 4: a resummed Lagrangian treats each body as a test body in isotropic
+        Reissner–Nordström, set by the others' Φ and Ψ. It equals EIH and Bażański at 1PN, is
+        exact for a test body about one hole and for extremal bodies at rest to all orders, and is
+        closer to GR than EIH at 2PN at every mass ratio, though only near-exact for unequal
+        masses. If part 4 runs it, part 8 shrinks to a capture rule at the photon sphere; that is
+        a9's call. New oracle: the rotating equal-mass triangle, ω² = (M/a³)[1 − (73/24)M/a].
+      - Part 6: the Higgs's force and source both flip sign, so bodies are drawn into domain walls.
+        The source gains sign(φ), since bodies now repel in a φ = −1 domain, and the force gains
+        1/γ. Yukawa's pair μ is the arithmetic mean, the trapezoid of the WKB exponent.
+      - Part 7: the dilaton's self-energy is rest mass, so the mass becomes one function of both
+        fields.
    3. **The compact kernel,** exactly 1/r beyond contact, h_ij = R_i + R_j (the GADGET cubic
       spline), with the velocity-dependent terms' kernels from part 2.
    4. **Near-zone gravity.** Gravity, Yukawa and the dipoles from present positions, gated at

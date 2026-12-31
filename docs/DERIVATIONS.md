@@ -1,0 +1,416 @@
+# Worldline's derivations
+
+The theory behind roadmap step 4, parts 3 to 8, worked out before the code (part 2). Each section
+says what is in print, what was derived here and how it was checked, and what is a choice or still
+open. A section moves into MODEL.md when its part lands. The checks are the scripts in
+`derivations/` (sympy and mpmath, about a second each). They evaluate each claim at random points,
+or by how a residual scales with the expansion parameter, so what they establish is the algebra,
+not whether a regime applies. Gemini checked the whole document independently on 2026-12-30,
+re-deriving it with its own code and opening the sources. Its corrections are folded in: the
+boost condition in §2, the Hamiltonian's momenta and signs and the charged capture radius in §4,
+two more Higgs faults in §5, and the dilaton's inertial mass in §7. Its reports are not kept in the
+repository.
+
+Units are G = c = 1, with r_ab = |x_a − x_b| and n_ab = (x_a − x_b)/r_ab. Sums over b leave out a,
+and a pair sum Σ_{a<b} counts each pair once. Two per-body potentials recur,
+
+    Φ_a = Σ_b m_b K(r_ab),    Ψ_a = Σ_b q_b K(r_ab),
+
+with K = 1/r until §2 softens it.
+
+## 1. The 1PN Einstein–Maxwell Lagrangian for N bodies
+
+**In print.** In harmonic and Lorenz gauge:
+
+    L = Σ_a −m_a√(1 − v_a²)
+      + Σ_{a<b} (m_a m_b − q_a q_b)/r_ab
+      + Σ_{a<b} (m_a m_b/r_ab)[(3/2)(v_a² + v_b²) − (7/2) v_a·v_b − ½(n_ab·v_a)(n_ab·v_b)]
+      + Σ_{a<b} (q_a q_b/2r_ab)[v_a·v_b + (n_ab·v_a)(n_ab·v_b)]
+      − ½ Σ_a m_a(Φ_a² + Ψ_a²) + Σ_a q_a Φ_a Ψ_a
+
+The lines are exact kinetics, Newton and Coulomb, EIH's velocity terms (Landau and Lifshitz,
+eq. 106.17), Darwin, and the static 1PN sector. Written out, the static sector is EIH's
+−½Σ_aΣ_bΣ_c m_a m_b m_c/(r_ab r_ac) plus the mixed Σ_aΣ_bΣ_c (q_a q_b m_c − ½m_a q_b q_c)/(r_ab r_ac).
+In both, b and c range over the bodies other than a and may coincide. For two bodies it is
+
+    −m₁m₂(m₁ + m₂)/2r² + (m₁ + m₂)q₁q₂/r² − (m₁q₂² + m₂q₁²)/2r².
+
+The two-body form is Khalil, Sennett, Steinhoff and Vines 2018 (arXiv:1809.03109, eq. 3.1, with the
+dilaton couplings α_i = β_i = 0), read in its source, and Placidi, Grilli, Orselli and Pegorin 2025
+(arXiv:2509.20432, whose L_mixed is (m₁q₁q₂ − ½m₂q₁²)/r² + (1 ↔ 2)). Placidi et al. note that
+Patil 2020's eq. 30 has the last two signs reversed, a typo its author confirmed. Julié 2018
+(arXiv:1711.10769) writes the 1PN fields as sums over any number of bodies in its appendix A,
+before specializing to two, and shows that for extremal bodies everything but
+(3/2)(m_A m_B/R)|V_A − V_B|² cancels. The N-body Lagrangian is due to
+Bażański (Acta Phys. Polon. 15, 1956; 16, 1957) and Barker and O'Connell (J. Math. Phys. 18, 1818,
+1977; erratum 19, 1231). Neither is open access, so the N-body form here is derived, not copied.
+
+**Derived here, checked.** The mixed terms come from one-graviton exchange between the stress
+tensors, ∝ ∫∫[T^μν T_μν − ½T T]/|x − y|. The electromagnetic stress is traceless, so its cross term
+with a mass carries weight 2 against a mass's ½: field energy gravitates as ρ + 3p = 2ρ. Then the
+identity ∇φ_a·∇φ_b = ½∇²(φ_aφ_b) + 2π(q_bφ_aδ_b + q_aφ_bδ_a) turns the overlap integral of two
+Coulomb fields into the star-shaped products of 1/r's. The self-energy and c = a cases were set by
+regularization. It reduces to the two-body form above and vanishes for extremal bodies (below), and
+Gemini, substituting the N-body static fields of Julié's appendix A into a third body's Lagrangian,
+reproduced every distinct three-body term with its sign and coefficient. The compact form, with Φ
+and Ψ, is a rewriting of the triple sums (`pn1n.py`).
+
+**The force as a pair sum (derived, checked).** The static sector's force on a is
+
+    Σ_c ∇_a K(r_ac) · C_ac,    C_ac = α_a m_c + β_a q_c + α_c m_a + β_c q_a,
+    α_a = q_aΨ_a − m_aΦ_a,     β_a = q_aΦ_a − m_aΨ_a.
+
+α and β vanish for an extremal body (q = m, Ψ = Φ). So it takes two passes, the first for Φ, Ψ, α
+and β per body and the second a single pair sum. The whole N-body force fits the same shape,
+order reduction included. Pass one also stores each body's Newtonian-plus-Coulomb acceleration
+a_b, which the reduction reads. Against direct Euler–Lagrange for three charged bodies the two-pass
+form agrees to 8·10⁻¹⁶ relative (`two_pass.py`).
+
+**The shaders' two-body force (checked).** In `shared-1pn.wgsl` the mixed force is [q_o q_s(6m_o +
+5m_s) − (q_o² m_s + q_s² m_o)]·r/r⁴, with o the observer, s the source and r = source − observer.
+That is ∂L_mixed/∂x_o plus a cross term of EIH's order reduction, −(4m_o + 3m_s)q_o q_s n/r³ with n
+= observer − source. The cross term comes from 3(m_o m_s/r)a_o and −(m_o m_s/2r)(7a_s + n(n·a_s)),
+evaluated with the Coulomb parts of the accelerations. Darwin's own reduction, its response to the
+source's whole acceleration (gravitational part included), is left to Liénard–Wiechert under
+Relativity, since it reads the source's world line. Going to N bodies adds the three-body terms and
+has the reduction read every body's combined acceleration (`pn1n.py`).
+
+**Energy and momentum (checked for two bodies; the N-body forms are the same sums).** These are
+the Noether quantities of L:
+
+    P = Σ_a m_aγ_a v_a − ½Σ_{a<b} [(m_a m_b − q_a q_b)/r_ab] [v_a + v_b + n_ab(n_ab·(v_a + v_b))]
+    E = Σ_a m_aγ_a − Σ_{a<b} (m_a m_b − q_a q_b)/r_ab + (EIH's and Darwin's velocity lines, as in L)
+        + ½Σ_a m_a(Φ_a² + Ψ_a²) − Σ_a q_aΦ_aΨ_a
+
+A term quadratic in velocities enters E with its own sign, and a static term enters with its sign
+flipped. P absorbs the static pair's F₁ + F₂ = m₁m₂(m₁ − m₂)/r³, as Darwin's field momentum already
+does for charges.
+
+**Oracles.**
+- *Majumdar–Papapetrou:* with q_a = m_a for every body, the static sector vanishes identically,
+  −½Σm(2Φ²) + ΣmΦ² = 0, and Newton cancels Coulomb pair by pair. Any static arrangement of extremal
+  bodies feels no force, three-body terms included, as in GR's Majumdar–Papapetrou solutions.
+- *Slow extremal motion:* at q = m the whole two-body interaction is (3/2)m₁m₂|v₁ − v₂|²/r. In the
+  centre-of-mass frame, L = −M + ½μv²(1 + 3M/r) + (1 − 3ν)μv⁴/8 with ν = μ/M. That is free motion on
+  the moduli-space metric of Ferrell and Eardley (PRL 59, 1617, 1987), and the conserved energy is
+  E = Σm_aγ_a + (3/2)(m₁m₂/r)|v₁ − v₂|². At q = m no electric dipole radiates (Σq x = Σm x is the
+  centre of mass), so under Liénard–Wiechert the reaction starts at quadrupole order and the
+  oracle is clean to 1PN.
+
+## 2. The compact kernel and the softened Lagrangian
+
+**Choice.** K is the potential of GADGET's cubic-spline density (Springel, Yoshida and White 2001,
+arXiv:astro-ph/0003162; Springel 2005, arXiv:astro-ph/0505010), with full support h, so it is
+exactly 1/r for r ≥ h. A pair's h_ab is R_a + R_b, so softening starts at contact. With u = r/h:
+
+    h·K = 14/5 − (16/3)u² + (48/5)u⁴ − (32/5)u⁵                      0 ≤ u < ½
+    h·K = 16/5 − 1/(15u) − (32/3)u² + 16u³ − (48/5)u⁴ + (32/15)u⁵    ½ ≤ u < 1
+
+Integrating the spline density reproduces both pieces (`two_pass.py`). The kernel is applied to the
+Lagrangian rather than force by force. That puts one softened theory behind every term, so its
+forces conserve its energy, which separate per-force kernels wouldn't guarantee.
+
+**Derived here, checked: the velocity kernels follow from K.** Write the O(v²) cross terms with a
+second radial kernel W, so that (v_a·∇_a)(v_b·∇_b)W = −(W′/r) v_a·v_b − (W″ − W′/r)(n·v_a)(n·v_b).
+Boost consistency at O(v²) fixes it:
+
+    W′(r) = r K(r),    so (v_a·∇_a)(v_b·∇_b)W = −K v_a·v_b − rK′ (n·v_a)(n·v_b).
+
+A pair moving together at v has to have the rest-frame interaction divided by γ, K(r′)/γ with
+r′² = r² + γ²(v·r)². Expanding to O(v²) gives K − ½Kv² + ½rK′(n·v)², which matches only when
+W′ = rK (`two_pass.py`, for any K), and Gemini's infinitesimal-boost check with v_a ≠ v_b gives
+the same condition for EIH and Darwin alike. Per pair, the velocity sectors are
+
+    EIH:    m_a m_b [(3/2)(v_a² + v_b²)K − (7/2) v_a·v_b K + ½ rK′ (n·v_a)(n·v_b)]
+    Darwin: (q_a q_b/2)[K v_a·v_b − rK′ (n·v_a)(n·v_b)]
+
+These reduce to §1's brackets where K = 1/r, so they are exactly point-like beyond contact, with
+no second spline: −rK′ is K's enclosed fraction over r. Scalar Breit already has this shape, since
+for Yukawa −rK′ = (1 + μr)K. The forces are C¹ for the spline, and the softened momentum is §1's P
+with K(v_a + v_b) − rK′ n(n·(v_a + v_b)) in its pair terms.
+
+The tempting ∇²W = 2K comes from a form factor F(k²)/(k² − ω²) fixed in the lab frame, a smeared
+body that doesn't contract. It leaves a tail W = r + 3h²/(40r) beyond contact, from the spline's
+second moment ⟨s²⟩ = 9h²/40. The covariant form factor F(k² − ω²)/(k² − ω²) gives W′ = rK.
+
+**Majumdar–Papapetrou survives softening** when gravity and electromagnetism share K. The static
+sector vanishes at q = m for any K, as Newton against Coulomb does. At q = m the rK′ terms of EIH
+and Darwin cancel (+½ against −½), leaving (3/2)K|v_a − v_b|²: K alone softens the moduli metric.
+
+**Liénard–Wiechert shares the kernel (proposed; checked for uniform motion only).** The field is
+now softened by σ³ = R³/(R² + ε²)^{3/2} of the lab-frame delayed distance R, whose static limit
+is Plummer's. The covariant choice scales it by the spline's enclosed fraction f(s) = −s²K′(s) of
+the invariant s = u·R = γR(1 − n·β), the distance to the field point in the source's rest frame.
+For a uniformly moving source the field of a softened charge is then the boosted rest-frame field
+exactly, because the boost is linear and f is a scalar. So its near-zone limit is the Darwin
+bracket above, and it is the point field beyond contact. A softening that depends on R rather than
+u·R has an O(v) time-odd part, which is MODEL's known fault (a time-odd force within about 2ε).
+The covariant softening removes it for smooth motion. Accelerated sources inside contact are
+unchecked, and the moduli oracle measures what is left.
+
+## 3. The near-zone sums: the gate, transients, the tree
+
+- **The gate.** Source b acts on a at time t once light from b's creation has reached a, that is
+  t − t_b,c ≥ |x_a − x_b,c|. A removed body acts until light from its removal has passed,
+  t − t_b,d < |x_a − x_b,d|. On a torus the distance is the minimum image, the first light to
+  arrive. An opening's bodies and loaded bodies are born at −∞.
+- **What a removed body acts from:** its death state continued in uniform motion,
+  x_b,d + v_b,d(t − t_b,d), with m, q and v frozen. The near-zone field is a delayed field
+  re-expanded about the source's present position, and the present position that the last light
+  implies is its uniform extrapolation (Carlip 2000). Gravity's fuller extrapolation adds
+  acceleration terms of higher order.
+- **One-way transients.** Gates open at different times in the two directions. A body spawned among
+  old ones feels them at once, since their light has always been there, but acts on each only when
+  its own light arrives. Until then Newton's third law fails, as it physically does: the momentum
+  is in the creation flash. A Lagrangian can't hold a one-way pair. So during the transient each
+  term acts only on bodies the light has reached, and every Φ sums only the sources that have
+  arrived. A pair's energy enters the ledger once its gate is open both ways. Until then the
+  one-way force's work is metered as its own column, and so is the jump in the booked pair energy
+  when the second gate opens (MODEL, Aims 3). The three-body terms are ambiguous during a transient
+  by an amount of 1PN size, lasting at most one light crossing.
+- **The tree.** A node's aggregate can't carry a gate that depends on each observer's distance. A
+  body joins the tree once its creation light has crossed the domain, t − t_c ≥ D, and until then
+  it is summed pairwise with its gate. D is the largest separation two bodies can have: the box
+  diagonal with walls or despawning edges, half of it on a torus. A removed body's continuation
+  stays pairwise until its last light has crossed the domain, and is then dropped. Hand-spawned
+  bodies are few, and an opening's bodies are in the tree from the start.
+- **Aggregates at monopole order (derived from the two-pass force).** EIH reads, per source, m,
+  m v, m v⊗v (the full symmetric tensor, since d/dt of ∂L/∂v_a contains (n·v_b)v_b), mΦ for the G²
+  terms and m a for the reduction. Charges add q and the α, β of §1. Under Relativity, charges are
+  summed pairwise for Liénard–Wiechert anyway, so their mixed terms can ride that loop. The tree
+  then needs only neutral sources, for which α = −mΦ and β = −mΨ: Σm, Σmv, Σmv⊗v, ΣmΦ, ΣmΨ, Σma.
+- **Monopole error.** Mass has no dipole about a node's centre of mass, so Newton's error is O(θ²).
+  The other aggregates have no such cancellation: Σm(x − X)⊗v carries the node's angular momentum,
+  and ΣmΦ, ΣmΨ and Σma have dipoles too. Their error is O(θ) of terms already of 1PN size, so
+  against Newton it is θ·(1PN) beside θ², below the Newtonian truncation while the 1PN terms are
+  smaller than θ.
+
+## 4. Holes: a resummed Lagrangian
+
+**Derived here, checked; its accuracy for comparable masses beyond 1PN is open.** Each body moves
+as a test body in the Reissner–Nordström metric, in isotropic coordinates, set by the potentials of
+the others. The pair terms of §1 are kept as they are:
+
+    L = Σ_a [−m_a√(A_a − B_a v_a²) − q_aΨ_a/S_a] − ½Σ_a m_aΦ_a + ½Σ_a q_aΨ_a + (pair velocity terms of §1)
+    S = (1 + Φ/2)² − Ψ²/4,    B = S²,    A = (1 − (Φ² − Ψ²)/4)²/S²,
+
+each evaluated at (Φ_a, Ψ_a). The two −½, +½ sums correct the leading order, where each pair would
+otherwise count twice. What `resummed.py` and `triangle.py` establish:
+
+- **1PN for N bodies, charged:** for three bodies at random masses, charges, positions and
+  velocities, L − L_§1 shrinks as ε⁸ when masses and charges scale as ε² and velocities as ε, so
+  it agrees with §1 through 1PN. The single-body terms of EIH (the kinetic expansion,
+  (3/2)Σm_aΦ_a v_a² and −½Σm_aΦ_a²) and the whole mixed static sector are the expansion of the
+  square root and of q_aΨ_a/S_a. Only the pair velocity terms are separate.
+- **A test body about one hole is exact:** a geodesic of Schwarzschild or Reissner–Nordström, with
+  the Lorentz force. Its ISCO lands on the areal-radius cubic MR³ − 6M²R² + 9MQ²R − 4Q⁴ = 0 at
+  Q/M = 0, 0.5, 0.9 and 1, and Schwarzschild's radii fall where they should:
+
+  | | isotropic r | areal R |
+  |---|---|---|
+  | horizon | M/2 | 2M |
+  | photon sphere | (2 + √3)M/2 ≈ 1.866M | 3M |
+  | marginally bound | (3 + 2√2)M/2 ≈ 2.914M | 4M |
+  | ISCO | (5 + 2√6)M/2 ≈ 4.949M | 6M |
+
+  A test body in a multi-centre Majumdar–Papapetrou field is exact too, since A = U⁻² and B = U²
+  with U = 1 + Φ when Ψ = Φ.
+- **Majumdar–Papapetrou to all orders:** with every q = m, the static L is −Σm_a identically, for
+  any N and any separation, not only at 1PN.
+
+**The Hamiltonian.** Each body's term gives a kinetic momentum p_a = m_aB_av_a/√(A_a − B_av_a²)
+and an energy
+
+    h_a = √A_a · √(m_a² + p_a²/B_a) + q_aΨ_a/S_a.
+
+The corrections enter H with their signs flipped, +½m_aΦ_a − ½q_aΨ_a. The canonical momentum is
+P_a = p_a + ∂L_pair/∂v_a, and the pair velocity terms enter H(x, P) with the sign opposite to L's at
+leading order (as a function of v, the energy keeps L's sign). There are two ways to integrate it:
+- **Canonical:** H(x, P) by Störmer–Verlet for general Hamiltonians (Hairer, Lubich and Wanner,
+  *Geometric Numerical Integration*). Hamilton's equations then supply the pair velocity terms,
+  the gravitomagnetic turn and the source-acceleration terms with no order reduction. H is not
+  separable, so the implicit stages take a few fixed-point iterations.
+- **Kinetic:** store p_a and keep Boris for the magnetic turns. The pair velocity terms are forces
+  with order reduction, but the own-acceleration term −3m_aΦ_a a_a is already inside p_a. The turn
+  uses the curved coordinate velocity v_a = (√A_a/B_a)p_a/√(m_a² + p_a²/B_a), not p_a/√(m_a² + p_a²);
+  the two differ by about 3Φ near a hole.
+
+Liénard–Wiechert is delayed, and so not Hamiltonian, so the kinetic route is the one that fits
+Worldline. Either way the stored state is a momentum per mass, the proper velocity where
+Φ = Ψ = 0. The static force on a has the two-pass shape again,
+Σ_c ∇_aK(r_ac)·[λ_a m_c + κ_a q_c + λ_c m_a + κ_c q_a], with per-body scalars λ_a = −∂H/∂Φ_a and
+κ_a = −∂H/∂Ψ_a at fixed p, the corrections included (equal to ∂L/∂Φ_a and ∂L/∂Ψ_a at fixed v).
+These replace the static aggregates (Σm, Σq, ΣmΦ, ΣmΨ) with Σm, Σq, Σλ, Σκ. The pair velocity terms
+still read Σmv, Σmv⊗v and Σma.
+
+Under Relativity, Liénard–Wiechert already supplies Coulomb and Darwin. Splitting the charge term
+as −q_aΨ_a/S_a + ½q_aΨ_a = −½q_aΨ_a + q_aΨ_a(1 − 1/S_a), the first part is Coulomb, left to the field,
+and what runs here is the gravitational dressing, q_aΨ_a(1 − 1/S_a) in L and q_aΨ_a(1/S_a − 1) in H.
+
+**Capture at the photon sphere.** A neutral test body that reaches the photon sphere (areal 3M)
+moving inward never turns back. Every massive geodesic's turning points lie outside its effective
+potential's maximum, and the unstable circular orbits span 3M < R < 6M. So capturing there loses
+nothing for neutral bodies in the test limit, and the potential there is finite (Φ ≈ 0.536). A
+charged hole's photon sphere is R_ph = [3M + √(9M² − 8Q²)]/2, at isotropic
+r_ph = [(R_ph − M) + √((R_ph − M)² − (M² − Q²))]/2, from 1.866M at Q = 0 down to M at Q = M. The
+same argument holds there for neutral bodies. A like-charged body can be turned back by repulsion
+arbitrarily close to the horizon (an extremal pair rests at any separation), so for charged bodies
+capture at contact is a choice that cuts off real orbits. Give a hole its isotropic photon sphere
+as radius and contact becomes capture, with h_ab = R_a + R_b keeping K exactly 1/r everywhere
+outside it. The drawn disk changes little: 1.866M against today's r₊ = 2M for Schwarzschild.
+Lensing's capture disk is the impact parameter 3√3M, which doesn't depend on coordinates, so it
+stays. At capture the merged body takes the pair's canonical energy and momentum, once.
+
+**What it isn't.**
+- For comparable masses it is exact in the test limit and at 1PN for every mass ratio, and between
+  those limits it is wrong at 2PN by an amount that grows with ν. Measured on the gauge-invariant
+  circular-orbit energy E/μ = −(x/2)[1 + c₁x + c₂x² + …], x = (Mω)^{2/3}, its c₂ is −3.373 at
+  ν = 10⁻⁴ against GR's −3.375, −1.86 at ν = 0.083 against −3.18, and +1.04 at equal masses against
+  −2.78, roughly +16ν off (`binding.py`). EIH under exact kinetics, part 4's alternative, misses by
+  more at every ν: +2.87 against −3.37 in the test limit, +2.51 at equal masses. So it improves on
+  EIH everywhere and is close only for unequal masses. Effective one-body theory (Buonanno and Damour
+  1999, arXiv:gr-qc/9811091) is the established symmetric map, deforming the metric by ν. A
+  ν-dependent 2PN pair term calibrated against c₂ is the obvious refinement (speculative).
+- A and B are Reissner–Nordström's. Kerr in isotropic-like coordinates isn't conformally flat, so
+  spin stays perturbative (gravitomagnetism, spin–orbit) and Kerr's spin-dependent ISCO is not
+  reproduced. Neither are the spin-dependent photon orbits, so a spinning hole's capture radius is a
+  choice.
+- The square roots need S_a > 0 and A_a > B_a v_a². The first fails only at |Ψ_a| ≥ 2 + Φ_a, deep
+  in a super-extremal source. The second bounds v by the local light speed √A/B, and v = ∂H/∂p
+  never exceeds it. Near a horizon √A/B → 0, so bodies slow in coordinate time; capture at the
+  photon sphere comes first.
+- Two comparable holes capture at R_a + R_b, the sum of their photon-sphere radii. As a merger
+  criterion that is speculative.
+- No pseudo-Newtonian potential built for relativistic kinetics turned up in the literature
+  search (2026-12-30): Tejeda and Rosswog 2013 (arXiv:1303.4068) and Witzany and Lämmerzahl 2017
+  (arXiv:1601.01034) keep Newtonian kinetics. A test-body Lagrangian of this form is the geodesic
+  Lagrangian itself. The N-body sum with its ½Σm_aΦ_a correction wasn't found in print, though a
+  search's silence doesn't prove absence.
+
+**For the plan.** Its 1PN truncation is §1, so part 4's near-zone gravity could run it from the
+start. Part 8 would then be a capture rule rather than a new force, and Paczyński–Wiita and its
+shifted radii would go. It costs a square root and two per-body scalars more than EIH. Whether part
+4 adopts it is a9's decision.
+
+## 5. The Higgs action
+
+**Now.** A body's mass is baseMass·max(|φ|, f), rate-limited by `HIGGS_MASS_MAX_DELTA`. The source
+(`depositHiggsSource`) is +g·baseMass/γ, which raises φ whatever its sign. The force
+(`applyHiggsForces`) is +g·baseMass·sign(φ)∇φ, toward larger |φ|, without the source's 1/γ. The
+field equation adds the source with a plus sign (`field-evolve.wgsl`), and the ledger books
+baseMass (`compute-stats.wgsl` cancels the mass shift). In a φ = +1 domain, force and source make a
+consistent attractive scalar, but the mass rule belongs to the opposite sign: two bodies
+approaching raise each other's masses, with nothing to pay for it. In a φ = −1 domain the source
+lowers |φ| while the force seeks larger |φ|, so bodies repel.
+
+**From one function (derived).** Take S = ∫dt{−Σ_a m_a(φ(x_a))/γ_a + ∫dA[½φ̇² − ½(∇φ)² − V(φ)]},
+with the slab's ℓ absorbed into ψ (MODEL, Scalar fields), and m(φ) = baseMass·[1 + g(|φ| − 1)],
+floored at f·baseMass. With g = 1 this is baseMass·|φ|, and g stays the slope at the vacuum.
+- source: φ̈ = ∇²φ − V′(φ) − Σ_a (m′(φ_a)/γ_a) δ(x − x_a), so a body lowers |φ| around itself;
+- force: dp_a/dt = −(m′(φ_a)/γ_a)∇φ, toward lower |φ|;
+- mass: m(φ(x_a)) at fixed p and J, which the code already does, without the rate limit. The
+  limit makes m a function of history rather than of φ, and its work would need a meter;
+- energy: Σ_a γ_a m_a(φ_a) + E_field. The interaction energy sits in the masses.
+
+Both signs flip from today's. Bodies still attract through the field, since scalar exchange
+attracts either way. The visible change: bodies are drawn into domain walls, where they are
+lightest, instead of being pushed off them. Below the floor m′ = 0, so neither force nor source
+acts there. In gravity's metric the body's dτ carries the lapse, which enters source and force
+alike. For the discrete ledger to close, the force's ∇φ is the derivative of the same PQS stencil
+that deposits the source, Σ_I φ_I∇w_I(x), rather than PQS-interpolated central differences.
+
+## 6. Yukawa with the Higgs's range
+
+**In print:** Gell-Mann, Oakes and Renner (Phys. Rev. 175, 2195, 1968) give m_π² ∝ m_q⟨q̄q⟩. The
+quark masses scale with the vev, so at a fixed condensate μ_a = μ₀√max(|φ_a|, f). The floor keeps
+the range at most 1/√f ≈ 4.5 times its vacuum value in the symmetric phase, and the cutoff 6/μ
+grows with it.
+
+**The pair rule (derived; the amplitude result reported).** At leading WKB order the static Green's
+function of −∇² + μ(x)² is A·e^{−∫μ dl}. The exponent is the line integral along the path that
+minimizes it, which is the straight segment at first order in ∇μ. The amplitude's correction is
+second order in Δμ/μ̄. The semiclassical Green's function is in Richardson, Bauer and Thoss 2015
+(arXiv:1508.04919), and the first-order cancellation was checked here for a linear profile:
+4π√(μ_aμ_b)∫dz/μ = 4πr(1 − δ²/24) with δ = Δμ/μ̄. The trapezoid rule for the line integral is the
+arithmetic mean, μ̄_ab = (μ_a + μ_b)/2, exact on a linear profile. The geometric mean differs from
+it by (√μ_a − √μ_b)²/2, second order, so both are right to first order. More strongly, −∇² + μ²
+is self-adjoint, so the exact Green's function is symmetric. On a linear profile, swapping the
+bodies reflects the slope, which makes the exact pair interaction even in δ, beyond WKB, and any
+symmetric rule is right to first order. Neither mean sees structure between the bodies, such as a
+wall crossing the segment. Sampling φ along the segment would, at a grid read per sample. The
+range cutoff belongs on the pair, μ̄_ab·r < 6, so that it stays symmetric too.
+
+**One function.** V_ab = −g_Y m_a m_b e^{−μ̄_ab r}/r. It depends on φ at both bodies, through μ̄ and
+through the Higgs masses, so:
+- the force on a gains −(∂V_ab/∂φ_a)∇φ(x_a) beside −∇_aV_ab at fixed φ;
+- the field gains a source −Σ_b (∂V_ab/∂φ_a) δ(x − x_a) at each body. Without it the field moves
+  the pair energy with nothing to pay, which is the ledger's leak;
+- ∂V_ab/∂φ_a = (∂V/∂m_a)m′(φ_a) − ½rV_ab·dμ_a/dφ_a, with dμ_a/dφ = μ₀ sign(φ)/(2√|φ|), zero below
+  the floor.
+
+Scalar Breit takes μ̄ the same way, and its φ-derivatives join the source and the force, which
+closes the ledger at 1PN. Breit enters L with its own sign, opposite to −V_ab, and while φ changes
+in time d/dt of ∂L_Breit/∂v_a also carries φ̇ terms.
+
+## 7. The dilaton's action
+
+**Derived.** With −¼(1 + gχ)F², a charge sits in a medium of permittivity 1 + gχ, and its
+self-energy is κq²/(1 + gχ). With κ = 1, as the code's source g·q² implies, the body's energy
+gains U(χ) = q²[1/(1 + gχ) − 1], which is zero at χ = 0, so baseMass keeps its meaning. It is rest
+mass, so the body's mass becomes one function of both fields, m(φ, χ) = m_Higgs(φ) + U(χ), held at
+fixed p and J as the Higgs's already is. Its derivatives are everything else:
+- force: dp/dt = −U′(χ)∇χ/γ = +g q²∇χ/[(1 + gχ)²γ], toward larger χ;
+- source: χ̈ = ∇²χ − V′(χ) + Σ_a g q_a²/[(1 + gχ_a)²γ_a] δ(x − x_a);
+- energy: γ_a m_a(φ_a, χ_a). U at rest, to first order, is the ledger's present −g q²χ.
+
+Keeping the inertial mass fixed while the force carries 1/γ leaks energy, at O(v²) and at O(U/m),
+so the mass has to move with χ (Gemini, checked in one dimension). The code is the linear order
+without the 1/γ's, which is the consistent alternative: L = −m√(1 − v²) − U(χ), with fixed mass
+and E = γm + U, at the cost of the coupling's boost covariance. Under the proper-time form,
+m + U ≤ 0 is possible only when the self-energy rivals the mass, 0.091q² ≥ m at χ = 2. The clamp
+|χ| ≤ 2 keeps 1 + gχ ≥ 0.9, and a lepton (q = 0.1, m = 0.01) is far from that, but a strongly
+super-extremal body isn't, so the mass function needs a floor like the Higgs's.
+
+**Left out by decision.** The same coupling scales Coulomb between charges by 1/(1 + gχ̄). a9
+ruled the pair coupling out (2026-12-30), so it is a cross term for the info tip to name. Under
+Relativity it would need Liénard–Wiechert in a medium.
+
+## 8. Oracles by part
+
+- **3, the compact kernel:** the force is −K′; a softened two-body orbit through contact conserves
+  its energy; K is exactly 1/r beyond h; and once Liénard–Wiechert shares K, MP holds at rest at
+  every separation, overlap included.
+- **4, near-zone gravity:**
+  - MP for N ≥ 3 at rest, which tests the three-body terms.
+  - The equal-mass rotating triangle, which tests them in motion. In harmonic coordinates ω² =
+    (M/a³)[1 − (73/24)M/a], from `triangle.py`, whose method reproduces the binary's −(3 − ν)M/r. It
+    agrees with Ichita, Yamada and Asada 2011 (arXiv:1011.3886, eq. 28: 57/12 − 41/24 = 73/24), as
+    Gemini found. Under exact kinetics the 2PN remainder at m/a = 0.005 is 0.13% of ω², against the
+    1PN shift of 4.6%. Launched at that ω the triangle stays rigid; launched at Newton's it
+    breathes.
+  - The q = m flyby of §1, where E and J are conserved and Newton cancels Coulomb.
+  - The eccentric binary's booked energy and the momentum P, with the static unequal pair's net
+    force absorbed by P.
+- **5, the tree under Relativity:** tree against pairwise, with the 1PN terms' relative error
+  within θ and Newton's within θ².
+- **6, the Higgs:** two bodies at rest in a relaxed field feel equal and opposite field forces,
+  which holds only when force and source come from one m(φ). With damping, the bath and the quench
+  off, the ledger closes. In uniform φ, Yukawa's range is 1/(μ₀√φ).
+- **7, the dilaton:** the same reciprocity and closure. In a static gradient, a charge at rest
+  accelerates at g q²∇χ/[(m + U(χ))(1 + gχ)²].
+- **8, holes:** a test body's ISCO at isotropic (5 + 2√6)M/2, and Schwarzschild's periapsis
+  advance; Reissner–Nordström's ISCO from the cubic; capture at the photon sphere; MP to all
+  orders for extremal holes at rest; the merged hole's four-momentum equal to the pair's.
+
+## The checks
+
+| Script | Establishes |
+|---|---|
+| `derivations/pn1n.py` | §1: the two-body cross remainder equals the shaders' mixed force; q = m leaves (3/2)m₁m₂\|v₁ − v₂\|²/r; the triple sums equal the Φ, Ψ form; MP vanishes; the static force is the pair sum; P and E are L's Noether quantities |
+| `derivations/two_pass.py` | §1–2: the two-pass force against direct Euler–Lagrange (three charged bodies); K from the spline; the lab-frame W's tail (D = 3h²/80, ⟨s²⟩ = 9h²/40); a co-moving pair fixes W′ = rK for any K |
+| `derivations/resummed.py` | §4: 1PN agreement by ε⁸ scaling (three charged bodies); MP to all orders; RN's ISCO; Schwarzschild's photon sphere and marginally bound orbit |
+| `derivations/binding.py` | §4: the binary's circular-orbit c₂ for the resummed form and for EIH under exact kinetics against GR's 2PN, from ν = 10⁻⁴ to ¼ |
+| `derivations/triangle.py` | §8: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
+
+Run each with `python3 derivations/<script>` from `docs/`, against the shared venv's sympy and
+mpmath.
