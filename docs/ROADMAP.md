@@ -66,7 +66,8 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
      keep relativistic kinetics and state the radii (4.732M, 7.212M). A lead (speculative): a test
      body's exact Lagrangian about one hole, −m√(A(r) − B(r)v²), is relativistic kinetics with
      coefficients set by position, exact for one hole and the 1PN metric where weak; how it
-     superposes over several holes is the question.
+     superposes over several holes is the question. Answered by part 2's resummed Lagrangian
+     (DERIVATIONS §4), which a9 adopted on 2026-12-31 for part 4.
    - **The axion becomes a dilaton.** In the plane E·B ≡ 0, so an axion has nothing to couple to;
      what runs is a coupling to F², sourced by q². It loses the Peccei–Quinn channel and gets no
      pair coupling; misalignment and superradiance need only a light scalar, so they stay.
@@ -114,8 +115,8 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
         Reissner–Nordström, set by the others' Φ and Ψ. It equals EIH and Bażański at 1PN, is
         exact for a test body about one hole and for extremal bodies at rest to all orders, and is
         closer to GR than EIH at 2PN at every mass ratio, though only near-exact for unequal
-        masses. If part 4 runs it, part 8 shrinks to a capture rule at the photon sphere; that is
-        a9's call. New oracle: the rotating equal-mass triangle, ω² = (M/a³)[1 − (73/24)M/a].
+        masses. a9 chose it for part 4 (2026-12-31), so part 8 shrinks to a capture rule at the
+        photon sphere. New oracle: the rotating equal-mass triangle, ω² = (M/a³)[1 − (73/24)M/a].
       - Part 6: the Higgs's force and source both flip sign, so bodies are drawn into domain walls.
         The source gains sign(φ), since bodies now repel in a φ = −1 domain, and the force gains
         1/γ. Yukawa's pair μ is the arithmetic mean, the trapezoid of the WKB exponent.
@@ -125,11 +126,13 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
       spline), with the velocity-dependent terms' kernels from part 2.
    4. **Near-zone gravity.** Gravity, Yukawa and the dipoles from present positions, gated at
       creation and removal; the toy aberration factor goes, and with it 1PN's double count, so 1PN
-      folds into Relativity here (bits, saves, strings and the LAWS row). N-body EIH from Landau and
-      Lifshitz's Lagrangian (eq. 106.17), whose −½Σm_aΦ_a² term carries the whole G² sector in one
-      extra pass (energy +½Σm_aΦ_a²), with the combined theory's leading accelerations in the order
-      reduction, and Bažański's mixed terms beside it. The ledger books the Lagrangian's own energy
-      and momentum: the 1PN momentum Σm_a v_a(1 + ½v_a² − ½Σ_b m_b/r_ab) −
+      folds into Relativity here (bits, saves, strings and the LAWS row). The force is the resummed
+      Lagrangian of DERIVATIONS §4 (a9, 2026-12-31), whose 1PN truncation is N-body EIH (Landau and
+      Lifshitz, eq. 106.17) with Bažański's mixed terms. Each body's term carries its single-body
+      sector, the G² and mixed statics included, through per-body Φ and Ψ in one extra pass. The pair
+      velocity terms ride beside it, taking the combined theory's leading accelerations in their
+      order reduction, and the kinetic momentum is the stored state. The ledger books the
+      Lagrangian's own energy and momentum, whose 1PN momentum Σm_a v_a(1 + ½v_a² − ½Σ_b m_b/r_ab) −
       ½Σ_{a≠b}(m_a m_b/r_ab)(n_ab·v_a)n_ab absorbs the static pair's F₁ + F₂ = m₁m₂(m₁ − m₂)/r³
       exactly (checked by hand, 2026-12-30), as Darwin's field momentum already does for charges.
       The eccentric-binary oracle for the booked EIH energy returns here: it had run EIH under
@@ -140,8 +143,8 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
    6. **The Higgs action,** its force the derivative of the discrete energy, with Yukawa's μ set
       from the local φ.
    7. **The dilaton's action.**
-   8. **Holes:** the search's pseudo-potential, or failing one Paczyński–Wiita as one symmetric
-      pair function with capture on a surface where V is finite, and energy closed at capture once.
+   8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
+      which retires Paczyński–Wiita and its shifted radii, with energy closed at capture once.
    9. **Tips and the retune:** each law's info tip names its regime, and the underived
       combinations' tips the terms they lack; both openings are retuned, and their physics hashes
       move.

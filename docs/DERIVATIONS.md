@@ -287,10 +287,9 @@ stays. At capture the merged body takes the pair's canonical energy and momentum
   Lagrangian itself. The N-body sum with its ½Σm_aΦ_a correction wasn't found in print, though a
   search's silence doesn't prove absence.
 
-**For the plan.** Its 1PN truncation is §1, so part 4's near-zone gravity could run it from the
-start. Part 8 would then be a capture rule rather than a new force, and Paczyński–Wiita and its
-shifted radii would go. It costs a square root and two per-body scalars more than EIH. Whether part
-4 adopts it is a9's decision.
+**In the plan.** Its 1PN truncation is §1, so part 4's near-zone gravity runs it from the start
+(a9, 2026-12-31). Part 8 becomes a capture rule rather than a new force, and Paczyński–Wiita and its
+shifted radii go. It costs a square root and two per-body scalars more than EIH.
 
 ## 5. The Higgs action
 

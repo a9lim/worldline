@@ -255,8 +255,8 @@ ratified 2026-12-30 (roadmap step 3, which records the reasons).
    1PN, magnetism and gravitomagnetism part of Relativity rather than switches of their own, so
    the Newtonian regime is rest-frame order; electromagnetism stays Liénard–Wiechert, the
    fields a slab's Klein–Gordon (the dilaton without the axion's Peccei–Quinn channel, the Higgs setting Yukawa's range), holes
-   Paczyński–Wiita under relativistic kinetics with its shifted radii stated, until a
-   pseudo-potential built for those kinetics or a metric regime replaces it. A fixed metric would
+   Paczyński–Wiita under relativistic kinetics with its shifted radii stated until the resummed
+   Lagrangian of DERIVATIONS §4 replaces it in roadmap step 4 part 4. A fixed metric would
    be its own regime, not blended with the many-body forces.
 3. **A closed ledger, certified independently:** each non-conservative exchange is metered at the
    operator that makes it and checked against an independently predicted number; checked against
