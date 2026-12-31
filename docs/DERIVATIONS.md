@@ -3,7 +3,8 @@
 The theory behind roadmap step 4, parts 3 to 8, worked out before the code (part 2). Each section
 says what is in print, what was derived here and how it was checked, and what is a choice or still
 open. A section moves into MODEL.md when its part lands. The checks are the scripts in
-`derivations/` (sympy and mpmath, about a second each). They evaluate each claim at random points,
+`derivations/` (sympy and mpmath, with numpy, scipy and torch for §9's integrations; seconds to
+a minute each). They evaluate each claim at random points,
 or by how a residual scales with the expansion parameter, so what they establish is the algebra,
 not whether a regime applies. Gemini checked the whole document independently on 2026-12-30,
 re-deriving it with its own code and opening the sources. Its corrections are folded in: the
@@ -453,12 +454,12 @@ the discrete system asked for:
 - **No other floor.** The mass update's clamp at `MIN_MASS` made the mass something other than
   m(φ) for a light body, and created the difference's energy.
 
-Measured (oracle §9, part 6): from the vacuum, a Yukawa orbit that radiates into the field (swing
+Measured (oracle §10, part 6): from the vacuum, a Yukawa orbit that radiates into the field (swing
 0.44), an opposite-charge pass through contact (0.78) and six spinning bodies under Relativity
 (2.6) hold E to 0.08%, 0.01% and 0.03% of the swing at 8 substeps a grid unit; the orbit's error
 goes 4.2·10⁻⁴ → 7·10⁻⁵ from 8 to 32. A contact pass on the automatic step is first order (the
 pairs' share is the substep's start): 0.026 for charges ±0.4 starting 8 apart. The
-reciprocity check of §9 isn't a case of its own: the closure tests the same derivatives.
+reciprocity check of §10 isn't a case of its own: the closure tests the same derivatives.
 
 **Under Relativity with gravity (2026-12-31).** The pairs' share is ∂E/∂m_a of the booked energy
 at fixed P and J_a, with R_a = R(m_a), term by term (`pairMassSlope` in `src/metric.js`, the pair
@@ -596,7 +597,7 @@ showed as a jump of 0.034). Each side steps with the other's state at the subste
 first order and bounded; solving Φ again before the field step (Gauss–Seidel in x) changed the
 closure by under 1%, so it isn't done.
 
-Measured (oracle §9): a binary of 2 and 1.5 at r = 8 orbiting through a bump of 0.5 in φ, with the
+Measured (oracle §10): a binary of 2 and 1.5 at r = 8 orbiting through a bump of 0.5 in φ, with the
 Higgs's mass coupling off, holds E to 0.055% of the coupling's swing, Σ[½(e^{−4Φ} − 1)φ̇² +
 (e^{−2Φ} − 1)V]·dA = 0.39, at 8 substeps a grid unit, and 0.03% at 32. With ρ as the source it fails
 at 3.1%. With the Higgs as well, the same binary from the vacuum holds 0.084% of the Higgs's swing
@@ -625,7 +626,260 @@ super-extremal body isn't, so the mass function needs a floor like the Higgs's.
 ruled the pair coupling out (2026-12-30), so it is a cross term for the info tip to name. Under
 Relativity it would need Liénard–Wiechert in a medium.
 
-## 9. Oracles by part
+## 9. Yukawa's Hamiltonian under Relativity
+
+**Derived here, checked, and adopted for part 6's Relativity with Yukawa (a9, 2026-12-31); the
+dressing past Y = ½ is a choice (speculative).** Today Yukawa's O(v²)
+sector under Relativity is scalar Breit (Chen, Tu and Wang 2021, arXiv:2111.00211) order-reduced
+onto d(γv)/dt, which isn't Hamiltonian. On the eccentric binary below the booked energy swings
+by 0.353% of peak |V| over an orbit, the same at DOP853 to 10⁻¹², 8 and 32 substeps a unit, so the
+fault is structural, as gravity's 3.4% was until §4. The Hamiltonian here reduces to CTW at
+O(g v²), is CTW's exact test body below Y = ½, adds to §4's gravity with the 1PN gravity–scalar
+term of print, and has closed-form forces, drift and ∂H/∂m. Gemini read it (2026-12-31): it
+confirmed the reading of the print and the star-shaped N-body term, found the velocity coupling's
+radial failure that the gate on Yv below fixes, and sized the massive scalar's omitted term.
+
+### In print
+
+- **The theory is the linear coupling (standard).** CTW's matter action is −∫(m + gφ)dτ, with φ
+  sourced by g√(1 − v²)δ (their eqs. 43, 49), so the static energy is exactly pairwise,
+  −Σ g m_a m_b K_Y, the sim's Newtonian Yukawa. The two-body Lagrangian is their eq. (63) and its
+  O(1/c²) Hamiltonian eq. (65):
+
+      H = Σ√(m_a² + p_a²) + V₀ − p₁V₀p₁/2m₁² − p₂V₀p₂/2m₂² + [p₁V₀p₂ + (p₁·r)(V₀′/r)(r·p₂)]/2m₁m₂,
+
+  V₀ = −g m₁m₂K_Y. (The code's comments cite "eq. 59"; in the version on arXiv now that is a step of
+  the field expansion, and (63) is the Lagrangian.)
+- **A test body is exact to all orders in v:** L = −m(1 − Y)√(1 − v²), Y = g Σ_b m_b K_Y, so
+  H = √(m²(1 − Y)² + p²). Its inertia vanishes at Y = 1 and is negative past it.
+- **The gravity–scalar cross term at 1PN** (Damour and Esposito-Farèse; Khalil, Sennett, Steinhoff
+  and Vines 2018, arXiv:1809.03109, eq. 3.1 at q = 0, read in source): L ⊃ −(m₁m₂/2r²)[(1 + 2α₁α₂)
+  (m₁ + m₂) + m₁α₁²(α₂² + β₂) + m₂α₂²(α₁² + β₁)], α = d ln m/dφ, β = dα/dφ. With the scalar's
+  Newtonian term α₁α₂m₁m₂/r read as g m₁m₂K, the cross term is −g m₁m₂(m₁ + m₂)/r² = −Σ_a m_aΦ_aY_a,
+  and the pure-scalar O(g²) term vanishes for the linear coupling (α² + β = m″/m = 0). The velocity
+  bracket's α₁α₂ part is scalar Breit at μ = 0.
+
+### The regime
+
+At g = 14, the coupling when this was derived, with masses from 0.05 to 5, Y is large in ordinary use: for m = 1 at
+μ = 0.15, Y = 0.31 at r = 10, 1.3 at 5, 3.0 at 3, and 17.6 in contact (h = 2). The binary under Numbers
+(masses 0.1 and 0.05) stays below Y = 0.2. Two consequences, both standard algebra:
+- CTW's test-body inertia m(1 − Y) is gone by r ≈ 6 for m = 1.
+- (63)'s velocity Hessian for an equal pair moving transversely is m[[1 − Y, ½Y], [½Y, 1 − Y]],
+  singular at Y = ⅔ (moving along n, at Y = 1/(1 + ½μr), Gemini's), so past r ≈ 10 the
+  Lagrangian has no Legendre transform at all. Order
+  reduction hides this; a Hamiltonian can't. So the strong-coupling completion is the main design
+  question, not an edge case.
+
+### The Hamiltonian (derived here)
+
+Per body, from bare sources at each pair's mean μ̄ and within its cutoff μ̄r < 6:
+
+    Y_a = g Σ_b m_b K_Y,ab,    Yv_a = g Σ_b m_b (1 + μ̄ρ)K_Y,ab,    M_a = m_a F(Y_a),    ν_a = m_a G(Yv_a),
+
+and, with gravity on, §4 on the dressed masses: Φ_a = Σ_b M_b K_ab, S = (1 + Φ/2)², N = 1 − Φ²/4
+(Ψ, the floor and the shared well as in §4, every m there read as M):
+
+    h_a = (N_a/S_a)√(M_a² + P_a²/S_a²) − M_a + m_a + ½M_aΦ_a,      v_a = ∂h_a/∂P_a,
+    H = Σ_a h_a − Σ_{a<b} g m_a m_b K_Y,ab − Σ_{a<b} [M_a M_b v_aᵀ𝕄_ab v_b + ½ g ν_a ν_b T_ab],
+    T_ab = K_Y (v_a·v_b) + rK_Y′(n·v_a)(n·v_b) = K_Y (v_a·v_b) − g3_Y (r·v_a)(r·v_b),
+
+𝕄 being §4's −(7/2)K·1 − ½g3 r⊗r. Without gravity, h_a = √(M_a² + P_a²) − M_a + m_a: the body's
+rest mass, CTW's pairwise statics, and a kinetic energy whose inertia is dressed. The stored w is
+P/m, as for gravity.
+
+    F(Y) = 1 − Y for Y ≤ ½, ¼/Y beyond;     G(u) = 1 for u ≤ ½, 1/(1 + 4(u − ½)²)² beyond.
+
+Both are C¹, like the metric's floor (ρ = 1/K, so (1 + μ̄ρ)K_Y = (K + μ̄)e^{−μ̄ρ}, smooth through
+contact). Below Y = ½ the single-body h is √(m²(1 − Y)² + P²) exactly, CTW's test body at every
+speed. Below Yv = ½ the velocity charges are bare, which is what a test body in a moving source's
+field needs at first order in the source's speed: its exact L = −m(1 − Y(R))√(1 − v²), R the
+source-frame distance, expanded to O(v²), differs from Breit's terms by d/dt[½g m_a m_b v_b·∇Λ]
+with Λ′ = rK_Y, which is §2's boost condition, so in Breit's gauge the coefficient is ½g m_a m_b to
+all orders in Y (Gemini rechecked it). The first-order Legendre form drops the ½AᵀJA its square
+root would carry, O(Y²v_b²) even below the hinge: a co-moving test body at Y = 0.4 accelerates
+wrong by ≈ 0.28v_b² of itself (Gemini's measurement on `yh.py`). The cross term uses rK_Y′ with the
+actual r, the boost condition on the kernel; shared-breit's ρK_Y′ agrees only outside contact.
+
+**Choices past Y = ½ (speculative).** Nothing in print fixes the O(g²v²) terms, and the linear
+theory itself fails at Y = 1, so F and G are chosen for behaviour:
+- F > 0 keeps the inertia positive; ¼/Y is the hinge's C¹ continuation, falling like the
+  self-consistent exponential coupling's W(Y)/Y ~ ln Y/Y up to the logarithm.
+- G bounds the velocity coupling. At first order the drift is v_a − J_a𝒟_a, J = ∂v/∂P. With bare
+  charges a light body beside a heavy one gets a drag up to ½Y_a/F_a·|v_b|, which with the hinge's
+  F is 2Y²|v_b| (at Y = 25 it passes c once v_b ≈ 0.001). The coupling's coefficient is K_Y across
+  n and K_Y − r²g3_Y = −μrK_Y along it (outside contact), and |K_Y − r²g3_Y| ≤ (1 + μ̄ρ)K_Y
+  everywhere, since −rK′ ≤ K for the spline. So G reads Yv, not Y, and F(Y) ≥ F(Yv) bounds every
+  pair in both directions: the drag stays below max ½uG/F = 0.73|v_b|, under the 4/(3√3) ≈ 0.77
+  at which ẋ = v + (1 − v²)^{3/2}β can pass c, and the pair's Hessian in P below max ½uG²/F = 0.62
+  of its diagonal, so H stays convex. Gating on Y alone was Gemini's catch: an equal pair of 5 at
+  r ≈ 14 (μr ≈ 2, Y ≈ 0.6) had a negative eigenvalue (bodies drifting against their momenta), and
+  a body of 0.05 beside a 5 moving at 0.9 reached |ẋ| = 1.45 (`convexity.py`).
+- What it costs: past Yv = ½ the cross term is suppressed, a second departure from boost invariance
+  at O(Y²v²) beside the one above; through O(g v²) it holds.
+
+**Considered and set aside.** Each, with its reason:
+- *Self-consistent exponential coupling* (m(φ) = m e^{−φ}, stationary at s = M/γ). E > 0,
+  monotone, ∂E/∂m = e^{−Φ} > 0, but without self-fields the point-particle problem has several
+  stationary branches once Φ ≳ 1. For an equal pair at x = 17.6 the symmetric (E = 0.46) and a
+  one-screened branch (E ≈ 1) both solve it, and nothing selects one.
+- *Its variational trial s = m W(x)/x.* Exact for equal pairs, symmetric crowds and test bodies,
+  error falling as g^4.5–5 at weak coupling, but for unequal masses at strong coupling
+  ∂E/∂m_light turns negative where the exact theory's is positive (pair 1 : 0.2 at r = 4: −0.22 against +0.03).
+- *§4's form with a dressed rest energy, h = √(M² + p²) + ½mY, M = mF.* Any positive F turns an
+  equal pair repulsive by Y = 2 (by ln 2 for e^{−Y}); for e^{−Y} an equal pair at r = 0.28 sits
+  24Σm above the same two bodies apart.
+- *F = 1/(1 + Y).* Smooth and positive, but it moves the test body's periapsis advance from
+  −16.6° to −1.1° an orbit on the binary's orbit: precession reads F at O(Y²). 1/(1 + Y + Y²)
+  still gives −13.0°.
+- *e^{−Y}.* Inertia e^{−17.6} in contact; ẋ becomes a step in P, and f32 underflows past Y ≈ 87.
+- *Minimal coupling* √(M² + (P − A)²). It removes the first-order drag but leaves a second-order
+  one, ¼Y_aY_b(1 + Y_a)(1 + Y_b): about 50 for 5 and 0.05 in contact.
+- *A gauge without cross terms*, from the generator ¼g m_a m_b(v_a − v_b)·∇Λ. It brings a static
+  ¼g²m_am_b(m_a + m_b)rKK′ term, repulsive at strong coupling.
+
+### With gravity
+
+Gravity reads the dressed mass as source and as test mass. Expanding h_a to O(gG) at rest,
+−½Σ M_aΦ_a = −½Σ m_am_bK(1 − Y_a − Y_b) gives the seagull +Σ m_aΦ_aY_a in H, the printed cross term.
+`yukawa_breit.py` checks the whole Lagrangian against EIH + scalar Breit + seagull for three bodies.
+Two alternatives fail:
+- **Bare sources, M as test mass, ½MΦ correction** (cheapest). Half the seagull is missing (ε⁶ in
+  the check), and the pair force −½(M_am_b + M_bm_a)∇K breaks universal free fall: a far test
+  body falls toward a screened source at half strength.
+- **Bare sources with §4's ½mΦ correction.** Each pair's energy is (m_am_b − M_am_b − M_bm_a)K, so
+  gravity repels once both bodies are screened below half their mass.
+
+The N-body seagull is star-shaped around each body (synthesis). Static gravity couples to a
+massless scalar's field energy through √−g g^{ij}, which is δ^{ij} + O(U²) in isotropic
+coordinates, so the only gravity–scalar vertex at 1PN is the bodies' own (Gemini checked this,
+and that the cubic static vertex vanishes too). For a massive scalar √−g·½μ²φ² does gravitate,
+at the seagull's order, and it is omitted: it isn't a sum the passes can make. Gemini evaluated
+it. Already for two bodies, after the self-energies renormalize the masses, it has the seagull's
+sign and 0.53, 1.6, 4.3 and 11 times its size at μr = 0.5, 1, 2 and 4, mostly the redshift of
+the range in proper distance (∝ μr ln 2μr). A distant third body sees it as the binary's Tolman
+mass, so without it a bound Yukawa pair gravitates as if heavier by μr|V| at 1PN. These are
+Gemini's numbers, not rechecked here. So with a massive scalar the 1PN gravity–scalar sector is
+the massless one; the check at μ = 0.4 confirms that form, not the massive theory.
+
+### Forces, drift and the mass slope
+
+All at fixed P. With 𝒟_a = M_aD^G_a + ν_aD^Y_a, D^G_a = Σ_b M_b𝕄_ab v_b and
+D^Y_a = ½g Σ_b ν_b[K_Y v_b − g3_Y r(r·v_b)] (r = x_a − x_b):
+
+- **Drift:** ẋ_a = v_a − J_a𝒟_a, J = ∂v/∂P = (N/S³)[1/ε − PPᵀ/(S²ε³)], ε = √(M² + P²/S²).
+- **Weights:** λ_a = −∂H/∂Φ_a = −(∂h_a/∂Φ_a − ∂_Φv_a·𝒟_a), §4's with M, its velocity channel taking
+  the Yukawa terms too (v_a depends on Φ_a). Then
+  H_M,a = (N/S)M_a/ε_a − 1 + ½Φ_a − ∂_Mv_a·𝒟_a − v_a·D^G_a − ζ_a, with ζ_a = Σ_b λ_bK_ab and
+  ∂_Mv_a = −(N/S³)P_aM_a/ε_a³; H_ν,a = −v_a·D^Y_a; and Λ_a = ∂H/∂Y_a = m_a(F′H_M,a + G′H_ν,a).
+  Λ is positive at rest with gravity (a deeper Y lowers M and with it the gravitational binding)
+  and where the kinetic term dominates (a lower M costs kinetic energy at fixed P); it vanishes at
+  rest without gravity. With the gate, ν reads Yv, so its share moves to Λv_a = ∂H/∂Yv_a =
+  m_aG′(Yv_a)H_ν,a and Λ_a = m_aF′H_M,a.
+- **Force on c:** Σ_b r_cb{−g3_Y·g(m_cm_b − Λ_bm_c − Λ_cm_b) − g3(λ_bM_c + λ_cM_b)}, plus the pair
+  terms' gradient at fixed v: ½gν_cν_b∇T + M_cM_b∇(v_c𝕄v_b), with
+  ∇T = −g3_Y r(v_c·v_b) + g5_Y r(r·v_c)(r·v_b) − g3_Y[v_c(r·v_b) + v_b(r·v_c)].
+  The gate adds Σ_b r_cb·g(Λv_bm_c + Λv_cm_b)e(1 + μρ + μ²ρ²)g3, the gradient of
+  q = (1 + μρ)K_Y = (K + μ)e^{−μρ}, with dq/dK = e(1 + μρ + μ²ρ²). The Yukawa statics stay one
+  coefficient per pair, Ξ_cb = g(m_cm_b − Λ_bm_c − Λ_cm_b).
+- **Mass slope** (the Higgs's charge is m′(φ) times this):
+
+      ∂H/∂m_c = 1 + F_cH_M,c + G_cH_ν,c + Σ_b { gK_Y(Λ_b − m_b) − (∂K_Y/∂m_c)Ξ_cb
+                 − ½gν_cν_b[(∂K_Y/∂m_c)(v_c·v_b) − (∂g3_Y/∂m_c)(r·v_c)(r·v_b)]
+                 + gqΛv_b + g(∂q/∂m_c)(Λv_cm_b + Λv_bm_c)
+                 − (λ_cM_b + λ_bM_c)(∂K/∂h)R_c′ − M_cM_b v_cᵀ(∂𝕄/∂h)v_b R_c′ },
+
+  through μ̄ (∂μ̄/∂m_c = μ_c/4m_c) and the support (R′ = R/3m):
+  ∂K_Y/∂m = −e·∂μ̄ + e(1 + μρ)∂K/∂h·R′, ∂g3_Y/∂m = −g3μρ²e·∂μ̄ + [(1 + μρ)e ∂g3/∂h + g3μ²ρ³e ∂K/∂h]R′,
+  ∂q/∂m = −μρe·∂μ̄ + e(1 + μρ + μ²ρ²)∂K/∂h·R′,
+  e = e^{−μρ}, ρ = 1/K, ∂K/∂h and ∂g3/∂h from `kernelDh`. The radius is the bare mass's, so the
+  support terms carry the bare R′ while the dressing enters through M. At rest the Yukawa part is
+  today's Newtonian ∂V/∂m. Because this is ∂H/∂m of the one H, φ̇ terms need no separate
+  treatment, and §6's open ledger under Relativity closes.
+
+`yh.py` implements all of it and `check_yh.py` checks it against central differences of H, for
+two to five bodies, deep overlaps among them, at Y up to 113, with and without gravity and the
+Higgs: velocity 4·10⁻⁸, force 3·10⁻⁶ (finite-difference noise on forces near zero), ∂H/∂m 10⁻⁹.
+
+### Passes and the tree
+
+- **Yukawa alone:** potentials (Y and Yv, one exp for both → M, ν), weights (D^Y → H_ν, H_M, Λ
+  and Λv, all local now), force;
+  at the midpoint Y and D^Y again. That is §4's count, run for Yukawa where today it runs inside
+  the force pass alone, so Relativity with Yukawa and no gravity gains up to four pair passes a
+  substep (fewer where those passes already run).
+- **With gravity:** Y comes first, since Φ is sourced by M. The weights pass sums D^G, D^Y and λ,
+  then a new pass sums ζ = Σλ_bK_ab for Λ, then the force. At the midpoint it is Y, Φ, D. So
+  gravity's passes gain two at the force and one at the midpoint. ζ can't fold into the force
+  pass, because x_c → Y_a → M_a → Φ_b is a two-hop chain.
+- **Node aggregates,** all linear in the sources: Σm (Y, Yv, Ξ), ΣM (Φ), Σν v (D^Y), ΣM v (D^G),
+  ΣΛ, ΣΛv and Σλ, Σmμ as now. Nothing is quadratic in a source, so scalar Breit's Mbar (`wellM`) and
+  the order-reduced term H go.
+- **Cost per pair,** beyond today's: one more exp(−μρ) in each pass that reads Y or D^Y. The force
+  needs g5_Y, which `kernelYukawa` already returns.
+
+### Numbers
+
+An eccentric binary (g = 14, masses 0.1 and 0.05, μ = 0.02, apoapsis 24, Kepler e = 0.5 for
+g(m₁ + m₂), periapsis ≈ 9 at a relative speed near 0.6), over 2.2 orbits (`binary.py`). Swing is
+(max − min)/peak |V|:
+
+| Dynamics | DOP853 | 8 / unit | 32 / unit | Advance / orbit |
+|---|---|---|---|---|
+| today, order-reduced Breit (leapfrog) | 0.353% | 0.354% | 0.353% | −12.0° |
+| this H, Störmer–Verlet | 3·10⁻⁹ % | 2.6·10⁻⁴ % | 1.6·10⁻⁵ % | −15.1° |
+| this H, explicit kick + midpoint drift (the sim's shape) | | 3.3·10⁻⁴ % | 2.1·10⁻⁵ % | −15.1° |
+| CTW (65) with exact kinetics | 3·10⁻⁹ % | | | −12.6° |
+
+- **Second order:** the swing falls by 16 from 8 to 32 substeps a unit, in both integrators.
+- **The orbits differ at 2PN,** as they should at v ≈ 0.6: −15.1° against today's −12.0° and
+  CTW's −12.6°.
+- **Which is nearer,** on the test body's evidence (`testbody.py`, a light body about a fixed 0.15
+  on the same orbit): the exact answer is −16.6°, this H's single-body limit gives the same, and
+  CTW's (65) −18.6°, its p²/2m dressing truncated at v ≈ 0.55. So this H is nearer the linear
+  theory where that is known.
+- **Variants on the binary:** F = 1/(1 + Y) with ν = mF² gives −5.8°; the hinge with ν = mF²,
+  −10.6°; bare ν, −15.1°, the same as G here, since Yv < ½ throughout.
+
+Strong coupling at the sim's defaults (g = 14, μ₀ = 0.15), Störmer–Verlet (`strong.py`):
+
+| Case | swing at 1/32, 1/128 of peak \|V\| | 1 − max \|ẋ\| | max Y | min F | ∂H/∂m at the deepest point |
+|---|---|---|---|---|---|
+| m = 1, 1 released 20 apart, through contact | 4.6·10⁻⁴, 2.9·10⁻⁵ | 1.3·10⁻⁶ | 17.6 | 0.014 | −13.4, −13.4 |
+| 0.05 thrown at 0.3 through 5 | 3.2·10⁻⁴, 2.1·10⁻⁵ | 1.6·10⁻⁹ | 84 | 0.003 | +0.22, −63.7 |
+| 1, 0.6, 0.3 with gravity | 3.4·10⁻⁴, 2.2·10⁻⁵ | 0.015 | 26.5 | 0.009 | −9.6, −12.2, −22.5 |
+| 5, 5 released 18 apart, through r ≈ 14 (μr ≈ 2) and contact | 1.7·10⁻⁴, 1.1·10⁻⁵ | 2.4·10⁻⁸ | 47.7 | 0.005 | −37.3, −37.3 |
+| the same with gravity | 1.6·10⁻⁴, 9.7·10⁻⁶ | 0.042 | 47.7 | 0.005 | −37.4, −37.4 |
+| 5 at 0.6 past 0.05 at −0.5, offset 2 | 3.2·10⁻⁴, 1.8·10⁻⁵ | 2.8·10⁻⁹ | 84 | 0.003 | +0.14, −58.3 |
+
+- **Every step's fixed point converged,** so H stayed convex in P, through the radial window that
+  broke the ungated version.
+- **Gravity barely acts in contact** between screened bodies: two of 5 at Y ≈ 48 weigh 0.026 each
+  to gravity.
+- **Bodies stay below c,** but bindings many times the rest masses make the infall
+  ultra-relativistic, as they must with exact kinetics. The light body reaches γ ~ 10⁴ on an
+  inertia of 0.003 of its mass.
+
+### What it isn't
+
+- Beyond O(g v²) it is CTW only where that is known: a test body in a static source's field below
+  Y = ½, at every speed. The O(g²v²) two-body terms are unknown; the first-order Legendre form
+  misses ½AᵀJA; past the hinges F and G are choices. Boost invariance holds through O(g v²).
+- The massive scalar's gravitating μ²φ² is omitted, and past μr ≈ 0.5 it outweighs the seagull
+  that is kept (above).
+- At rest ∂E/∂m is Newtonian Yukawa's, so it is negative past Y ≈ 1 (−13 for the equal pair in
+  contact), and the Higgs there pushes masses up as it does without Relativity. Making it positive
+  needs a nonlinear static sector, whose point-particle form has no unique state at g = 14 (above).
+- The cutoff μ̄r < 6 still jumps the energy by g m_am_b e^{−6}K at each crossing. That is today's
+  fault, unchanged.
+- The shared well's χ on dressed masses is §4's formula with m → M, not rederived for a
+  Yukawa-dressed shell.
+- `capture.wgsl` prices H, so a merge with Yukawa on needs these terms in its closure, or the
+  capture makes or loses their energy.
+- A spawn's w from a requested velocity needs ẋ(P) inverted, as for gravity (MODEL.md, Known
+  faults).
+
+## 10. Oracles by part
 
 - **3, the compact kernel:** the force is −K′; a softened two-body orbit through contact conserves
   its energy; K is exactly 1/r beyond h; and once Liénard–Wiechert shares K, MP holds at rest at
@@ -664,7 +918,14 @@ Relativity it would need Liénard–Wiechert in a medium.
 | `derivations/resummed.py` | §4: 1PN agreement by ε⁸ scaling (three charged bodies); MP to all orders; RN's ISCO; Schwarzschild's photon sphere and marginally bound orbit |
 | `derivations/binding.py` | §4: the binary's circular-orbit c₂ for the resummed form and for EIH under exact kinetics against GR's 2PN, from ν = 10⁻⁴ to ¼ |
 | `derivations/brill_lindquist.py` | §4: two holes at rest against Brill–Lindquist's energy, in series and at contact; the test limit; c₂'s shift from taking its static sector |
-| `derivations/triangle.py` | §9: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
+| `derivations/yukawa_breit.py` | §9: H − CTW (65) for three bodies at g = 14, μ = 0.3 shrinks as ε⁸; with gravity, the Lagrangian against EIH + scalar Breit + seagull as ε⁸ at μ = 0 and 0.4, and the bare-source variant as ε⁶; the single-body h is CTW's exact test body |
+| `derivations/yh.py` | §9: the reference implementation the others import: H, velocity, force and ∂H/∂m in closed form, with and without gravity and the Higgs's μ |
+| `derivations/check_yh.py` | §9: velocity, force and ∂H/∂m against finite differences of H (Higgs μ, kernel support, overlaps, gravity) |
+| `derivations/testbody.py` | §9: the test body's periapsis advance under each dressing against the exact −m(1 − Y)√(1 − v²) |
+| `derivations/binary.py` | §9: the eccentric binary: today's swing, this H's second-order closure in both integrators, the orbits |
+| `derivations/strong.py` | §9: closure, subluminal drift and convexity through contact at g = 14, heavy–light and with gravity |
+| `derivations/convexity.py` | §9: the least eigenvalue of ∂ẋ/∂P for equal pairs to mass 5 (with and without gravity) and the fastest drift beside a moving heavy body, gated on Y and on Yv |
+| `derivations/static_sector.py` | §9: the self-consistent exponential theory against the linear, bare and W trials: exact cases, the error's order in g, pairs' monotonicity and ∂E/∂m at g = 14, random clusters (8 of 240 have no state damped Newton finds) |
+| `derivations/triangle.py` | §10: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
 
-Run each with `python3 derivations/<script>` from `docs/`, against the shared venv's sympy and
-mpmath.
+Run each with `python3 derivations/<script>` from `docs/`, against the shared venv.
