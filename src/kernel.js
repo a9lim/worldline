@@ -39,6 +39,16 @@ export function kernelEnclosed(r, h) {
     return u3 * (64 / 3 - 48 * u + 38.4 * u * u - (32 / 3) * u3) - 1 / 15;
 }
 
+/**
+ * The kernel's slopes against its support at fixed r, from kernel()'s k: [∂K/∂h, ∂g3/∂h] =
+ * [−(K − r²g3)/h, −(3g3 − r²g5)/h], zero from contact outward. A pair's energy inside contact
+ * moves with the bodies' radii, so with the mass under the Higgs.
+ */
+export function kernelDh(r, h, k) {
+    if (r >= h || h <= 0) return [0, 0];
+    return [-(k[0] - r * r * k[1]) / h, -(3 * k[1] - r * r * k[2]) / h];
+}
+
 /** Yukawa on the kernel, K·e^{−μρ} with ρ = 1/K: [K_Y, g3_Y, g5_Y] from kernel()'s k. */
 export function kernelYukawa(k, mu) {
     const rho = 1 / k[0], muRho = mu * rho, e = muRho < 80 ? Math.exp(-muRho) : 0;

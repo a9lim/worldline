@@ -16,7 +16,8 @@
 // take the chain rule, so H stays exact and conserved and a body that falls that deep slows to
 // a near stop instead of passing a singularity. Above it, past Φ = 1.9 and so well inside the
 // photon sphere (Φ ≈ 0.54), the metric is exact.
-import { kernel } from './kernel.js';
+import { kernel, kernelDh, bodyRadius } from './kernel.js';
+import { INERTIA_K, MAG_MOMENT_K } from './config.js';
 
 export const METRIC_FLOOR = 0.1;
 
@@ -234,6 +235,180 @@ export function staticPairForce(rs, h, a, c) {
     const g3 = kernel(Math.hypot(rs[0], rs[1]), h)[1];
     const k = g3 * (a.lambda * c.m + a.kappa * c.q + c.lambda * a.m + c.kappa * a.q);
     return [rs[0] * k, rs[1] * k];
+}
+
+// ─── The mass's slope, for the Higgs (DERIVATIONS §5) ───
+// The Higgs's charge is m′(φ)·∂E/∂m, ∂E/∂m the booked energy's change with one body's mass at fixed
+// canonical momenta and spins (the mass update keeps P = m w and J). Under Relativity with gravity
+// the energy is H above plus the spins' kinetic energy, Coulomb's q_a q_c K and Darwin's velocity
+// energy (Liénard–Wiechert's to O(v²) about the present positions, at the bodies' velocities), and
+// the dipoles' μ_a μ_c g3 and −J_a J_c g3, every pair on the kernel at h = R_a + R_c. A mass enters
+// four ways: the body's own h at fixed potentials (bodyMassSlope), every other body's Φ (m_a K),
+// the pair terms' own mass factors and velocities (v_a moves with w_a = P_a/m_a), and inside contact
+// the kernel's h, which moves with R_a. pairMassSlope is one source's share of the rest, summed in
+// the pair pass beside the forces.
+
+/**
+ * A spinning body's spin: from J and the mass, the proper rate angW = J/(k m R²), s = angW·R, the
+ * coordinate rate ω = angW/√(1 + s²), the kinetic energy k m(√(1 + s²) − 1), and the magnetic
+ * moment μ = (1/5)q ω R² with its slope at fixed J, ∂μ/∂m = (μ/m)(−1 + (4/3)ω²R²) (s ∝ m^{−4/3}).
+ */
+export function spinState(m, q, J, R = bodyRadius(m)) {
+    const angW = J / (INERTIA_K * m * R * R), s = angW * R, g = Math.sqrt(1 + s * s);
+    const omega = angW / g, mu = MAG_MOMENT_K * q * omega * R * R;
+    return { angW, s, omega, energy: INERTIA_K * m * (g - 1), mu, dmu: (mu / m) * (-1 + (4 / 3) * (omega * R) ** 2) };
+}
+
+/**
+ * ∂E/∂m of a body itself at fixed P, J and potentials (field-forces.wgsl bodyMassSlope): from
+ * h = m(N/S)G + qΨ(1/S − 1) + ½mΦ, ∂h/∂m = N/(SG) + ½Φ, the lapse plus half the potential; and the
+ * spin's k[(√(1 + s²) − 1) − (4/3)s²/√(1 + s²)].
+ */
+export function bodyMassSlope(w, phi, psi, s = 0) {
+    const g = Math.sqrt(1 + s * s);
+    return metricLapse(w, phi, psi) + 0.5 * phi + INERTIA_K * ((g - 1) - (4 / 3) * s * s / g);
+}
+
+/**
+ * Source c's share of ∂E/∂m_a beyond the body's own (pair-force.wgsl accumulateNear's dVdm),
+ * ro = x_a − x_c, h = R_a + R_c. Each body is { m, q, u, v, lambda, kappa, phi, psi, mu, J }: its
+ * velocity in the metric, the flat reading of its w (Darwin's), its full weights (λ, κ with the
+ * pairs' share and less ξ, η), its potentials, its magnetic moment and spin; the observer also
+ * carries invG2 = 1/G², invGam2 = 1/(1 + w²), dmu = ∂μ/∂m and dRdm. A removed source (c.removed) acts only through a's own Φ, since the ledger books no pair
+ * with it. The terms, with K, g3 at h and P = K′/r = −g3:
+ *  - c's energy in the metric moves with the Φ_c that m_a makes, −λ_c K. λ_c holds ξ_c, which takes
+ *    the background of every pair of c's to move with Φ_c, but this pair's Φ̄ = ½[(Φ_a − m_c K) +
+ *    (Φ_c − m_a K)] holds still as m_a moves, so ½K²χ_Φ goes back;
+ *  - the shared well's own mass factor, K·∂χ/∂m_a = K(m_c A + q_c C);
+ *  - the pair's velocity term m_a m_c v_aᵀM v_c: its factor m_a and v_a, which at fixed P moves as
+ *    ∂v/∂m = −v/(mG²), leave −(1 − 1/G²)·v_a·m_c(αK v_c + βP(ro·v_c)ro);
+ *  - inside contact, ∂E/∂h·dR_a/dm: the static coefficient's −w·∂K/∂h (the force's w,
+ *    λ_a m_c + κ_a q_c + λ_c m_a + κ_c q_a and the well's) and the velocity term's;
+ *  - with Coulomb, q_a q_c K and Darwin's ½q_a q_c[K v_a·v_c − rK′(n·v_a)(n·v_c)] through v_a and h,
+ *    at the flat readings w/√(1 + w²), whose slope is −v/(m(1 + w²)), as the ledger reads them with
+ *    the Higgs on (cacheDerived follows its mass update), and the magnetic dipoles' μ_a μ_c g3
+ *    through μ_a and h;
+ *  - the gravitomagnetic dipoles' −J_a J_c g3 through h (J is held).
+ */
+export function pairMassSlope(ro, h, a, c, coulomb = true) {
+    const r = Math.hypot(ro[0], ro[1]), k = kernel(r, h), [K, g3] = k, [dK, dG3] = kernelDh(r, h, k);
+    const dot = (x, y) => x[0] * y[0] + x[1] * y[1];
+    const rua = dot(ro, a.u), ruc = dot(ro, c.u), uu = dot(a.u, c.u), mm = a.m * c.m;
+    if (c.removed) return -(a.lambda * c.m + a.kappa * c.q) * dK * a.dRdm;
+    const [pb, qb] = wellBackground(a, c, [a.phi, a.psi], [c.phi, c.psi], K);
+    const { A, B, C } = wellCoefficients(pb, coulomb ? qb : 0, coulomb);
+    const kk = [mm, a.q * c.q, a.m * c.q + a.q * c.m];
+    const chi = [0, 1, 2].map((j) => kk[0] * A[j] + kk[1] * B[j] + kk[2] * C[j]);
+    const wStatic = a.lambda * c.m + a.kappa * c.q + c.lambda * a.m + c.kappa * a.q
+                  - chi[0] + 0.5 * K * ((a.m + c.m) * chi[1] + (a.q + c.q) * chi[2]);
+    const Dc = pairD(ro, c.u, c.m, h);
+    let s = -c.lambda * K + K * (c.m * A[0] + c.q * C[0] - 0.5 * K * chi[1]) - (1 - a.invG2) * dot(a.u, Dc);
+    s -= (wStatic * dK + mm * (PAIR_ALPHA * dK * uu - PAIR_BETA * dG3 * rua * ruc)) * a.dRdm;
+    if (coulomb) {
+        const hq = 0.5 * a.q * c.q, rva = dot(ro, a.v), rvc = dot(ro, c.v), vv = dot(a.v, c.v);
+        s += a.q * c.q * dK * a.dRdm;
+        s -= (a.invGam2 / a.m) * hq * (K * vv + g3 * rva * rvc);
+        s += hq * (dK * vv + dG3 * rva * rvc) * a.dRdm;
+        s += a.dmu * c.mu * g3 + a.mu * c.mu * dG3 * a.dRdm;
+    }
+    s -= a.J * c.J * dG3 * a.dRdm;
+    return s;
+}
+
+/**
+ * The booked energy under Relativity with gravity that pairMassSlope differentiates, for bodies
+ * { m, q, x, P, J } with R = ∛m (compute-stats.wgsl, Yukawa aside): each body's h at w = P/m in the
+ * others' potentials and its spin's kinetic energy; each pair's velocity term at the bodies'
+ * velocities in the metric, its shared well, and with Coulomb its q_a q_c K, Darwin's energy at the
+ * flat readings of w and the magnetic dipoles'; and the gravitomagnetic dipoles'. Rest masses included.
+ */
+export function ledgerEnergy(B, coulomb = true) {
+    const R = B.map((b) => bodyRadius(b.m));
+    const pot = B.map((a, i) => {
+        let phi = 0, psi = 0;
+        B.forEach((c, j) => {
+            if (i === j) return;
+            const K = kernel(Math.hypot(a.x[0] - c.x[0], a.x[1] - c.x[1]), R[i] + R[j])[0];
+            phi += c.m * K;
+            psi += c.q * K;
+        });
+        return [phi, coulomb ? psi : 0];
+    });
+    const W = B.map((b) => [b.P[0] / b.m, b.P[1] / b.m]);
+    const U = W.map((w, i) => metricVel(w, pot[i][0], pot[i][1])), V = W.map(flatVel);
+    const spin = B.map((b, i) => spinState(b.m, b.q, b.J ?? 0, R[i]));
+    let E = 0;
+    for (let a = 0; a < B.length; a++) {
+        E += bodyEnergy(B[a].m, B[a].q, W[a], pot[a][0], pot[a][1], coulomb) + spin[a].energy;
+        for (let c = a + 1; c < B.length; c++) {
+            const ro = [B[a].x[0] - B[c].x[0], B[a].x[1] - B[c].x[1]], h = R[a] + R[c];
+            const [K, g3] = kernel(Math.hypot(ro[0], ro[1]), h);
+            E -= pairVelocityLagrangian(ro, U[a], U[c], B[a].m, B[c].m, h);
+            const [pb, qb] = wellBackground(B[a], B[c], pot[a], pot[c], K);
+            E += wellChi(B[a].m, B[a].q, B[c].m, B[c].q, pb, coulomb ? qb : 0, coulomb)[0] * K;
+            if (coulomb) {
+                const qq = B[a].q * B[c].q, rva = ro[0] * V[a][0] + ro[1] * V[a][1], rvc = ro[0] * V[c][0] + ro[1] * V[c][1];
+                E += qq * K + 0.5 * qq * (K * (V[a][0] * V[c][0] + V[a][1] * V[c][1]) + g3 * rva * rvc);
+                E += spin[a].mu * spin[c].mu * g3;
+            }
+            E -= (B[a].J ?? 0) * (B[c].J ?? 0) * g3;
+        }
+    }
+    return E;
+}
+
+/**
+ * What pairMassSlope and bodyMassSlope read, for bodies { m, q, x, P, J }: each body's potentials,
+ * w, velocity in the metric, full weights, spin, and the slopes ∂E/∂m_a, the body's own and the
+ * pairs' Σ. The reference the GPU's torques.y is checked against.
+ */
+export function massSlopes(B, coulomb = true) {
+    const R = B.map((b) => bodyRadius(b.m));
+    const pot = B.map((a, i) => {
+        let phi = 0, psi = 0;
+        B.forEach((c, j) => {
+            if (i === j) return;
+            const K = kernel(Math.hypot(a.x[0] - c.x[0], a.x[1] - c.x[1]), R[i] + R[j])[0];
+            phi += c.m * K;
+            psi += c.q * K;
+        });
+        return [phi, coulomb ? psi : 0];
+    });
+    const W = B.map((b) => [b.P[0] / b.m, b.P[1] / b.m]);
+    const U = W.map((w, i) => metricVel(w, pot[i][0], pot[i][1]));
+    const spin = B.map((b, i) => spinState(b.m, b.q, b.J ?? 0, R[i]));
+    const pairK = (i, j) => kernel(Math.hypot(B[i].x[0] - B[j].x[0], B[i].x[1] - B[j].x[1]), R[i] + R[j])[0];
+    const body = B.map((b, i) => {
+        const D = [0, 0];
+        let xi = 0, eta = 0;
+        B.forEach((c, j) => {
+            if (i === j) return;
+            const d = pairD([b.x[0] - c.x[0], b.x[1] - c.x[1]], U[j], c.m, R[i] + R[j]);
+            D[0] += d[0];
+            D[1] += d[1];
+            const K = pairK(i, j), [pb, qb] = wellBackground(b, c, pot[i], pot[j], K);
+            const chi = wellChi(b.m, b.q, c.m, c.q, pb, coulomb ? qb : 0, coulomb);
+            xi += 0.5 * K * chi[1];
+            eta += 0.5 * K * chi[2];
+        });
+        const one = lambdaKappa(b.m, b.q, W[i], pot[i][0], pot[i][1], coulomb);
+        const pair = pairWeights(b.m, W[i], pot[i][0], pot[i][1], D);
+        const { S } = bodyMetric(pot[i][0], pot[i][1]);
+        return {
+            m: b.m, q: b.q, u: U[i], v: flatVel(W[i]), phi: pot[i][0], psi: pot[i][1],
+            lambda: one[0] + pair[0] - xi, kappa: one[1] + pair[1] - eta,
+            mu: spin[i].mu, dmu: spin[i].dmu, J: b.J ?? 0, dRdm: R[i] / (3 * b.m),
+            invG2: 1 / (1 + (W[i][0] ** 2 + W[i][1] ** 2) / (S * S)), invGam2: 1 / (1 + W[i][0] ** 2 + W[i][1] ** 2),
+            w: W[i], s: spin[i].s, D,
+        };
+    });
+    return body.map((a, i) => {
+        let pairs = 0;
+        body.forEach((c, j) => {
+            if (i !== j) pairs += pairMassSlope([B[i].x[0] - B[j].x[0], B[i].x[1] - B[j].x[1]], R[i] + R[j], a, c, coulomb);
+        });
+        return { ...a, own: bodyMassSlope(a.w, a.phi, a.psi, a.s), pairs };
+    });
 }
 
 /**

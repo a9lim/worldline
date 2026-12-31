@@ -8,7 +8,7 @@ import { kernel, bodyRadius } from '../src/kernel.js';
 import {
     bodyMetric, metricVel, metricW, metricLapse, bodyEnergy, lambdaKappa,
     pairVelocityLagrangian, pairPositionForce, pairD, pairWeights, driftVel, staticPairForce, canonicalW,
-    wellCoefficients, wellChi, wellBackground, wellPairForce,
+    wellCoefficients, wellChi, wellBackground, wellPairForce, ledgerEnergy, massSlopes,
 } from '../src/metric.js';
 
 // Relative to the scale given (or |b|), so a small quantity is held to its own size
@@ -140,6 +140,40 @@ test('the implemented motion is Hamilton’s equations for the resummed Hamilton
                 close(F[k], -dHdx, 1e-6, `force on body ${a} of ${B.length}, axis ${k}`, scale);
                 close(V[k], dHdP, 1e-6, `velocity of body ${a} of ${B.length}, axis ${k}`, 1);
             }
+        }
+    }
+});
+
+// The Higgs's charge is m′(φ)·∂E/∂m (DERIVATIONS §5): the body's own slope and the pairs' shares,
+// against a finite difference of the booked energy in one body's mass at fixed momenta P = m w and
+// spins J, its radius ∛m moving with it. Three charged, spinning bodies with one pair in contact;
+// four sharing a well near Φ ≈ 1.3, where the well's own terms are most of the slope; four fast
+// ones past the floor; with Coulomb and without
+test('the mass’s slope is the booked energy’s ∂E/∂m at fixed momenta and spins', () => {
+    const sets = [[
+        { m: 0.3, q: 0.12, x: [0, 0], P: [0.015, 0.036], J: 0.02 },
+        { m: 0.15, q: -0.07, x: [0.8, 0.4], P: [-0.0375, 0.006], J: -0.01 },
+        { m: 0.08, q: 0.04, x: [-2, 2.5], P: [0.008, -0.028], J: 0.005 },
+    ], [
+        { m: 1.2, q: 0.3, x: [0, 0], P: [0.12, -0.24], J: 0.3 },
+        { m: 0.9, q: -0.2, x: [1.7, 0.6], P: [-0.27, 0.135], J: -0.2 },
+        { m: 1.0, q: 0.1, x: [-0.8, 1.9], P: [0.2, 0.25], J: 0.1 },
+        { m: 0.6, q: 0, x: [0.9, -1.6], P: [0, -0.24], J: 0.4 },
+    ], [
+        { m: 1.5, q: 0.4, x: [0, 0], P: [0.9, -0.6], J: 0.5 },
+        { m: 1.1, q: -0.5, x: [1.2, 0.5], P: [-1.2, 0.8], J: -0.4 },
+        { m: 0.7, q: 0.2, x: [-0.6, 1.3], P: [0.5, 0.9], J: 0.2 },
+        { m: 0.9, q: 0, x: [0.4, -1.1], P: [-0.3, -1.0], J: 0.6 },
+    ]];
+    for (const [n, B] of sets.entries()) {
+        for (const coulomb of [true, false]) {
+            const S = massSlopes(B, coulomb);
+            B.forEach((b, a) => {
+                const e = 1e-6 * b.m;
+                const at = (dm) => ledgerEnergy(B.map((c, i) => (i === a ? { ...c, m: c.m + dm } : c)), coulomb);
+                const want = (at(e) - at(-e)) / (2 * e);
+                close(S[a].own + S[a].pairs, want, 1e-8, `∂E/∂m of body ${a} of set ${n}${coulomb ? '' : ' without Coulomb'}`, 1);
+            });
         }
     }
 });
