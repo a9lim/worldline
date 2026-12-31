@@ -8,7 +8,8 @@ predictions live on in the oracles; what they measured on screen returns with 3.
 
 ## Next: the model (2.5)
 
-Steps 1, 2 and 2.5 come first (a9, 2026-12-30); 3 to 7 get talked through once they've landed.
+Steps 1, 2 and 2.5 came first and landed 2026-12-30; step 3's forks were settled the same day,
+which fixes most of step 4. Steps 5 to 7 get talked through before they're built.
 
 1. **A step schedule from the state** landed 2026-12-30 (MODEL.md, The step): steps of STEP_GRID·2^s
    from the bodies' rates and the fields' grid, and when the budget runs out time slows and the
@@ -35,20 +36,61 @@ Steps 1, 2 and 2.5 come first (a9, 2026-12-30); 3 to 7 get talked through once t
    (`tools/scenes.mjs`). No embed ever shipped; when one is wanted, it takes a save. Step 4's
    retune now costs two openings rather than nine figures.
 
-3. **Ratify the regimes** (MODEL.md, Aims 2) once the open questions below are settled.
+3. **The regimes, settled 2026-12-30** (a9; MODEL.md, Aims 2):
+   - **Gravity, Yukawa and the dipoles are near-zone post-Newtonian:** Bažański's Lagrangian (EIH,
+     Darwin and the mixed gravity–charge terms) and scalar Breit, at equal times from present
+     positions. This is signal delay expanded, not dropped: in the near zone the delayed field's
+     time-symmetric part expands to EIH and its time-odd part is the 2.5PN reaction (step 5).
+     Done right, delay barely shows in smooth motion, since the delayed force aims at the source's
+     extrapolated present position (Carlip 2000); it shows at kinks and in the wave zone. The
+     alternative was gravity's own Liénard–Wiechert field, h̄^μν = 4m u^μu^ν/(u·R): linear, so the
+     G² terms stay instantaneous anyway, and summed pairwise it keeps the mutual half of the O(v³)
+     cancellation and drops the self-field half, leaving a spurious 1.5PN force.
+   - **Electromagnetism stays Liénard–Wiechert** in place of Bažański's Darwin sector, which it
+     matches through 1PN; it is the one sector where the light cone is exact.
+   - **1PN folds into Relativity.** Without it Relativity would be exact kinetics under
+     instantaneous Newtonian gravity, consistent at no order past Newton's. EIH's v₁·v₂ sector
+     rides on Gravitomagnetic's Bg, so whether that switch survives outside Relativity is step 4's
+     detail.
+   - **The causal gate covers creation and removal.** An edit as a break of its own (outside its
+     cone the body acts from its pre-edit curve, as a removed body acts until its last light
+     passes) waits for 3.0's acts.
+   - **Underived combinations stay open to experiment,** each with an info tip naming the terms it
+     lacks (the Higgs under Relativity, since EIH assumes fixed masses; the post-Newtonian terms
+     near holes and inside the softening length, the last unstable), and no locks.
+   - **Holes:** first look for a pseudo-potential built for relativistic kinetics; if none fits,
+     keep relativistic kinetics and state the radii (4.732M, 7.212M). A lead (speculative): a test
+     body's exact Lagrangian about one hole, −m√(A(r) − B(r)v²), is relativistic kinetics with
+     coefficients set by position, exact for one hole and the 1PN metric where weak; how it
+     superposes over several holes is the question.
+   - **The axion becomes a dilaton.** In the plane E·B ≡ 0, so an axion has nothing to couple to;
+     what runs is a coupling to F², sourced by q². It loses the Peccei–Quinn channel and gets no
+     pair coupling; misalignment and superradiance need only a light scalar, so they stay.
+   - **The Higgs sets Yukawa's range:** μ ∝ √|φ|, from Gell-Mann–Oakes–Renner (m_π² ∝ the quark
+     masses ∝ the vev).
 4. **Conservative gravity, the kernels and the Higgs action**, energies and momenta in the same
    change:
-   - gravity, Yukawa and the dipoles from present positions, gated causally, so Barnes–Hut can
-     serve gravity under Relativity and only charges pay the pairwise light-cone cost;
+   - gravity, Yukawa and the dipoles from present positions, gated at creation and removal, so
+     Barnes–Hut can serve gravity under Relativity and only charges pay the pairwise light-cone
+     cost; the toy aberration factor goes, and with it 1PN's double count;
    - N-body EIH from Landau and Lifshitz's Lagrangian (eq. 106.17), whose −½Σm_aΦ_a² term carries
      the whole G² sector in one extra pass (energy +½Σm_aΦ_a²), with the combined theory's leading
-     accelerations in the order reduction;
+     accelerations in the order reduction; Bažański's mixed terms factor the same way;
+   - the ledger books the Lagrangian's own energy and momentum: the 1PN momentum
+     Σm_a v_a(1 + ½v_a² − ½Σ_b m_b/r_ab) − ½Σ_{a≠b}(m_a m_b/r_ab)(n_ab·v_a)n_ab absorbs the static
+     pair's F₁ + F₂ = m₁m₂(m₁ − m₂)/r³ exactly (checked by hand, 2026-12-30), as Darwin's field
+     momentum already does for charges;
+   - 1PN's toggle folded into Relativity (bits, saves, strings and the LAWS row with it);
    - a compact kernel exactly 1/r beyond contact, h_ij = R_i + R_j (the GADGET cubic spline), with
      smooth radial and tensor kernels for the velocity-dependent terms;
    - Paczyński–Wiita as one symmetric pair function with capture on a surface where V is finite,
-     and energy closed at capture once;
-   - the Higgs coupling from one action, its force the derivative of the discrete energy.
-   Every preset is retuned, and its physics hash moves.
+     and energy closed at capture once, or step 3's pseudo-potential if the search finds one;
+   - the Higgs coupling from one action, its force the derivative of the discrete energy, and
+     Yukawa's μ set from the local φ;
+   - the dilaton in the axion's place, without the Peccei–Quinn channel;
+   - each law's info tip naming its regime, and the underived combinations' tips the terms they
+     lack.
+   Both openings are retuned, and their physics hashes move.
 5. **Radiation and the ledger's columns, each certified independently:** 2.5PN reaction for
    isolated binaries (not every pair: the rotating equilateral triple loses nothing), with its
    Schott column; the electromagnetic self-force by reduced-order Abraham–Lorentz–Dirac; charge
@@ -71,7 +113,8 @@ distracted from the live model.
   changed hands, named by (slot, generation), so the plate draws logged events instead of scanning
   samples, and the streak plate shows real light (an observer body's absorptions).
 - **Every act is an event** (spawn, delete, edit, a grip's start and end), its future cone drawn
-  spreading at c; near-zone gravity doesn't wait for it, and the key says so.
+  spreading at c; near-zone gravity waits for a spawn's or a deletion's (the gate), and for an
+  edit's only if edits become breaks of their own (step 3), and the key says which.
 - **Acting:** editing the selection; composing an orbit, binary, ring or thermal cloud
   (Maxwell–Jüttner in the Measure tab); running backwards (Loschmidt), which retraces until chaos and
   departs at radiation order.
@@ -115,11 +158,14 @@ disclosed in stages, and how little each world's opening holds once step 4 retun
 
 ## Open questions
 
-- The axion: its name (its coupling here is to F², not E·B), and its pair coupling (a quasistatic
-  variable-coefficient solve, a labelled endpoint model, or none).
-- The Peccei–Quinn term and the Higgs-modulated Yukawa range: derive or drop.
-- Whether photons stay diagnostic or come to act, which needs a field-to-packet conversion.
-- Relativistic kinetics near Paczyński–Wiita holes (radii 4.732M, 7.212M) or Newtonian (4M, 6M).
+- Whether the bosons stay (a9 raised dropping them, 2026-12-30, so nothing counts twice). The
+  overlap with Liénard–Wiechert is narrow: a charged body that absorbs a photon has already felt
+  that radiation through the emitter's 1/R field, and the ledger books the photon's energy without
+  subtracting that field's work on other charges. Nothing else carries what the rest do: pions
+  are Yukawa radiation's only carrier (Yukawa has no radiation field, delayed now or near-zone
+  after step 4), leptons are the charge Schwinger discharge and evaporation carry off, and
+  Hawking emission, kugelblitz collapse and lensed light exist only as bosons. The narrow fix
+  would be photons passing through charges, or taken only by holes.
 - The first other spacetime: a static cosmic string, or the black-hole metric.
 - Whether kugelblitz collapse in dense Hawking gas, at its one-a-frame limit, is the experiment or a
   tuning question.

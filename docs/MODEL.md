@@ -238,18 +238,21 @@ drift there means nothing.
 
 ## Aims for new work
 
-Drafted 2026-10-27 from an audit of the code and an adversarial review; the regimes in 2 await
-ratification (roadmap step 3).
+Drafted 2026-10-27 from an audit of the code and an adversarial review; the regimes in 2 were
+ratified 2026-12-30 (roadmap step 3, which records the reasons).
 
 1. **One combined action per regime:** when force, field source, mass modulation and booked energy
    are derivatives of one function, the ledger closes by construction, and order reduction stays
    consistent by using the combined theory's leading acceleration. A combination that isn't derived
-   is restricted in the UI or has its missing cross terms named; a conservative interaction written
-   as a force alone leaves the ledger nothing to book.
-2. **Declared regimes:** gravity and Yukawa become near-zone post-Newtonian (instantaneous, gated
-   causally), electromagnetism stays Liénard–Wiechert, the fields a slab's Klein–Gordon, holes
-   Paczyński–Wiita until a metric regime. A fixed metric would be its own regime, not blended with
-   the many-body forces.
+   has its missing cross terms named in its info tip and stays open to experiment; a conservative
+   interaction written as a force alone leaves the ledger nothing to book.
+2. **Declared regimes:** gravity, Yukawa and the dipoles become near-zone post-Newtonian
+   (Bažański's Lagrangian and scalar Breit at equal times, gated at creation and removal), with 1PN
+   part of Relativity rather than a switch of its own; electromagnetism stays Liénard–Wiechert, the
+   fields a slab's Klein–Gordon (the axion a dilaton, the Higgs setting Yukawa's range), holes
+   Paczyński–Wiita under relativistic kinetics with its shifted radii stated, until a
+   pseudo-potential built for those kinetics or a metric regime replaces it. A fixed metric would
+   be its own regime, not blended with the many-body forces.
 3. **A closed ledger, certified independently:** each non-conservative exchange is metered at the
    operator that makes it and checked against an independently predicted number; checked against
    its own meters alone, closure is a tautology.
@@ -260,4 +263,5 @@ ratification (roadmap step 3).
    acts until light from its removal has passed.
 6. **Off before wired:** where the coupling behind a bug is itself wrong, a fix that wires it up
    turns a defective coupling on and makes things worse, so such couplings stay off until their
-   models land (the axion's pair scaling, the quadrupole sink, the bosons' pull).
+   models land (the quadrupole sink, the bosons' pull; the axion's pair scaling is dropped with
+   the axion).
