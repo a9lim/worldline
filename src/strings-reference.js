@@ -344,10 +344,10 @@ export const REFERENCE_STRINGS = {
 </ul>
 <p>The pion, with mass $\\sim 140$ MeV/$c^2$, gives a range of $\\sim 1.4$ fm, matching the observed range of nuclear binding. Yukawa predicted the pion's existence this way — it was discovered experimentally in 1947, earning him the Nobel Prize.</p>
 
-<h3>Scalar Breit correction</h3>
-<p>Under Relativity the Yukawa force gains the $O(v^2)$ terms of massive scalar exchange, with the scalar sourced by $m/\\gamma$ (Chen, Tu and Wang, 2021):</p>
-<p>$$L = \\frac{K e^{-\\mu r}}{r}\\Big[1 + \\tfrac{1}{2}\\big(-v_1^2 - v_2^2 + \\mathbf{v}_1\\cdot\\mathbf{v}_2 - \\alpha\\,(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big)\\Big], \\qquad \\alpha = 1 + \\mu r, \\quad K = g\\,m_1 m_2$$</p>
-<p>Its acceleration terms are reduced to order with the two-body Yukawa accelerations. Scalar (spin-0) exchange has no magnetic-type field, so the whole correction is a direct force, with radial and tangential parts; the $(1+\\mu r)$ on the radial-velocity term comes from the massive propagator.</p>
+<h3>Under Relativity</h3>
+<p>With Relativity on and gravity off, Yukawa runs as one Hamiltonian, so the energy and momentum hold. The static energy stays the pairwise $-g\,m_a m_b\,e^{-\mu r}/r$. What relativity adds is that a body's inertia depends on the potential it sits in, $Y = g\sum_b m_b\,e^{-\mu r}/r$: its mass is dressed to $M = m\,F(Y)$, with $F = 1 - Y$ up to $Y = \tfrac12$, exact for a test body (Chen, Tu and Wang, 2021), and $1/(4Y)$ beyond, where the weak-field expansion says nothing. Each body's energy is $\sqrt{M^2 + p^2} - M + m$, and the pairs' velocity terms</p>
+<p>$$-\tfrac{1}{2}\,g\,\nu_a\nu_b\,\frac{e^{-\mu r}}{r}\big[\mathbf{v}_a\cdot\mathbf{v}_b - \alpha\,(\hat{\mathbf{n}}\cdot\mathbf{v}_a)(\hat{\mathbf{n}}\cdot\mathbf{v}_b)\big], \qquad \alpha = 1 + \mu r$$</p>
+<p>ride on charges $\nu = m\,G$ that fade where Yukawa is strong, which keeps every body slower than light. Scalar (spin-0) exchange has no magnetic-type field, so these terms act directly; the $(1+\mu r)$ comes from the massive propagator. With gravity on as well, Yukawa keeps Chen, Tu and Wang's $O(v^2)$ terms as a direct force for now.</p>
 
 <h3>Beyond nuclear physics</h3>
 <p>The Yukawa form appears throughout physics: Debye screening in plasmas, screened Coulomb potentials in metals, and hypothetical fifth forces in modified gravity theories. Any massive scalar or vector boson exchange produces this characteristic exponential envelope.</p>
@@ -584,7 +584,7 @@ export const REFERENCE_STRINGS = {
 <li><b>Mass (mc²)</b>: $\\sum_i m_i$, the rest mass</li>
 <li><b>Linear KE</b>: $\\sum_i(\\gamma_i-1)m_i$ with Relativity on, with Gravity too each body's energy in the others' metric beyond its rest mass and Newton's share; $\\sum_i\\frac{1}{2}m_iv_i^2$ without</li>
 <li><b>Angular KE</b>: the bodies' rotational kinetic energy</li>
-<li><b>Potential</b>: the gravitational, Coulomb, magnetic and gravitomagnetic dipole, and Yukawa potentials; with Relativity, also the gravity pairs' velocity terms and the scalar Breit energy</li>
+<li><b>Potential</b>: the gravitational, Coulomb, magnetic and gravitomagnetic dipole, and Yukawa potentials; with Relativity, also the pairs' velocity terms of gravity and Yukawa</li>
 <li><b>Field</b>: the scalar fields' energy and, with Relativity and Coulomb on, the Darwin interaction energy $\\frac{q_1q_2}{2r}\\big[\\mathbf{v}_1\\cdot\\mathbf{v}_2 + (\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big]$</li>
 <li><b>Radiated</b>: the photon, pion and lepton pools, radiation the bodies have lost but not yet emitted, and radiation that has left the pools</li>
 </ul>

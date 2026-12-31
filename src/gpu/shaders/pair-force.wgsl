@@ -10,8 +10,9 @@
 //   - near zone, at equal times: gravity as the resummed Hamiltonian (shared-metric.wgsl), its
 //     static force weighted by the bodies' λ and κ (potentials.wgsl, the pairs' share and the
 //     shared well's in), each pair's shared-well term and its velocity terms beside it, at the
-//     velocities in the metric; Yukawa with scalar
-//     Breit; the spin dipoles. A source acts once the light
+//     velocities in the metric; Yukawa as its Hamiltonian (docs/DERIVATIONS.md §9: the static
+//     force weighted by the bodies' Λ and Λv, potentials.wgsl, and the velocity charges' terms;
+//     with gravity, scalar Breit for now); the spin dipoles. A source acts once the light
 //     of its creation has reached the observer, and a removed one from its death state until
 //     the light of its removal has passed (nearSource);
 //   - charges through their Liénard–Wiechert fields, from their delayed states on their world
@@ -55,6 +56,9 @@ struct TileParticle {
     wellM: f32,               // its share of a partner's potentials, per body (wellChiBar)
     wellQ: f32,
     yukMu: f32,               // Yukawa's μ at the source (yukawaMuOf; a node's mass-weighted mean)
+    nuVX: f32, nuVY: f32,     // Yukawa's velocity charge times the velocity, ν v (a node's Σν v)
+    yLam: f32,                // Yukawa's static weights Λ, Λv (potentials.wgsl; a node's sums)
+    yLamV: f32,
 };
 const SRC_NONE: u32 = 0u;
 const SRC_ALIVE: u32 = 1u;
@@ -110,12 +114,16 @@ struct Observer {
     invG2: f32,        // 1/G² and 1/(1 + w²): the velocity's slope at fixed P, −v/(mG²), in the metric
     invGam2: f32,      // and flat (with the Higgs, under Relativity)
     dmu: f32,          // ∂μ/∂m at fixed J (with the Higgs)
+    nu: f32,           // Yukawa's velocity charge m G(Yv), and its static weights Λ, Λv
+    yLam: f32,
+    yLamV: f32,
 };
 
 struct Laws {
     gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool,
     relOn: bool, yukawaOn: bool, radOn: bool,
     higgsOn: bool,     // the pairs' ∂V/∂m, the Higgs's share of each body's charge (field-forces.wgsl)
+    yukH: bool,        // Yukawa's Hamiltonian (Relativity without gravity), in place of scalar Breit
 };
 
 // A near-zone source, at equal time
@@ -136,6 +144,9 @@ struct NearSource {
     wellM: f32,        // a body's mass and charge, a node's mean body's (wellChiBar)
     wellQ: f32,
     yukMu: f32,
+    nuV: vec2<f32>,    // ν v, and Λ, Λv (Yukawa's Hamiltonian; a removed body's weights are 0)
+    yLam: f32,
+    yLamV: f32,
     spin: bool,        // its spin acts (a live source, a node)
     removed: bool,     // a removed body, acting from its death state
 };
@@ -277,18 +288,46 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
                        - o.invGam2 / max(o.mass, EPSILON) * hq * (kr.x * vv + g3 * nn);
     }
 
-    // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact, and scalar Breit under Relativity, at
-    //    the pair's mean μ and within its range cutoff μr < 6 --
+    // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact, at the pair's mean μ and within its
+    //    range cutoff μr < 6; under Relativity its Hamiltonian, or with gravity scalar Breit --
     let mu = 0.5 * (o.yukMu + s.yukMu);
     if (L.yukawaOn && mu * mu * rSq < 36.0) {
         let ky = kernelYukawa(kr, mu);
-        let k = uniforms.yukawaCoupling * o.mass * s.mass;
+        let gy = uniforms.yukawaCoupling;
+        let k = gy * o.mass * s.mass;
         let fDir = k * ky.y;
         var f = r * fDir;
-        if (L.relOn) {
+        if (L.yukH) {
+            // −∂H/∂x_o (src/yukawa.js yukawaForce): the static term weighted by the dressing,
+            // Ξ = g(m_o m_s − Λ_s m_o − Λ_o m_s); the gate's, through ∂Yv/∂K; and −½gν_oν_s T's
+            // gradient at fixed velocities, T = K_Y v_o·v_s − g3_Y (r·v_o)(r·v_s)
+            let xi = gy * (o.mass * s.mass - s.yLam * o.mass - o.yLam * s.mass);
+            let q = yukawaGate(kr.x, mu);
+            let gate = gy * (s.yLamV * o.mass + o.yLamV * s.mass) * q.y * g3;
+            let rU = dot(r, o.u);
+            let rN = dot(r, s.nuV);
+            let uN = dot(o.u, s.nuV);
+            let gradT = ky.y * (r * uN + o.u * rN + s.nuV * rU) - ky.z * rU * rN * r;
+            f = r * (ky.y * xi - gate) + 0.5 * gy * o.nu * gradT;
+        } else if (L.relOn) {
             f += scalarBreit(r, rLen, kr, o.vel, s.vel, o.mass, s.mass, s.wellM, mu, uniforms.yukawaCoupling);
         }
-        if (L.higgsOn) {
+        if (L.higgsOn && L.yukH) {
+            // ∂H/∂m_o through the pairs (src/yukawa.js yukawaMassSlopes): Y_s and Yv_s move with
+            // m_o, the pair's energy with its masses, and μ̄ (μ_o/4m_o) and, in contact, h move K_Y,
+            // g3_Y and the gate's kernel
+            let e = select(0.0, exp(-mu / kr.x), mu < 80.0 * kr.x);
+            let x = mu / kr.x;
+            let dmu = select(0.0, 0.25 * o.yukMu / max(o.mass, EPSILON), L.higgsOn);
+            let dKy = -e * dmu + e * (1.0 + x) * dKdh * o.dRdm;
+            let dG3y = -g3 * x / kr.x * e * dmu + ((1.0 + x) * e * dG3dh + g3 * x * x / kr.x * e * dKdh) * o.dRdm;
+            let q = yukawaGate(kr.x, mu);
+            let dq = -x * e * dmu + q.y * dKdh * o.dRdm;
+            var dV = gy * ky.x * (s.yLam - s.mass) + gy * dKy * (o.yLam * s.mass + s.yLam * o.mass - o.mass * s.mass);
+            dV -= 0.5 * gy * o.nu * (dKy * dot(o.u, s.nuV) - dG3y * dot(r, o.u) * dot(r, s.nuV));
+            dV += gy * q.x * s.yLamV + gy * dq * (o.yLamV * s.mass + s.yLamV * o.mass);
+            (*accum).dVdm += dV;
+        } else if (L.higgsOn) {
             // ∂V/∂m_o through the mass and through μ_o = μ₀√(m_o/baseMass_o): ∂K_Y/∂μ = −e^{−μρ}
             // and ∂μ̄/∂m_o = μ_o/4m_o; inside contact also the radius's, ∂K_Y/∂K = e^{−μρ}(1 + μρ)
             let e = ky.x * (1.0 / kr.x);
@@ -433,6 +472,13 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
             s.kappa = pot.kappa;
             s.phi = pot.phi;
             s.psi = pot.psi;
+            // Yukawa's velocity charge (a removed body keeps its last gate) and weights (a live one's)
+            let m = select(aux.deathMass, sp.mass, live);
+            let nuV = m * yukawaDressG(pot.yukYv).x * vec2(sd.velX, sd.velY);
+            s.nuVX = nuV.x;
+            s.nuVY = nuV.y;
+            s.yLam = select(0.0, pot.yukLam, live);
+            s.yLamV = select(0.0, pot.yukLamV, live);
             // Darwin's velocity in the ledger, for the Higgs's ∂E/∂m
             if (live && sp.charge != 0.0 && hasToggle0(HIGGS_BIT) && hasToggle0(COULOMB_BIT)) {
                 let f = flatVel(forceTimeW(sp, pot.accel, uniforms.kickDt, uniforms.dt));
@@ -488,6 +534,10 @@ fn nodeTile(node: u32) -> TileParticle {
     s.wellM = M / count;
     s.wellQ = s.charge / count;
     s.yukMu = nearAgg(node, AG_YMU) / M;
+    s.nuVX = nearAgg(node, AG_NUVX);
+    s.nuVY = nearAgg(node, AG_NUVY);
+    s.yLam = nearAgg(node, AG_YLAM);
+    s.yLamV = nearAgg(node, AG_YLAMV);
     return s;
 }
 
@@ -523,6 +573,7 @@ fn main(
     laws.yukawaOn = hasToggle0(YUKAWA_BIT);
     laws.radOn = hasToggle0(RADIATION_BIT);
     laws.higgsOn = hasToggle0(HIGGS_BIT);
+    laws.yukH = laws.relOn && laws.yukawaOn && !laws.gravOn;
     let relOn = laws.relOn;
     let isPeriodic = uniforms.boundaryMode == BOUND_LOOP;
     let domW = uniforms.domainW;
@@ -575,6 +626,9 @@ fn main(
                 o.phi = pot.phi;
                 o.psi = pot.psi;
                 o.u = o.vel;   // potentials.wgsl's, in the metric at the force's time
+                o.nu = p.mass * yukawaDressG(pot.yukYv).x;
+                o.yLam = pot.yukLam;
+                o.yLamV = pot.yukLamV;
                 if (laws.higgsOn) {
                     // w at the force's time, as potentials.wgsl took it for u
                     let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
@@ -637,6 +691,9 @@ fn main(
                     ns.wellM = s.wellM;
                     ns.wellQ = s.wellQ;
                     ns.yukMu = s.yukMu;
+                    ns.nuV = vec2(s.nuVX, s.nuVY);
+                    ns.yLam = s.yLam;
+                    ns.yLamV = s.yLamV;
                     ns.spin = s.kind == SRC_ALIVE || node;
                     ns.removed = s.kind == SRC_REMOVED;
 

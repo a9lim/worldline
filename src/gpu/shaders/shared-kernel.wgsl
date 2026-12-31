@@ -79,6 +79,30 @@ fn kernelYukawa(k: vec3<f32>, mu: f32) -> vec3<f32> {
     return vec3(k.x * e, g3, g5);
 }
 
+// ── Yukawa's dressing under Relativity (docs/DERIVATIONS.md §9; src/yukawa.js, its CPU copy) ──
+// A body in Y = g Σ m_b K_Y carries inertia M = m F(Y) and velocity charge ν = m G(Yv), with
+// Yv = g Σ m_b (1 + μ̄ρ)K_Y ≥ Y the gate that bounds both directions of the pairs' velocity coupling.
+
+// [F, F′]: Chen–Tu–Wang's test body 1 − Y up to Y = ½, then ¼/Y (C¹)
+fn yukawaDressF(Y: f32) -> vec2<f32> {
+    if (Y <= 0.5) { return vec2(1.0 - Y, -1.0); }
+    return vec2(0.25 / Y, -0.25 / (Y * Y));
+}
+
+// [G, G′]: 1 up to Yv = ½, then 1/(1 + 4(Yv − ½)²)² (C¹)
+fn yukawaDressG(Yv: f32) -> vec2<f32> {
+    let d = max(Yv - 0.5, 0.0);
+    let q = 1.0 + 4.0 * d * d;
+    return vec2(1.0 / (q * q), -16.0 * d / (q * q * q));
+}
+
+// The gate's kernel (1 + μρ)K_Y = (K + μ)e^{−μρ} and its slope against K, e(1 + μρ + μ²ρ²), at ρ = 1/K
+fn yukawaGate(K: f32, mu: f32) -> vec2<f32> {
+    let x = mu / K;
+    let e = select(0.0, exp(-x), x < 80.0);
+    return vec2((K + mu) * e, e * (1.0 + x + x * x));
+}
+
 // Yukawa's range under the Higgs: m_π² ∝ the quark masses (Gell-Mann–Oakes–Renner), which scale
 // as the body's mass does, so μ = μ₀√(m/baseMass); a pair takes its two bodies' mean (docs/MODEL.md,
 // Scalar fields). Without the Higgs every body has μ₀.

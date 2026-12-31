@@ -56,14 +56,30 @@ fn metricSN(phi: f32, psi: f32) -> vec2<f32> {
     return metricSNd(phi, psi).xy;
 }
 
-/** G = √(1 + w²/S²), the kinetic factor. */
-fn metricG(w: vec2<f32>, sn: vec2<f32>) -> f32 {
-    return sqrt(1.0 + dot(w, w) / (sn.x * sn.x));
+/**
+ * G = √(F² + w²/S²), the kinetic factor, F the inertia's dressing by Yukawa (M = mF,
+ * yukawaDressF; 1 undressed): h's ε/m with ε = √(M² + P²/S²).
+ */
+fn metricGF(w: vec2<f32>, sn: vec2<f32>, F: f32) -> f32 {
+    return sqrt(F * F + dot(w, w) / (sn.x * sn.x));
 }
 
-/** A test body's coordinate velocity from w = p/m, ∂h/∂p. */
+fn metricG(w: vec2<f32>, sn: vec2<f32>) -> f32 {
+    return metricGF(w, sn, 1.0);
+}
+
+/** A test body's coordinate velocity from w = p/m, ∂h/∂p, its inertia dressed by F. */
+fn metricVelF(w: vec2<f32>, sn: vec2<f32>, F: f32) -> vec2<f32> {
+    return w * (sn.y / (sn.x * sn.x * sn.x * metricGF(w, sn, F)));
+}
+
 fn metricVel(w: vec2<f32>, sn: vec2<f32>) -> vec2<f32> {
-    return w * (sn.y / (sn.x * sn.x * sn.x * metricG(w, sn)));
+    return metricVelF(w, sn, 1.0);
+}
+
+/** The dressing F a body's potentials hold for Yukawa at the force's time (1 without it). */
+fn potDressF(pot: Potentials) -> f32 {
+    return yukawaDressF(pot.yukY).x;
 }
 
 /** A test body's lapse dτ/dt = √(A − Bv²) at v = metricVel(w). */
@@ -95,15 +111,15 @@ fn flatVel(w: vec2<f32>) -> vec2<f32> {
 }
 
 /**
- * v = f·w with f = N/(S³G), and f's slopes at fixed w through the floor:
+ * v = f·w with f = N/(S³G) (G at the dressing F, metricGF), and f's slopes at fixed w through the floor:
  * (f, ∂f/∂Φ, ∂f/∂Ψ, ∂f/∂(w²)), so ∂v/∂w = f·1 + 2(∂f/∂w²)·w⊗w.
  */
-fn velocityFactor(w: vec2<f32>, phi: f32, psi: f32) -> vec4<f32> {
+fn velocityFactor(w: vec2<f32>, phi: f32, psi: f32, F: f32) -> vec4<f32> {
     let snd = metricSNd(phi, psi);
     let S = snd.x;
     let N = snd.y;
     let w2 = dot(w, w);
-    let G = sqrt(1.0 + w2 / (S * S));
+    let G = sqrt(F * F + w2 / (S * S));
     let iS3G = 1.0 / (S * S * S * G);
     let f = N * iS3G;
     let fS = f * (-3.0 + w2 / (S * S * G * G)) / S;
@@ -117,17 +133,18 @@ fn velocityFactor(w: vec2<f32>, phi: f32, psi: f32) -> vec4<f32> {
  * fixed P, m_a(w·D)·(∂f/∂Φ, ∂f/∂Ψ).
  */
 fn pairWeights(m: f32, w: vec2<f32>, phi: f32, psi: f32, D: vec2<f32>) -> vec2<f32> {
-    let vf = velocityFactor(w, phi, psi);
+    let vf = velocityFactor(w, phi, psi, 1.0);
     return m * dot(w, D) * vf.yz;
 }
 
 /**
  * dx/dt = ∂H/∂P: the velocity in the others' metric less the pairs' share (∂v/∂w)·D, held under
  * c as a guard; ∂v/∂w scales D by N/S³ or less, so the pairs' share stays small where the field
- * is strong.
+ * is strong. D is per unit of the body's mass (𝒟/m): gravity's, or Yukawa's G·D^Y, at the
+ * dressing F.
  */
-fn driftVel(w: vec2<f32>, phi: f32, psi: f32, D: vec2<f32>) -> vec2<f32> {
-    let vf = velocityFactor(w, phi, psi);
+fn driftVel(w: vec2<f32>, phi: f32, psi: f32, D: vec2<f32>, F: f32) -> vec2<f32> {
+    let vf = velocityFactor(w, phi, psi, F);
     var v = vf.x * (w - D) - 2.0 * vf.w * dot(w, D) * w;
     let v2 = dot(v, v);
     if (v2 > 0.9998) { v *= 0.9999 * inverseSqrt(v2); }
@@ -136,7 +153,7 @@ fn driftVel(w: vec2<f32>, phi: f32, psi: f32, D: vec2<f32>) -> vec2<f32> {
 
 /** The drift's velocity: driftVel at its midpoint (potentials.wgsl; boris.wgsl, worldline.wgsl). */
 fn driftVelocity(w: vec2<f32>, pot: Potentials) -> vec2<f32> {
-    return driftVel(w, pot.phiMid, pot.psiMid, pot.drift);
+    return driftVel(w, pot.phiMid, pot.psiMid, pot.drift, yukawaDressF(pot.yukYMid).x);
 }
 
 /**

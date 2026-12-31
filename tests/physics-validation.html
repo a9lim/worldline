@@ -39,12 +39,13 @@ import {
     GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
     GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, YUKAWA_COUPLING,
 } from './src/config.js';
-import { WL_STRIDE, NEAR_LAYOUT } from './src/gpu/gpu-constants.js';
+import { WL_STRIDE, NEAR_LAYOUT, POTENTIALS_WORDS } from './src/gpu/gpu-constants.js';
 import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
 import { curveAt } from './src/prescribed.js';
 import { kernel, kernelEnclosed, kernelYukawa, bodyRadius } from './src/kernel.js';
 import { metricW, metricVel, lambdaKappa, pairWeights, staticPairForce, pairPositionForce, pairD, canonicalW,
          wellChi, wellBackground, wellPairForce, massSlopes, bodyMassSlope } from './src/metric.js';
+import { yukawaState, yukawaEnergy, yukawaVelocity, yukawaForce, yukawaMassSlopes } from './src/yukawa.js';
 
 const rowsEl = document.getElementById('rows');
 const logEl = document.getElementById('log');
@@ -445,7 +446,7 @@ cases.push({
             gp.update(1e-4, 1);
             const n = B.length;
             const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, n * 160));
-            const pot = new Float32Array(await readBuffer(gp, gp.buffers.potentials, n * 48));
+            const pot = new Float32Array(await readBuffer(gp, gp.buffers.potentials, n * POTENTIALS_WORDS * 4));
             let scaleF = 0, scaleD = 0;
             const diffs = B.map((a, i) => {
                 const F = [0, 0], D = Ds[i];
@@ -459,7 +460,7 @@ cases.push({
                     for (const k of [0, 1]) { F[k] += fs[k] + fp[k] + fw[k]; }
                 });
                 const got = [af[40 * i] + af[40 * i + 8], af[40 * i + 1] + af[40 * i + 9]];
-                const gotD = [pot[12 * i + 6], pot[12 * i + 7]];
+                const gotD = [pot[POTENTIALS_WORDS * i + 6], pot[POTENTIALS_WORDS * i + 7]];
                 scaleF = Math.max(scaleF, Math.hypot(...F));
                 scaleD = Math.max(scaleD, Math.hypot(...D));
                 return [Math.hypot(got[0] - F[0], got[1] - F[1]), Math.hypot(gotD[0] - D[0], gotD[1] - D[1])];
@@ -561,6 +562,115 @@ cases.push({
         return { expected: 'ΔE under 0.1% of |E| (order-reduced: 3.4%); Σm·w held',
                  measured: `ΔE ${fmt(swing * 100, 3)}% of |E|; ΔΣm·w ${fmt(dP / pScale, 3)} of a body’s momentum`,
                  metric: `${fmt(swing * 100, 3)}%`, pass: swing < 1e-3 && dP / pScale < 1e-4 };
+    },
+});
+
+// ── Yukawa under Relativity (DERIVATIONS §9; potentials.wgsl, pair-force.wgsl) ──
+
+// The motion the GPU applies under Relativity and Yukawa, without gravity, is the Hamiltonian's
+// (src/yukawa.js, which tests/yukawa.test.mjs checks against a finite difference of H): each
+// body's dressing F(Y) and gate G(Yv), the static force weighted by Λ and Λv, the velocity
+// charges' terms, the drift's G·D^Y and, under the Higgs, ∂H/∂m (torques.y, the own share and the
+// pairs', held at 0 where it would turn negative). Three sets past the dressing's hinges (Y and Yv
+// over ½): two loose, where every slope is positive, and a light body in a heavy one's contact,
+// where the kernel's core and its h move with the masses. Each pairwise and through the near
+// tree (its few bodies all leaves of one list). The drift is the midpoint's, after the kick, so
+// the substep is short.
+cases.push({
+    name: 'Yukawa under Relativity: the GPU’s force, drift, weights and ∂H/∂m are its Hamiltonian’s (src/yukawa.js)',
+    async run() {
+        const opts = { g: 14, mu0: 0.15, higgs: true };
+        const sets = [
+            [{ m: 0.15, x: [0, 0], w: [0.2, -0.1] }, { m: 0.17, x: [2.5, 0.4], w: [-0.15, 0.3] }],
+            [{ m: 0.1, x: [0, 0], w: [0.4, 0.1] }, { m: 0.08, x: [2.4, 1.1], w: [-0.3, 0.2] }, { m: 0.09, x: [-0.6, 2.6], w: [0.1, -0.4] }],
+            [{ m: 0.3, x: [0, 0], w: [0.1, 0.05] }, { m: 0.06, x: [0.75, 0.2], w: [-0.9, 0.4] }],
+        ];
+        const worst = { f: 0, lam: 0, drift: 0, slope: 0 };
+        const rows = [];
+        let treeRan = true;
+        for (const set of sets) {
+            const B = set.map((b) => ({ ...b, P: [b.m * b.w[0], b.m * b.w[1]], baseMass: b.m }));
+            const S = yukawaState(B, opts), F = yukawaForce(B, opts), slopes = yukawaMassSlopes(B, opts);
+            const scale = {
+                f: Math.max(...F.map((f) => Math.hypot(...f))),
+                lam: Math.max(...S.Lam.map(Math.abs), ...S.LamV.map(Math.abs)),
+                drift: Math.max(...S.DY.map((d, i) => S.Gd[i][0] * Math.hypot(...d))),
+                slope: Math.max(...slopes.map((s) => Math.abs(s[1]))),
+            };
+            for (const tree of ['pairwise', 'tree']) {
+                const gp = await makeSim({ on: ['yukawaEnabled', 'relativityEnabled', 'higgsEnabled'],
+                                           params: { fieldDamping: 0 }, domainW: 64, domainH: 64, tree });
+                B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.w[0], vy: b.w[1], mass: b.m, bornAt: -Infinity }));
+                gp.update(1e-6, 1);
+                const n = B.length;
+                const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, n * 160));
+                const pot = new Float32Array(await readBuffer(gp, gp.buffers.potentials, n * POTENTIALS_WORDS * 4));
+                const mode = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4))[0];
+                treeRan &&= mode === (tree === 'tree' ? 1 : 0);
+                B.forEach((_, i) => {
+                    const P = POTENTIALS_WORDS * i;
+                    worst.f = Math.max(worst.f, Math.hypot(af[40 * i + 14] - F[i][0], af[40 * i + 15] - F[i][1]) / scale.f);
+                    worst.lam = Math.max(worst.lam, Math.abs(pot[P + 14] - S.Lam[i]) / scale.lam, Math.abs(pot[P + 15] - S.LamV[i]) / scale.lam);
+                    const G = S.Gd[i][0];
+                    worst.drift = Math.max(worst.drift, Math.hypot(pot[P + 6] - G * S.DY[i][0], pot[P + 7] - G * S.DY[i][1]) / scale.drift);
+                    const want = Math.max(slopes[i][0] + slopes[i][1], 0);
+                    worst.slope = Math.max(worst.slope, Math.abs(af[40 * i + 25] - want) / scale.slope);
+                });
+                if (tree === 'pairwise') rows.push(B.map((_, i) => `${fmt(af[40 * i + 25], 4)}/${fmt(slopes[i][0] + slopes[i][1], 4)}`).join(' '));
+            }
+        }
+        const top = Math.max(worst.f, worst.lam, worst.drift, worst.slope);
+        return { expected: 'GPU = src/yukawa.js',
+                 measured: `largest differences: force ${fmt(worst.f, 3)}, Λ ${fmt(worst.lam, 3)}, G·D^Y ${fmt(worst.drift, 3)}, `
+                         + `∂H/∂m ${fmt(worst.slope, 3)} of their largest; ∂H/∂m ${rows.join('; ')}`,
+                 metric: fmt(top, 3), pass: top < 2e-4 && treeRan };
+    },
+});
+
+// An eccentric Yukawa binary under Relativity (DERIVATIONS §9's, masses 0.1 and 0.05, μ = 0.02,
+// apoapsis 24, Kepler e = 0.5 for g(m₁ + m₂), so periapsis 8 at a relative speed near 0.6)
+// keeps its Hamiltonian through periapsis, to second order in the step: halving the substep
+// quarters the swing. Scalar Breit order-reduced swung 0.35% of the peak |V| at any step, the
+// order reduction's own error. Started with ẋ at the Kepler velocities (P solved for them). The
+// ledger syncs the stored momentum, half a kick behind, with the last substep's force, taken at
+// the previous positions, so it reads the swing about 7× the step's own (the sim's integrator in
+// docs/derivations/binary.py gives 3.3·10⁻⁴% at 8 a unit read at the current force, 2.2·10⁻³% read
+// as the ledger does, which the GPU matches); from 16 a unit on, the f32 positions floor it near
+// 10⁻³%, so the order shows between 4 and 8.
+cases.push({
+    name: 'Yukawa binary under Relativity: its Hamiltonian holds through periapsis, to second order in the step',
+    async run() {
+        const g = 14, mu = 0.02, m = [0.1, 0.05], M = m[0] + m[1], ra = 24, e = 0.5;
+        const a = ra / (1 + e), vRel = Math.sqrt(g * M * (1 - e) / (a * (1 + e))), T = 2 * Math.PI * Math.sqrt(a ** 3 / (g * M));
+        const peakV = g * m[0] * m[1] * Math.exp(-mu * 8) / 8;
+        const x0 = [[-ra * m[1] / M, 0], [ra * m[0] / M, 0]], v0 = [[0, -vRel * m[1] / M], [0, vRel * m[0] / M]];
+        const opts = { g, mu0: mu };
+        let B = m.map((mi, i) => ({ m: mi, x: x0[i], P: [mi * v0[i][0] / Math.sqrt(1 - vRel ** 2), mi * v0[i][1] / Math.sqrt(1 - vRel ** 2)] }));
+        for (let it = 0; it < 60; it++) {
+            const V = yukawaVelocity(B, opts);
+            B = B.map((b, i) => ({ ...b, P: [b.P[0] - (V[i][0] - v0[i][0]) * b.m * 0.8, b.P[1] - (V[i][1] - v0[i][1]) * b.m * 0.8] }));
+        }
+        const E0 = yukawaEnergy(B, opts) - M;
+        const swingAt = async (spu) => {
+            const gp = await makeSim({ on: ['yukawaEnabled', 'relativityEnabled'], params: { yukawaMu: mu }, domainW: 64, domainH: 64 });
+            B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.P[0] / b.m, vy: b.P[1] / b.m, mass: b.m, bornAt: -Infinity }));
+            gp.update(1, spu);
+            const s0 = await statsNow(gp), first = s0.linearKE + s0.pe;
+            let lo = first, hi = first;
+            for (let t = 1; t < T; t += 1) {
+                gp.update(1, spu);
+                const st = await statsNow(gp), E = st.linearKE + st.pe;
+                lo = Math.min(lo, E); hi = Math.max(hi, E);
+            }
+            return { swing: (hi - lo) / peakV, first };
+        };
+        const coarse = await swingAt(4), fine = await swingAt(8);
+        const ratio = coarse.swing / fine.swing;
+        return { expected: 'swing far under Breit’s 0.35% of peak |V|, about ×4 smaller at half the step',
+                 measured: `${fmt(coarse.swing * 100, 3)}% at 4 a unit, ${fmt(fine.swing * 100, 3)}% at 8 (×${fmt(ratio, 3)}); `
+                         + `ledger ${fmt(fine.first, 5)} against H ${fmt(E0, 5)}`,
+                 metric: `${fmt(fine.swing * 100, 3)}%`,
+                 pass: fine.swing < 5e-5 && ratio > 3 && Math.abs(fine.first - E0) < 1e-2 * peakV };
     },
 });
 
@@ -785,7 +895,7 @@ cases.push({
             }
             gp.update(1 / 64, 1);
             const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
-            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * 48));
+            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * POTENTIALS_WORDS * 4));
             const near = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, (NEAR_LAYOUT.classAt + N) * 4));
             const inTree = near.subarray(NEAR_LAYOUT.classAt).filter((c) => c === 1).length;
             return { F, P, mode: near[0], pairs: near[1], inTree, pairwise: charged + fresh };
@@ -801,13 +911,73 @@ cases.push({
             return Math.sqrt(num / den);
         };
         const force = rms((s, i) => [s.F[i * 40 + 36], s.F[i * 40 + 37]]);
-        const phi = rms((s, i) => [s.P[i * 12], 0]);
+        const phi = rms((s, i) => [s.P[i * POTENTIALS_WORDS], 0]);
         const same = a.F.every((v, i) => Object.is(v, b.F[i])) && a.P.every((v, i) => Object.is(v, b.P[i]));
         const split = a.mode === 1 && a.pairs === a.pairwise && a.inTree === N - a.pairwise;
         return { expected: `force rms < 0.5%, Φ < 1%; ${a.pairwise} pairwise, ${N - a.pairwise} in the tree; identical reruns`,
                  measured: `${a.pairs} pairwise, ${a.inTree} in the tree${same ? '' : ', reruns differ'}`,
                  metric: `force ${fmt(force * 100, 3)}%, Φ ${fmt(phi * 100, 3)}%`,
                  pass: force < 5e-3 && phi < 1e-2 && split && same && pair.mode === 0 };
+    },
+});
+
+// Yukawa's Hamiltonian through the near zone's tree (Relativity without gravity): a node carries
+// Σm, ΣΛ, ΣΛv and Σν v, in which every Yukawa term is linear, at its centre of mass and its
+// sources' mean μ. 1500 neutral bodies dressed past the hinges, under the Higgs, so ∂H/∂m goes
+// through the nodes too, against the pairwise sum. The drift's D^Y sums random velocities, which
+// cancel in a node's Σν v, so the node's dipole order is a larger part of it: it is measured
+// against the velocities it corrects.
+cases.push({
+    name: 'Yukawa through the near tree: 1500 dressed bodies within θ’s error of pairwise',
+    async run() {
+        const N = 1500, W = 384;
+        const step = async (bh) => {
+            const gp = await makeSim({ on: ['yukawaEnabled', 'relativityEnabled', 'higgsEnabled'], params: { fieldDamping: 0 },
+                                       tree: bh ? 'tree' : 'pairwise', theta: 0.5, domainW: W, domainH: W,
+                                       boundary: BOUND_BOUNCE });
+            const r = lcg(0x5EED1E55);
+            for (let i = 0; i < N; i++) {
+                const rad = 110 * Math.sqrt(r()), a = 2 * Math.PI * r();
+                gp.addParticle({ x: W / 2 + rad * Math.cos(a), y: W / 2 + rad * Math.sin(a),
+                                 vx: 0.1 * (r() - 0.5), vy: 0.1 * (r() - 0.5), mass: 0.02 + 0.04 * r(), bornAt: -Infinity });
+            }
+            gp.update(1 / 64, 1);
+            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
+            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * POTENTIALS_WORDS * 4));
+            const mode = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4))[0];
+            const st = new Float32Array(await readBuffer(gp, gp.buffers.particleState, N * PARTICLE_STATE_SIZE));
+            return { F, P, mode, st };
+        };
+        const pair = await step(false), tree = await step(true);
+        const rms = (pick) => {
+            let num = 0, den = 0;
+            for (let i = 0; i < N; i++) {
+                const [x, y] = pick(tree, i), [u, v] = pick(pair, i);
+                num += (x - u) ** 2 + (y - v) ** 2;
+                den += u * u + v * v;
+            }
+            return Math.sqrt(num / den);
+        };
+        const Q = POTENTIALS_WORDS;
+        const err = {
+            force: rms((s, i) => [s.F[i * 40 + 14], s.F[i * 40 + 15]]),
+            Y: rms((s, i) => [s.P[i * Q + 12], s.P[i * Q + 13]]),
+            weights: rms((s, i) => [s.P[i * Q + 14], s.P[i * Q + 15]]),
+            slope: rms((s, i) => [s.F[i * 40 + 25] - 1 - s.P[i * Q + 17], 0]),
+        };
+        let dD = 0, w2 = 0;
+        for (let i = 0; i < N; i++) {
+            dD += (tree.P[i * Q + 6] - pair.P[i * Q + 6]) ** 2 + (tree.P[i * Q + 7] - pair.P[i * Q + 7]) ** 2;
+            w2 += pair.st[i * 9 + 2] ** 2 + pair.st[i * 9 + 3] ** 2;
+        }
+        err.drift = Math.sqrt(dD / w2);
+        let maxY = 0;
+        for (let i = 0; i < N; i++) maxY = Math.max(maxY, pair.P[i * Q + 12]);
+        return { expected: 'force rms < 0.5%; Y, Λ and the pairs’ ∂H/∂m < 1%; the drift’s D^Y < 1% of the velocities',
+                 measured: Object.entries(err).map(([k, v]) => `${k} ${fmt(v * 100, 3)}%`).join(', ') + `; Y up to ${fmt(maxY, 3)}`,
+                 metric: `force ${fmt(err.force * 100, 3)}%`,
+                 pass: err.force < 5e-3 && err.Y < 1e-2 && err.weights < 1e-2 && err.drift < 1e-2 && err.slope < 1e-2
+                       && maxY > 0.5 && tree.mode === 1 && pair.mode === 0 };
     },
 });
 
@@ -1294,7 +1464,7 @@ cases.push({
             }
             gp.update(1 / 64, 1);
             const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
-            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * 48));
+            const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * POTENTIALS_WORDS * 4));
             const st = new Float32Array(await readBuffer(gp, gp.buffers.particleState, N * PARTICLE_STATE_SIZE));
             const near = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4));
             return { F, P, st, mode: near[0] };
@@ -1307,7 +1477,7 @@ cases.push({
             const a = tree.F[40 * i + 25], b = pair.F[40 * i + 25];
             if (!(a > 0 && b > 0)) continue;
             const s = i * 9, m = pair.st[s + 4];
-            const own = bodyMassSlope([pair.st[s + 2], pair.st[s + 3]], pair.P[12 * i], pair.P[12 * i + 1], pair.st[s + 6] * Math.cbrt(m));
+            const own = bodyMassSlope([pair.st[s + 2], pair.st[s + 3]], pair.P[POTENTIALS_WORDS * i], pair.P[POTENTIALS_WORDS * i + 1], pair.st[s + 6] * Math.cbrt(m));
             num += (a - b) ** 2;
             den += (b - own) ** 2;
         }

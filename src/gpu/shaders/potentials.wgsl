@@ -21,6 +21,11 @@
 // an eccentric binary at M/r = 0.1 swung by 1.2% of its energy on steps of 1/16, against Newton's
 // 0.01%.
 // `ledger`, for the stats, where the bodies are now.
+// Yukawa's dressing (Relativity and Yukawa without gravity; docs/DERIVATIONS.md §9, src/yukawa.js
+// its CPU copy) rides along: `main` sums Y and the gate's Yv, which dress the velocity it writes;
+// `weights` sums D^Y = ½g Σ ν_b[K_Y v_b − g3_Y r(r·v_b)] from those velocities and turns it into
+// the static force's weights Λ = ∂H/∂Y, Λv = ∂H/∂Yv and the dressing's share of ∂h/∂m; `midpoint`
+// sums Y, Yv and D^Y there for the drift; `ledger` Y and Yv now.
 // Tiled like pair-force.wgsl: OBSERVERS_PER_GROUP bodies a workgroup, their sources split over lanes.
 // While the near zone's tree runs (near-tree.wgsl), every entry but the ledger takes its bodies
 // in the tree's sorted order and its sources from their group's list and then the pairwise list,
@@ -51,10 +56,16 @@ struct PotSource {
     phi: f32, psi: f32,   // its own potentials at the force's time, for the weights' shared well
     wellM: f32, wellQ: f32, // its share of a partner's potentials, per body (wellChiBar)
     slot: u32,            // a body's, or NEAR_NO_SLOT
+    yukMu: f32,           // Yukawa's μ (a node's mass-weighted mean)
+    nuPvX: f32, nuPvY: f32, // ν times the velocity D reads, Yukawa's velocity charge (a node's Σν v)
 };
 
+// The sums a body takes, in lane order: Φ, Ψ, s2, s4, Lense–Thirring, (Y, Yv), D^Y
+const SUM_WORDS: u32 = 12u;
+const SUM_ROUND: u32 = 6u;
+
 var<workgroup> tile: array<PotSource, TILE_SIZE>;
-var<workgroup> laneSums: array<array<f32, 8>, WG_SIZE>;
+var<workgroup> laneSums: array<array<f32, SUM_ROUND>, WG_SIZE>;
 var<workgroup> wgHeader: array<u32, 3>;   // the tree runs, the bodies, the sources this group sums
 
 @group(0) @binding(0) var<uniform> uniforms: SimUniforms;
@@ -112,9 +123,30 @@ fn carried(i: u32, at: u32) -> vec2<f32> {
     var x = vec2(p.posX, p.posY);
     if (at == AT_MIDPOINT) {
         let pot = potentials[i];
-        x += metricVel(vec2(p.velWX, p.velWY), metricSN(pot.phi, pot.psi)) * (0.5 * uniforms.dt);
+        x += metricVelF(vec2(p.velWX, p.velWY), metricSN(pot.phi, pot.psi), potDressF(pot)) * (0.5 * uniforms.dt);
     }
     return x;
+}
+
+/**
+ * The lanes' sums for this workgroup's observers, in lane order, half the words a round (the
+ * workgroup's memory holds the tile and one round). Lane 0 of each observer gets the totals.
+ */
+fn sumLanes(lid: u32, localIdx: u32, lane: u32, v: array<f32, SUM_WORDS>) -> array<f32, SUM_WORDS> {
+    var out = v;
+    for (var round = 0u; round < SUM_WORDS / SUM_ROUND; round++) {
+        for (var c = 0u; c < SUM_ROUND; c++) { laneSums[lid][c] = v[round * SUM_ROUND + c]; }
+        workgroupBarrier();
+        if (lane == 0u) {
+            for (var c = 0u; c < SUM_ROUND; c++) {
+                var t = laneSums[localIdx][c];
+                for (var l = 1u; l < LANES; l++) { t += laneSums[l * OBSERVERS + localIdx][c]; }
+                out[round * SUM_ROUND + c] = t;
+            }
+        }
+        workgroupBarrier();
+    }
+    return out;
 }
 
 /** Body j as a source at the pass's time. */
@@ -134,11 +166,11 @@ fn bodySource(j: u32, at: u32) -> PotSource {
         // The force time's velocity (potentials.wgsl's main), or at the midpoint
         // the kicked w's in the force time's field
         var pv = vec2(derived[j].velX, derived[j].velY);
+        let pj = potentials[j];
         if (live) {
             x = carried(j, at);
             if (at == AT_MIDPOINT) {
-                let pj = potentials[j];
-                pv = select(metricVel(wj, metricSN(pj.phi, pj.psi)), v, (sp.flags & FLAG_PRESCRIBED) != 0u);
+                pv = select(metricVelF(wj, metricSN(pj.phi, pj.psi), potDressF(pj)), v, (sp.flags & FLAG_PRESCRIBED) != 0u);
             }
         } else {
             v = pv;
@@ -156,13 +188,17 @@ fn bodySource(j: u32, at: u32) -> PotSource {
         s.tMark = select(aux.deathTime, bitcast<f32>(wlMeta[j * WL_META_STRIDE + 2u]), live);
         s.kind = select(SRC_REMOVED, SRC_LIVE, live);
         if (at == AT_WEIGHTS) {
-            let pj = potentials[j];
             s.phi = pj.phi;
             s.psi = pj.psi;
         }
         s.wellM = s.mass;
         s.wellQ = s.charge;
         s.slot = j;
+        s.yukMu = yukawaMuOf(s.mass, sp.baseMass, uniforms.yukawaMu, hasToggle0(HIGGS_BIT));
+        // A removed body keeps the gate it had (its slot's last potentials)
+        let nuPv = s.mass * yukawaDressG(pj.yukYv).x * pv;
+        s.nuPvX = nuPv.x;
+        s.nuPvY = nuPv.y;
     }
     return s;
 }
@@ -195,6 +231,9 @@ fn nodeSource(node: u32) -> PotSource {
     s.wellM = M / count;
     s.wellQ = s.charge / count;
     s.slot = NEAR_NO_SLOT;
+    s.yukMu = nearAgg(node, AG_YMU) / M;
+    s.nuPvX = nearAgg(node, AG_NUVX);
+    s.nuPvY = nearAgg(node, AG_NUVY);
     return s;
 }
 
@@ -212,6 +251,9 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
     let gravOn = hasToggle0(GRAVITY_BIT);
     let coulOn = hasToggle0(COULOMB_BIT);
     let gmOn = hasToggle0(GRAVITOMAG_BIT);
+    // Yukawa's dressing; with gravity Yukawa keeps scalar Breit for now (pair-force.wgsl)
+    let yukOn = hasToggle0(YUKAWA_BIT) && hasToggle0(RELATIVITY_BIT) && !gravOn;
+    let gy = uniforms.yukawaCoupling;
     let periodic = uniforms.boundaryMode == BOUND_LOOP;
     // On the world-line clock: before the drift one substep back, at its midpoint half, after it now
     let back = select(select(1.0, 0.5, at == AT_MIDPOINT), 0.0, at == AT_LEDGER);
@@ -230,11 +272,13 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
         var obsR = 0.0;
         var obsMQ = vec2(0.0);
         var obsPot = vec2(0.0);
+        var obsMu = 0.0;
         if (alive) {
             obs = carried(idx, at);
             obsR = particleAux[idx].radius;
             obsMQ = vec2(particles[idx].mass, particles[idx].charge);
             obsPot = vec2(potentials[idx].phi, potentials[idx].psi);
+            obsMu = yukawaMuOf(obsMQ.x, particles[idx].baseMass, uniforms.yukawaMu, hasToggle0(HIGGS_BIT));
         }
         let well = at == AT_WEIGHTS && gravOn;
 
@@ -245,6 +289,8 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
         var s2 = vec2(0.0);
         var s4 = vec2(0.0);
         var lt = 0.0;
+        var yy = vec2(0.0);   // Y and the gate's Yv (all but the weights)
+        var dy = vec2(0.0);   // D^Y (the weights and the midpoint)
 
         let numTiles = (count + TILE_SIZE - 1u) / TILE_SIZE;
         for (var t: u32 = 0u; t < numTiles; t++) {
@@ -288,33 +334,36 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                         s4 += s.charge * kr.y * g.xy;
                         lt -= s.angMomentum * kr.y;
                     }
+                    // Yukawa's, at the pair's mean μ within the range cutoff μ̄r < 6
+                    let mu = 0.5 * (obsMu + s.yukMu);
+                    if (yukOn && mu * mu * dot(g.xy, g.xy) < 36.0) {
+                        let ky = kernelYukawa(kr, mu);
+                        if (at != AT_WEIGHTS) { yy += gy * s.mass * vec2(ky.x, yukawaGate(kr.x, mu).x); }
+                        if (pairs) {
+                            let nv = vec2(s.nuPvX, s.nuPvY);
+                            dy += 0.5 * gy * (ky.x * nv - ky.y * dot(g.xy, nv) * g.xy);
+                        }
+                    }
                 }
             }
             workgroupBarrier();
         }
 
-        // Add the lanes' sums, in lane order
-        laneSums[lid.x] = array<f32, 8>(phi, psi, s2.x, s2.y, s4.x, s4.y, lt, 0.0);
-        workgroupBarrier();
-        if (lane == 0u) {
-            var tot = laneSums[localIdx];
-            for (var l = 1u; l < LANES; l++) {
-                let o = laneSums[l * OBSERVERS + localIdx];
-                for (var c = 0u; c < 7u; c++) { tot[c] += o[c]; }
-            }
-            laneSums[localIdx] = tot;
-        }
-        workgroupBarrier();
+        let sums = sumLanes(lid.x, localIdx, lane, array<f32, SUM_WORDS>(
+            phi, psi, s2.x, s2.y, s4.x, s4.y, lt, yy.x, yy.y, dy.x, dy.y, 0.0));
 
         if (alive && lane == 0u) {
-            let sums = laneSums[localIdx];
             // The metric reads Φ and Ψ only where their laws act
             let sPhi = select(0.0, sums[0], gravOn);
             let sPsi = select(0.0, sums[1], gravOn && coulOn);
+            let Y = select(vec2(0.0), vec2(sums[7], sums[8]), yukOn);
+            let DY = select(vec2(0.0), vec2(sums[9], sums[10]), yukOn);
             if (at == AT_LEDGER) {
-                if (sPhi == sPhi && sPsi == sPsi) {
+                if (sPhi == sPhi && sPsi == sPsi && Y.x == Y.x && Y.y == Y.y) {
                     potentials[idx].phi = sPhi;
                     potentials[idx].psi = sPsi;
+                    potentials[idx].yukY = Y.x;
+                    potentials[idx].yukYv = Y.y;
                 }
             } else if (at == AT_WEIGHTS) {
                 // The pairs' share of the weights, at the force time's momentum and field, less
@@ -336,12 +385,39 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                         potentials[idx].pairsLambda = dlk.x;
                     }
                 }
+                if (yukOn && DY.x == DY.x && DY.y == DY.y) {
+                    // Λ = m F′·∂H/∂M and Λv = m G′·∂H/∂ν at the force time's momentum, with
+                    //   ∂H/∂M = F/G_F − 1 + F G (w·D^Y)/G_F³   (h's, and the velocity channel's
+                    //           through ∂v/∂M = −P M/ε³),   ∂H/∂ν = −v·D^Y,   G_F = √(F² + w²);
+                    // a prescribed body has no canonical momentum: its own h's share alone
+                    let pot = potentials[idx];
+                    let m = p.mass;
+                    let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
+                    let fd = yukawaDressF(pot.yukY);
+                    let gd = yukawaDressG(pot.yukYv);
+                    let GF = sqrt(fd.x * fd.x + dot(w, w));
+                    var HM = fd.x / GF - 1.0;
+                    var Hnu = 0.0;
+                    if ((p.flags & FLAG_PRESCRIBED) == 0u) {
+                        HM += fd.x * gd.x * dot(w, DY) / (GF * GF * GF);
+                        Hnu = -dot(w, DY) / GF;
+                    }
+                    let lam = vec3(m * fd.y * HM, m * gd.y * Hnu, fd.x * HM + gd.x * Hnu);
+                    if (lam.x == lam.x && lam.y == lam.y && lam.z == lam.z) {
+                        potentials[idx].yukLam = lam.x;
+                        potentials[idx].yukLamV = lam.y;
+                        potentials[idx].yukSlope = lam.z;
+                    }
+                }
             } else if (at == AT_MIDPOINT) {
-                let D = select(vec2(0.0), vec2(sums[2], sums[3]), gravOn);
-                if (sPhi == sPhi && sPsi == sPsi && D.x == D.x && D.y == D.y) {
+                // The drift's 𝒟/m: gravity's D, or Yukawa's G·D^Y at the midpoint's gate
+                var D = select(vec2(0.0), vec2(sums[2], sums[3]), gravOn);
+                D += yukawaDressG(Y.y).x * DY;
+                if (sPhi == sPhi && sPsi == sPsi && D.x == D.x && D.y == D.y && Y.x == Y.x) {
                     potentials[idx].phiMid = sPhi;
                     potentials[idx].psiMid = sPsi;
                     potentials[idx].drift = D;
+                    potentials[idx].yukYMid = Y.x;
                 }
             } else {
                 let p = particles[idx];
@@ -367,7 +443,10 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 let prescribed = (p.flags & FLAG_PRESCRIBED) != 0u;
                 let w = forceTimeW(p, out.accel, uniforms.kickDt, uniforms.dt);
                 let sn = metricSN(out.phi, out.psi);
-                var v = metricVel(w, sn);
+                out.yukY = Y.x;
+                out.yukYv = Y.y;
+                out.yukYMid = Y.x;
+                var v = metricVelF(w, sn, yukawaDressF(Y.x).x);
                 if (prescribed) { v = flatVel(w); }
                 let lk = select(vec2(0.0), metricWeights(p.mass, p.charge, w, out.phi, out.psi, coulOn), gravOn);
                 out.lambda = lk.x;
@@ -376,7 +455,8 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 out.psiMid = out.psi;
                 out.drift = vec2(0.0);
                 out.pairsLambda = 0.0;
-                let bad = out.phi != out.phi || out.lambda != out.lambda || v.x != v.x || v.y != v.y;
+                let bad = out.phi != out.phi || out.lambda != out.lambda || v.x != v.x || v.y != v.y
+                       || Y.x != Y.x || Y.y != Y.y;
                 if (!bad) {
                     potentials[idx] = out;
                     var d = derived[idx];

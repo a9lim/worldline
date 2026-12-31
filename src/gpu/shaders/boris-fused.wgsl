@@ -62,8 +62,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (t != 0.0) {
             var gamma = 1.0;
             if (relOn) {
-                let sn = metricSN(potentials[idx].phi, potentials[idx].psi);
-                gamma = metricG(vec2(wx, wy), sn) * sn.x * sn.x * sn.x / sn.y;
+                let pot = potentials[idx];
+                let sn = metricSN(pot.phi, pot.psi);
+                gamma = metricGF(vec2(wx, wy), sn, potDressF(pot)) * sn.x * sn.x * sn.x / sn.y;
             }
             omega = 2.0 * abs(t) / gamma;
             t *= dt / gamma;

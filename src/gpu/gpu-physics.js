@@ -42,7 +42,7 @@
 import { PERF } from './gpu-profiler.js';
 import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, MERGE_RESULT_SIZE } from './gpu-buffers.js';
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
-import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT, NEAR_LAYOUT } from './gpu-constants.js';
+import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
 import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
@@ -104,7 +104,7 @@ const _addParticleAuxData = new ArrayBuffer(20);     // PARTICLE_AUX_SIZE
 const _addParticleAuxF32 = new Float32Array(_addParticleAuxData);
 const _addParticleAuxU32 = new Uint32Array(_addParticleAuxData);
 // A new body's potentials: zero, so its first force predicts w by Newton (potentials.wgsl)
-const _zeroPotentials = new Float32Array(12);
+const _zeroPotentials = new Float32Array(POTENTIALS_WORDS);
 const _addParticleColorData = new Uint32Array(1);
 const _addParticleModData = new Float32Array(1);
 const _addParticleClockData = new Float32Array(4);   // τ, ring phase, θ, lapse
@@ -1990,7 +1990,7 @@ export default class GPUPhysics {
         _addParticleAuxF32[3] = 0;            // deathMass
         _addParticleAuxF32[4] = 0;            // deathAngVel
         this.device.queue.writeBuffer(this.buffers.particleAux, idx * PARTICLE_AUX_SIZE, _addParticleAuxData);
-        this.device.queue.writeBuffer(this.buffers.potentials, idx * 48, _zeroPotentials);
+        this.device.queue.writeBuffer(this.buffers.potentials, idx * POTENTIALS_WORDS * 4, _zeroPotentials);
 
         // The ink of its charge (update-colors refreshes it every frame)
         _addParticleColorData[0] = _inkABGR(_addParticleStateF32[5], this._isDarkTheme, this._blackHoleEnabled);
@@ -3203,10 +3203,10 @@ export default class GPUPhysics {
             this._nearStage(encoder, 'lists');
         }
 
-        // Pass 0d: the potentials, under Relativity (potentials.wgsl): each body's Φ and Ψ, the
-        // static force's weights, and the velocity at the force's time, into derived.vel; then,
-        // with gravity, the pairs' share of the weights, from those velocities. The near zone's
-        // tree takes each one's sums for its nodes after it
+        // Pass 0d: the potentials, under Relativity (potentials.wgsl): each body's Φ and Ψ (and
+        // Yukawa's Y), the static force's weights, and the velocity at the force's time, into
+        // derived.vel; then, with gravity or Yukawa, the pairs' share of the weights, from those
+        // velocities. The near zone's tree takes each one's sums for its nodes after it
         if (this._relativityEnabled) {
             const potPass = (label, pipeline) => {
                 const p = encoder.beginComputePass({ label });
@@ -3218,7 +3218,7 @@ export default class GPUPhysics {
             };
             potPass('potentials', p2.potentials.pipeline);
             if (nearTree) this._nearStage(encoder, 'reducePotentials');
-            if (this._gravityEnabled) potPass('potentialsWeights', p2.potentials.weights);
+            if (this._gravityEnabled || this._yukawaEnabled) potPass('potentialsWeights', p2.potentials.weights);
             if (nearTree) this._nearStage(encoder, 'reduceWeights');
         }
 
@@ -3570,7 +3570,7 @@ export default class GPUPhysics {
             this.device.queue.writeBuffer(b.radiationState, 0, _dsRadData,    0, count * RADIATION_STATE_WORDS);  // Float32Array, elements (RADIATION_STATE_WORDS f32 per particle)
             this.device.queue.writeBuffer(b.wlMeta, 0, _dsMetaData, 0, count * WL_META_STRIDE * 4);          // ArrayBuffer, bytes
             this.device.queue.writeBuffer(b.clocks, 0, _dsClockData, 0, count * 4);                            // Float32Array, elements
-            this.device.queue.writeBuffer(b.potentials, 0, new Float32Array(count * 12));                     // zero: each body's first force predicts by Newton
+            this.device.queue.writeBuffer(b.potentials, 0, new Float32Array(count * POTENTIALS_WORDS));                  // zero: each body's first force predicts by Newton
         }
         for (let idx = 0; idx < count; idx++) {
             const pd = particles[idx];

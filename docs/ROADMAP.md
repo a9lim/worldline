@@ -223,7 +223,8 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
         before (bodies in walls are light and fast), at 9–16 time units a second against 15; the
         cosmos opens without bodies, so its opening is unchanged.
       - Open (MODEL.md, Known faults): a contact pass is first order; a mass that moves past
-        ∂E/∂m < 0 is unpaid; scalar Breit's φ-derivatives and the pion's mass aren't derived.
+        ∂E/∂m < 0 is unpaid; scalar Breit's φ-derivatives (Yukawa with gravity under
+        Relativity) and the pion's mass aren't derived.
       - The couplings it left (2026-12-31, DERIVATIONS §5 and §7):
         - Field gravity from one energy, h = ½e^{4Φ}π² + ½|∇φ|² + e^{−2Φ}V in the bodies' Φ: the
           bodies feel Φ_F = G * (2e^{−4Φ}φ̇² − 2e^{−2Φ}V), ρ + 3p where the source was ρ, so walls
@@ -239,6 +240,19 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
           Higgs closure's gravity run 0.084%; the slopes match finite differences of the booked
           energy to 6·10⁻¹⁰ on the CPU and the CPU to 1.7·10⁻⁶ on the GPU; a merge's
           baseMass·ratio(φ) is its mass to 2·10⁻⁷.
+        - Yukawa under Relativity as a Hamiltonian (DERIVATIONS §9): at g = 14 Yukawa is strong
+          in ordinary use and scalar Breit's Lagrangian has no Legendre transform past Y = ⅔. The
+          static energy stays pairwise; the inertia is dressed, M = mF(Y), Chen–Tu–Wang's test
+          body below Y = ½ and C¹ past it; the velocity terms ride on charges gated by Yv, so the
+          drift stays under c. Without gravity it runs (`src/yukawa.js` the CPU copy; the weights
+          pass gives Λ and Λv; the near tree carries ΣΛ, ΣΛv and Σν v; the Higgs's charge is its
+          ∂H/∂m). Oracles: the GPU's force, Λ, drift and ∂H/∂m are the CPU's to 6·10⁻⁶, pairwise
+          and through the tree; 1500 dressed bodies through the near tree within 0.05% of
+          pairwise; an eccentric binary holds H to 3·10⁻³% of its peak |V| at 8 substeps a unit,
+          second order (Breit's swing was 0.35% at any step). Still open: gravity reading the
+          dressed mass (Φ from M, a Y pass before it and a ζ pass after the weights, §9's second
+          half), with it the 1PN massive scalar's gravitating μ²φ² (derivation under way), and
+          merges pricing the Yukawa binding.
    7. **The dilaton's action.** Its clamp, deposit and viscosity are the Higgs's before part 6.
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
       with energy closed at capture once (Paczyński–Wiita already went with part 4), which can

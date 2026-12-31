@@ -47,6 +47,13 @@ struct Potentials {
     psiMid: f32,
     lenseThirring: f32,   // Σ −J g3, the spin's frame dragging of a spoke (clocks.wgsl)
     pairsLambda: f32,     // the pairs' share of λ (pairWeights − ξ), for capture's closure
+    // Yukawa's dressing (Relativity, Yukawa and no gravity; 0 otherwise, which is undressed):
+    yukY: f32,            // Y = g Σ m K_Y and the gate's Yv at the force's time (the ledger's: now)
+    yukYv: f32,
+    yukLam: f32,          // the static force's weights Λ = ∂H/∂Y and Λv = ∂H/∂Yv
+    yukLamV: f32,
+    yukYMid: f32,         // Y at the drift's midpoint, the drift's dressing
+    yukSlope: f32,        // the dressing's share of ∂h/∂m, F·∂H/∂M + G·∂H/∂ν (field-forces.wgsl)
 };
 
 // All force/torque/bField accumulators in one struct (160 bytes per particle).

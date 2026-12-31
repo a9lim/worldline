@@ -16,7 +16,7 @@ import {
     WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
     GPU_SCALAR_GRID, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, PRESCRIBED_CAP,
 } from '../config.js';
-import { WL_STRIDE, WL_META_STRIDE, STATS_LAYOUT, NEAR_LAYOUT } from './gpu-constants.js';
+import { WL_STRIDE, WL_META_STRIDE, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 
 // Quadtree node size in bytes (20 u32 words = 80 bytes, must match tree-build.wgsl)
 const QTNODE_SIZE_BYTES = 80;
@@ -261,8 +261,8 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
 
-    // Each body's potentials under Relativity (potentials.wgsl; the Potentials struct, 48 B)
-    const potentials = storageBuffer('potentials', 48, maxParticles);
+    // Each body's potentials under Relativity (potentials.wgsl; the Potentials struct)
+    const potentials = storageBuffer('potentials', POTENTIALS_WORDS * 4, maxParticles);
 
     // Each slot's state at the end of the last substep, which the next centres its sample on
     // (worldline.wgsl): two vec4 per slot

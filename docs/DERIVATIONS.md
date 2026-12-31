@@ -879,6 +879,20 @@ Strong coupling at the sim's defaults (g = 14, μ₀ = 0.15), Störmer–Verlet 
 - A spawn's w from a requested velocity needs ẋ(P) inverted, as for gravity (MODEL.md, Known
   faults).
 
+### As built (2026-12-31)
+
+Without gravity it runs as written. `src/yukawa.js` is the CPU copy of the shaders' terms, and
+`tests/yukawa.test.mjs` checks it against finite differences of H, past both hinges and in
+contact, with and without the Higgs's μ. `potentials.wgsl`'s main pass sums Y and Yv with Φ and
+dresses the velocity it writes; its weights pass, which now runs under Yukawa as well as gravity,
+sums D^Y and writes Λ, Λv and the dressing's share of ∂h/∂m; the midpoint sums Y, Yv and D^Y for
+the drift's 𝒟/m = G·D^Y at F(Y_mid). `pair-force.wgsl` applies Ξ, the gate's term and ½gν_oν_s∇T,
+reading ν v rather than ν and v apart, so a node of the near tree is Σm, ΣΛ, ΣΛv and Σν v at its
+centre, and adds the pairs' ∂H/∂m for the Higgs. The ledger books m w²/(G_F + F) and the
+velocity charges' pair term at Y now. With gravity on, Yukawa keeps scalar Breit until gravity
+reads M: that needs Y before Φ, so a pass ahead of the main one and another for ζ after the
+weights, and every one of §4's terms on M.
+
 ## 10. Oracles by part
 
 - **3, the compact kernel:** the force is −K′; a softened two-body orbit through contact conserves
@@ -900,6 +914,10 @@ Strong coupling at the sim's defaults (g = 14, μ₀ = 0.15), Störmer–Verlet 
 - **6, the Higgs:** two bodies at rest in a relaxed field feel equal and opposite field forces,
   which holds only when force and source come from one m(φ). With damping, the bath and the quench
   off, the ledger closes. In uniform φ, Yukawa's range is 1/(μ₀√φ).
+- **9, Yukawa's Hamiltonian:** the GPU's force, Λ and Λv, drift and ∂H/∂m against `src/yukawa.js`
+  past the hinges and in contact, pairwise and through the near tree; 1500 dressed bodies through
+  the tree against pairwise; the eccentric binary of `binary.py`, whose swing quarters as the
+  step halves, read through the ledger's lagged sync (MODEL.md, Known faults).
 - **Field gravity:** a binary orbiting through a bump in φ, the Higgs's mass coupling off, keeps
   one energy with the field, measured against the coupling's own swing; with the Higgs, the
   closure's gravity run. The grid's Φ is the direct sheet convolution less its mean.

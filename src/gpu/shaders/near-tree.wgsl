@@ -151,27 +151,35 @@ fn leafSums(j: u32, at: u32) -> array<f32, RED_WORDS> {
     } else if (at == AT_POTENTIALS) {
         let d = derived[j];
         let pot = potentials[j];
+        let nu = m * yukawaDressG(pot.yukYv).x;
         v[0] = m * d.velX;
         v[1] = m * d.velY;
         v[2] = m * pot.phi;
         v[3] = m * pot.psi;
+        v[4] = nu * d.velX;
+        v[5] = nu * d.velY;
     } else if (at == AT_WEIGHTS) {
         let pot = potentials[j];
         v[0] = pot.lambda;
         v[1] = pot.kappa;
+        v[2] = pot.yukLam;
+        v[3] = pot.yukLamV;
     } else {
         // potentials.wgsl's carried() and the midpoint's source velocity: the kicked w in the
-        // force time's field, a prescribed body's flat
+        // force time's field and dressing, a prescribed body's flat
         let pot = potentials[j];
         let w = vec2(p.velWX, p.velWY);
-        let vf = metricVel(w, metricSN(pot.phi, pot.psi));
+        let vf = metricVelF(w, metricSN(pot.phi, pot.psi), potDressF(pot));
         let pv = select(vf, flatVel(w), (p.flags & FLAG_PRESCRIBED) != 0u);
         let x = vec2(p.posX, p.posY) + vf * (0.5 * uniforms.dt);
+        let nu = m * yukawaDressG(pot.yukYv).x;
         v[0] = m;
         v[1] = m * x.x;
         v[2] = m * x.y;
         v[3] = m * pv.x;
         v[4] = m * pv.y;
+        v[5] = nu * pv.x;
+        v[6] = nu * pv.y;
     }
     return v;
 }
@@ -238,9 +246,13 @@ fn reduceNode(i: u32, t: u32, at: u32) {
         stAgg(i, AG_PY, r[1]);
         stAgg(i, AG_PHI, r[2] * invM);
         stAgg(i, AG_PSI, r[3] * invM);
+        stAgg(i, AG_NUVX, r[4]);
+        stAgg(i, AG_NUVY, r[5]);
     } else if (at == AT_WEIGHTS) {
         stAgg(i, AG_LAM, r[0]);
         stAgg(i, AG_KAP, r[1]);
+        stAgg(i, AG_YLAM, r[2]);
+        stAgg(i, AG_YLAMV, r[3]);
     } else {
         let M = r[0];
         stAgg(i, AG_M, M);
@@ -250,6 +262,8 @@ fn reduceNode(i: u32, t: u32, at: u32) {
         }
         stAgg(i, AG_PX, r[3]);
         stAgg(i, AG_PY, r[4]);
+        stAgg(i, AG_NUVX, r[5]);
+        stAgg(i, AG_NUVY, r[6]);
     }
 }
 

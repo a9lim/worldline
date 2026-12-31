@@ -120,10 +120,18 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   a pair takes the mean (μ_a + μ_b)/2, symmetric and exact on a linear profile (DERIVATIONS §6),
   and the cutoff μ̄r < 6 is the pair's; a tree node carries Σmμ (near-zone) or takes the
   observer's μ (Newtonian), and the heatmap's nodes μ₀. The pion's own mass stays μ₀.
-  Under Relativity it adds scalar Breit, the O(v²) terms of massive scalar exchange with the scalar
-  sourced by m/γ (Chen, Tu and Wang 2021), its acceleration terms order-reduced with the two-body
-  Yukawa accelerations: a direct force beside the Hamiltonian, which breaks Newton's third law at
-  O(v²) and holds a pair's energy to its order only.
+  Under Relativity without gravity it is a Hamiltonian (DERIVATIONS §9; `src/yukawa.js` the CPU
+  copy): the static energy stays the pairwise −g m m K_Y; each body's inertia is dressed by the
+  potential it sits in, Y = gΣm_b K_Y, as M = m F(Y), F = 1 − Y (Chen, Tu and Wang's test body,
+  exact for one) up to Y = ½ and ¼/Y past it (C¹, so M never reaches zero), h = √(M² + P²) − M + m;
+  and the pairs' velocity terms −½gν_aν_b[K_Y v_a·v_b − g3_Y (r·v_a)(r·v_b)] ride on charges
+  ν = m G(Yv), gated on Yv = gΣm_b(1 + μ̄ρ)K_Y, which bounds both directions of the coupling, so
+  the drift stays under c and H convex in P however strong Yukawa gets (at g = 14 a unit pair in
+  contact has Y ≈ 5). The force is −∂H/∂x: the static term weighted by the bodies' Λ = ∂H/∂Y and
+  Λv = ∂H/∂Yv, which the potentials' weights pass computes, the gate's term and the velocity
+  terms' gradient. With gravity on as well it keeps scalar Breit (Chen, Tu and Wang 2021's O(v²)
+  terms, order-reduced: a direct force beside the Hamiltonian that breaks Newton's third law at
+  O(v²)) until gravity reads the dressed mass, the second half of §9.
 - **External fields:** uniform g, E and B_z, independent of the force toggles, doing work the ledger
   doesn't book.
 - **Tidal locking** is a phenomenological torque toward synchronous rotation; no conservative
@@ -139,8 +147,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   their creation's light past every point of the domain so no gate applies; each group of 32
   sorted bodies gets one list of leaves and nodes, judged once a substep, and every charge, new
   body and removed one is summed pairwise beside it from its own state. A node is one source: its
-  mass, charge, Σm u, spin, μ and the static weights λ and κ summed, so every term linear in a
-  source is exact up to the node's position; the dipole of what isn't mass-weighted (λ, κ, the
+  mass, charge, Σm u, spin, μ and the static weights λ and κ summed, and for Yukawa's Hamiltonian
+  ΣΛ, ΣΛv and Σν v, so every term linear in a source is exact up to the node's position; the dipole of what isn't mass-weighted (λ, κ, the
   spins) is dropped, O(θ) of terms already of 1PN size; the shared well's coefficients read the
   node's mean Φ and Ψ, and what is quadratic in one source's mass (the well's share of its own
   background, scalar Breit's order-reduced terms, the tidal torque) its mean body, exact when the
@@ -393,9 +401,11 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 ## The ledger
 
 E is rest plus kinetic, spin, each force's conserved energy (T + V; with Relativity, Darwin's
-+(q₁q₂/2r)[v₁·v₂ + (n̂·v₁)(n̂·v₂)] for charges, scalar Breit's for Yukawa, and with Gravity the
-Hamiltonian itself: each body's h − m less Newton's −½mΦ as kinetic, Newton's pair energy and the
-pairs' velocity terms as potential, all at the momenta synced to the positions), the
++(q₁q₂/2r)[v₁·v₂ + (n̂·v₁)(n̂·v₂)] for charges; for Yukawa its Hamiltonian, the dressed bodies'
+m w²/(G_F + F) as kinetic and the static and velocity-charge pair terms as potential, or with
+Gravity scalar Breit's; and with Gravity the Hamiltonian itself: each body's h − m less Newton's
+−½mΦ as kinetic, Newton's pair energy and the pairs' velocity terms as potential, all at the
+momenta synced to the positions), the
 fields' slab energy, and radiated energy (the pools, pending accumulators, and what the pool culls
 remove). Not booked: the external fields' work, damping, the bath and the quench, contact friction,
 walls and despawns, gravity between quanta, photon lensing's recoil, and charge (there is no charge
@@ -423,7 +433,16 @@ drift there means nothing.
   happens, so six bodies at rest 8 from a centre drift +9.9% as their light crosses, then hold.
   DERIVATIONS §3 meters the one-way work as its own column; it doesn't run yet.
 - **A spawn stores w = γv** of the velocity asked for, the flat reading, so near a mass a body
-  launches slower than the drag asked.
+  launches slower than the drag asked, and in a Yukawa well, where its inertia is dressed to
+  M = mF, faster (w/√(F² + w²)).
+- **Yukawa's energy is outside two closures:** a merge (collision.wgsl, capture.wgsl) prices the
+  pair's gravity but not its Yukawa binding or the dressing, so a merge under Yukawa moves the
+  ledger by that pair's share; and under expansion the stretch's work leaves out the dressing's
+  ΣΛ·dY (Relativity and Yukawa without gravity).
+- **The ledger reads a binary's swing about 7× the step's own:** it syncs the stored momentum, half
+  a kick behind, with the last substep's force, taken at the previous positions (a Yukawa binary
+  at 8 substeps a unit reads 2.7·10⁻³% of its peak |V| where the step holds 3.3·10⁻⁴%, oracle
+  §10). The order is right; the measurement's coefficient isn't the dynamics'.
 - Without Relativity nothing caps the speed: a dense Yukawa well drove bodies to about 3c.
 - Within contact the Liénard–Wiechert softening of an accelerating charge is its rest-frame
   distance at the delayed point; Plummer's σ³ of the delayed distance was time-odd at O(v), and
@@ -445,7 +464,9 @@ drift there means nothing.
   - a bounce off a wall moves it by a few hundredths whatever the step: the Hertz wall's energy
     isn't booked and its radius moves with the mass;
   - terms not derived, which a combination with them leaves out: scalar Breit's φ-derivatives
-    and mass slope; and the pion's mass, which stays μ₀;
+    and mass slope (Yukawa with gravity under Relativity; without gravity its Hamiltonian's slope
+    is the Higgs's charge, which a bound body's ∂H/∂m turns negative past Y ≈ 1, where it is held
+    at 0 as above); and the pion's mass, which stays μ₀;
   - with gravity, the step's split between the bodies and the field is first order: each steps
     with the other's state at the substep's start, 0.08% of the Higgs's swing for a binary at
     8 substeps a grid unit.
@@ -466,7 +487,7 @@ ratified 2026-12-30 (roadmap step 3, which records the reasons).
    has its missing cross terms named in its info tip and stays open to experiment; a conservative
    interaction written as a force alone leaves the ledger nothing to book.
 2. **Declared regimes:** gravity, Yukawa and the dipoles become near-zone post-Newtonian
-   (Bažański's Lagrangian and scalar Breit at equal times, gated at creation and removal), with
+   (Bažański's Lagrangian and Yukawa's Hamiltonian at equal times, gated at creation and removal), with
    1PN, magnetism and gravitomagnetism part of Relativity rather than switches of their own, so
    the Newtonian regime is rest-frame order; electromagnetism stays Liénard–Wiechert, the
    fields a slab's Klein–Gordon (the dilaton without the axion's Peccei–Quinn channel, the Higgs setting Yukawa's range), holes

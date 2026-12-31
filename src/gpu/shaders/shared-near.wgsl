@@ -30,6 +30,11 @@ const AG_KAP: u32 = 11u;
 const AG_MU: u32 = 12u;   // Σμ
 const AG_Q: u32 = 13u;    // Σq
 const AG_R: u32 = 14u;    // the largest radius, the kernel's half-width for the node
+// Yukawa's dressing (potentials.wgsl), whose source terms are linear in these:
+const AG_NUVX: u32 = 15u; // Σν v at the force's time; at the midpoint, of the kicked momenta
+const AG_NUVY: u32 = 16u;
+const AG_YLAM: u32 = 17u; // ΣΛ, ΣΛv: the static force's weights
+const AG_YLAMV: u32 = 18u;
 
 fn nearAgg(node: u32, w: u32) -> f32 { return bitcast<f32>(near[NEAR_AGG_AT + node * NEAR_AGG + w]); }
 
