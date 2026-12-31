@@ -381,12 +381,12 @@ const REF_EN = {
 <h3>Coupling to electromagnetism</h3>
 <p>The field multiplies the electromagnetic Lagrangian:</p>
 <p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\bigl(1 + g\\,\\chi\\bigr)\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
-<p>so the fine-structure constant depends on position:</p>
-<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\alpha\\left(1 + g\\,\\chi(\\mathbf{x})\\right)$$</p>
+<p>Rescaled to a canonical field, a charge $e$ couples as $e/\\sqrt{1 + g\\chi}$, so the fine-structure constant depends on position and weakens where $\\chi$ is large:</p>
+<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\frac{\\alpha}{1 + g\\,\\chi(\\mathbf{x})}$$</p>
 <p>In nature every electromagnetic force would then depend on where it acts. Worldline doesn't yet scale the forces between charges (an earlier scaling ran opposite to this Lagrangian); the field acts on each charge through the charge's own self-energy, below.</p>
 
 <h3>Source and gradient force</h3>
-<p>From the $\\chi F^2$ vertex the field is sourced by the local electromagnetic energy. For point charges the dominant part is the Coulomb self-energy ($\\propto q^2$), which bodies deposit by PQS (cubic B-spline) interpolation. The same self-energy, sitting in a varying field, gives the gradient force:</p>
+<p>From the $\\chi F^2$ vertex the field is sourced by the local electromagnetic energy. For point charges the dominant part is the Coulomb self-energy ($\\propto q^2$), which bodies deposit by PQS (cubic B-spline) interpolation. The same self-energy, lower where the coupling is weaker, gives the gradient force toward larger $\\chi$:</p>
 <p>$$\\text{source} = g\\,q^2, \\qquad \\mathbf{F} = +g\\,q^2\\,\\nabla \\chi$$</p>
 <p>The coupling $g = 0.05$ offsets the field's quality factor ($Q = 1/g = 20$). Matter and antimatter couple alike, since $q^2$ doesn't see the sign. Apart from a spinning black hole (below), a neutral body neither sources the field nor feels it.</p>
 
@@ -1101,12 +1101,12 @@ const REF_JA = {
 <h3>電磁気への結合</h3>
 <p>場は電磁気のラグランジアンに掛かります：</p>
 <p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\bigl(1 + g\\,\\chi\\bigr)\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
-<p>そのため微細構造定数が位置に依存します：</p>
-<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\alpha\\left(1 + g\\,\\chi(\\mathbf{x})\\right)$$</p>
+<p>場を正準に規格化し直すと電荷 $e$ は $e/\\sqrt{1 + g\\chi}$ として結合するので、微細構造定数は位置に依存し、$\\chi$ が大きいところで弱まります：</p>
+<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\frac{\\alpha}{1 + g\\,\\chi(\\mathbf{x})}$$</p>
 <p>自然界では、すべての電磁力が働く場所に依存することになります。Worldlineはまだ電荷どうしの力を結合でスケールしていません（以前のスケーリングはこのラグランジアンと逆向きでした）。場は各電荷に、その電荷自身の自己エネルギーを通して働きます（下記）。</p>
 
 <h3>源と勾配力</h3>
-<p>$\\chi F^2$ 頂点から、場は局所的な電磁エネルギーを源とします。点電荷ではクーロン自己エネルギー ($\\propto q^2$) が主で、物体はこれを PQS（三次Bスプライン）補間で堆積します。同じ自己エネルギーが変化する場の中にあることで勾配力が生じます：</p>
+<p>$\\chi F^2$ 頂点から、場は局所的な電磁エネルギーを源とします。点電荷ではクーロン自己エネルギー ($\\propto q^2$) が主で、物体はこれを PQS（三次Bスプライン）補間で堆積します。同じ自己エネルギーは結合が弱いところほど低いので、$\\chi$ の大きい方へ向かう勾配力が生じます：</p>
 <p>$$\\text{源} = g\\,q^2, \\qquad \\mathbf{F} = +g\\,q^2\\,\\nabla \\chi$$</p>
 <p>結合 $g = 0.05$ は場の品質係数 ($Q = 1/g = 20$) を相殺します。$q^2$ は符号を見ないので、物質と反物質は同じように結合します。回転するブラックホール（下記）を除けば、中性の物体は場の源にならず、場を感じることもありません。</p>
 

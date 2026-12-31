@@ -102,7 +102,7 @@ Charge comes in quanta of 0.1. Charges are rounded on creation, and emission, ab
 The Higgs and dilaton fields live on 128 × 128 grids with cubic B-spline deposition and interpolation, clamped to ±2. They step together, one Störmer–Verlet kick–drift–kick per substep, and their sources couple through proper time.
 
 - **Higgs**: a Mexican-hat potential. A body's mass is its base mass times max(|φ|, 0.05), and the field scales the Yukawa range. Its Z₂ symmetry is biased toward the positive vacuum: the field resets there, and its source is positive.
-- **Dilaton**: a quadratic potential. It scales the electromagnetic couplings by 1 + g·χ, so charges source it by g·q² and are pushed along its gradient; matter and antimatter couple alike.
+- **Dilaton**: a quadratic potential, coupled as −¼(1 + gχ)F², so the electromagnetic coupling is α/(1 + gχ). A charge's self-energy is what feels it: charges source it by g·q² and are pushed toward larger χ, matter and antimatter alike. The forces between charges aren't scaled yet.
 
 Both fields carry an ether damping, on by default (2m_H and g·m_χ). It is a friction relative to a preferred frame, and it dissolves self-bound lumps. A numerical viscosity damps modes near the grid scale.
 
