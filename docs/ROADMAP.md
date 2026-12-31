@@ -251,8 +251,9 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
           pairwise; an eccentric binary holds H to 3·10⁻³% of its peak |V| at 8 substeps a unit,
           second order (Breit's swing was 0.35% at any step). Still open: gravity reading the
           dressed mass (Φ from M, a Y pass before it and a ζ pass after the weights, §9's second
-          half), with it the 1PN massive scalar's gravitating μ²φ² (derivation under way), and
-          merges pricing the Yukawa binding.
+          half), with it the massive scalar's gravitating μ²φ² (derived, §9 The scalar's mass term: a
+          bound pair gravitates as its energy, where without it it pulls as if μr|V| heavier;
+          its pass form carries three choices past O(Gg)), and merges pricing the Yukawa binding.
    7. **The dilaton's action.** Its clamp, deposit and viscosity are the Higgs's before part 6.
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
       with energy closed at capture once (Paczyński–Wiita already went with part 4), which can

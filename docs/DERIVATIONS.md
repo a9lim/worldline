@@ -753,14 +753,205 @@ Two alternatives fail:
 The N-body seagull is star-shaped around each body (synthesis). Static gravity couples to a
 massless scalar's field energy through √−g g^{ij}, which is δ^{ij} + O(U²) in isotropic
 coordinates, so the only gravity–scalar vertex at 1PN is the bodies' own (Gemini checked this,
-and that the cubic static vertex vanishes too). For a massive scalar √−g·½μ²φ² does gravitate,
-at the seagull's order, and it is omitted: it isn't a sum the passes can make. Gemini evaluated
-it. Already for two bodies, after the self-energies renormalize the masses, it has the seagull's
-sign and 0.53, 1.6, 4.3 and 11 times its size at μr = 0.5, 1, 2 and 4, mostly the redshift of
-the range in proper distance (∝ μr ln 2μr). A distant third body sees it as the binary's Tolman
-mass, so without it a bound Yukawa pair gravitates as if heavier by μr|V| at 1PN. These are
-Gemini's numbers, not rechecked here. So with a massive scalar the 1PN gravity–scalar sector is
-the massless one; the check at μ = 0.4 confirms that form, not the massive theory.
+and that the cubic static vertex vanishes too). For a massive scalar √−g·½μ²φ² gravitates too,
+at the seagull's order; the next subsection derives it and puts it in the passes' form.
+
+### The scalar's mass term
+
+**The two-body static sector is in print; the N-body form is derived here and checked; the
+bond's exponent, gravity's charge past W = ½ and the clouds' spread are choices.** At O(Gg) the
+massive field's own energy gravitates. Without it a bound Yukawa pair pulls a distant body as if
+it were heavier by μr|V|, which breaks the equivalence principle at 1PN; the seagull alone is the
+massless theory's sector. With μ₀ = 0.15 it is 0.2 of the seagull for a pair of 1 at the edge of
+contact, 1.0 at r = 5 and 2.9 at r = 10, and in crowds about half the seagull, mostly three-body.
+Against the Yukawa bond itself it is μ̄(M_a + M_b)(γ + ln 2μ̄r) far out, of order one for bodies
+of 2–3 at μ̄ = 0.15 though the field is weak there, so the bond takes it as an exponent.
+
+#### What it is
+
+- **One vertex (standard).** The field's action is −(1/8π)∫√−g[g^{μν}∂φ∂φ + μ²φ²]. In isotropic
+  1PN coordinates √−g g^{ij} = δ^{ij} + O(U²), so the gradient term has no 1PN vertex (as for
+  the massless field), while √−g = 1 + 2U gives ΔL = −(μ²/4π)∫Uφ² d³x. Equivalently ½h_μνT^μν =
+  U(ρ + 3p): a static massive field has ρ + 3p = −μ²φ²/4π, a negative active mass, the gradient
+  part's ρ + 3p being zero. So "gravity attracts the field's positive energy" has the sign wrong:
+  the active mass is ρ + 3p, not ρ.
+- **First order is the vertex on the flat-space fields** (Fokker stationarity): with αφ = −Y,
+  ΔH = +(μ²/4πg)∫U Y² d³x > 0, the seagull's sign. The source's √(−g₀₀) in its own action is the
+  seagull, and the field equation's change near the masses enters only at second order. There is
+  no other vertex at this order.
+- **What it does.** The field's range is set in proper distance: it decays as exp(−μ∫(1 + U)dl),
+  so the space gravity stretches between two bodies weakens their Yukawa bond. That is the
+  two-body part's leading μr ln 2μr. A distant body sees the pair's cloud as a negative mass,
+  μr|V| far out, which is the virial piece of the pair's Tolman mass: for a circular pair
+  2T = −(1 + μr)V_Y, and 3T + 2V_grav + (2 + μr)V_Y = E, the seagull supplying the 2.
+
+#### In print
+
+- **Diedrichs, Schmitt and Sagunski 2024** (Phys. Rev. D 110, 104073; arXiv:2311.04274, read in
+  source) give the two-body
+  1PN Lagrangian of exactly this theory by EFT diagrams in momentum space, eq. (64), with
+  8Gq₁q₂ = g m₁m₂: the seagull, their (M₁q₂² + M₂q₁²) term, which is A below, and their q₁q₂M
+  term, which is C below without its γ. App. E shows γ_E present before eq. (66) absorbs it into
+  q_phys, and eq. (65)'s M_phys = M + m_s q²/8πM_Pl² = M + ½gμm² is the cloud's tail below. Their
+  cubic (c₃) and quadratic (p) couplings are zero here.
+- **Hohmann, Järv, Kuusk and Randla 2013** (Phys. Rev. D 88, 084054, erratum 89, 069901;
+  arXiv:1309.0031v2; read in source)
+  give β(r) for a point mass in a general massive scalar-tensor theory, eq. (36). Mapped through
+  the frame change (ω₀ = (1 − 3g)/2g, ω₁ = −1/2g, V₃/V₂ = ½, m_ψ = μ), the test-body energy's U²
+  term is ours with ln μr in place of γ + ln 2μr. The difference, (γ + ln 2)g x e^{−x}U², is a
+  homogeneous e^{−μr}/r piece in their ψ⁽⁴⁾, a point source −8πμ(γ + ln 2)δ³ that their
+  antiderivative picks up without the condition at r = 0 (Gemini, by sympy on their eqs. (31)–(32);
+  the 1/r pole is visible in (32)). It equals a finite shift of the source's scalar charge, the
+  convention DSS make explicit. Two routes here take the regular solution and agree with γ + ln 2x:
+  the field solve's c = b case at x = 2 gives 0.996 of it, where ln x would read 0.41, and the
+  heavy body's exact field below matches it to seven digits.
+- The seagull is KSSV's (above). The three-centre integral, the N-body form and a bound
+  system's Tolman mass under a Yukawa force weren't found in print (a search by Gemini, and the two
+  papers above, which treat binaries and a point source).
+
+#### The integrals (derived here)
+
+ΔH = gμ²Σ_{c,b,b'} m_c m_b m_b' T(c; b, b'), b and b' ordered, 4πT = ∫e^{−μ(s_b + s_b')}/(s_c s_b s_b') d³x.
+
+- **Three centres.** In prolate spheroidal coordinates with foci b and b', e^{−μ(s_b+s_b')}/(s_b s_b')
+  d³x = (R/2)e^{−μRξ} dξ dη dφ, uniform in η and φ: each confocal spheroid carries the charge
+  density of a conducting one, whose potential outside is uniform on spheroids. So T depends on c
+  only through σ = r_cb + r_cb':
+
+      T(σ, R) = [e^{−μR} ln((σ+R)/(σ−R)) + e^{μR}E1(μ(σ+R)) − e^{−μR}E1(μ(σ−R))] / 2μR.
+
+  Its first term is the potential of the cloud's charge (2π/μ)e^{−μR} spread uniformly on the
+  segment; the E1 terms are the near zone, decaying as e^{−μ(σ−R)}. On the segment (σ = R) it is
+  [e^{−μR}(γ + ln 2μR) + e^{μR}E1(2μR)]/2μR. Past the near zone the three-body energy is
+  |V_bb'| μ∫_seg U_c dl.
+- **Self pieces.** b = b' is a shell theorem: T_self(r) = (1 − e^{−2μr})/2μr + E1(2μr). Its tail
+  1/2μr, with the self-seagull at K_Y(0) → −μ, is −½gμm_b²Φ_b = −E_self·Φ_b for E_self = ½gμm²,
+  the field's self-energy gravitating as it should: absorbed into m with the self-energy the sim
+  already drops. c = b = b' is a position-independent constant (log-divergent), absorbed the same
+  way. Under the Higgs, μ_a ∝ √m_a makes both depend on m, which a renormalized m(φ) carries; the
+  sim's m is read as that mass, so neither term appears.
+- **Two bodies** (renormalized), x = μr:
+
+      ΔH₂ = g m₁m₂(m₁ + m₂) B(x)/r²,   B = A + C,
+      A(x) = x²E1(2x) − (x/2)e^{−2x}         (each body's cloud less its tail, in the other's U)
+      C(x) = x[e^{−x}(γ + ln 2x) + e^x E1(2x)]   (c at either end of the pair's cloud)
+
+  B/e^{−x}, the ratio to the seagull, is −0.004, 0.094, 0.53, 1.58, 4.32, 11.1, 18.8 at
+  x = 0.05, 0.2, 0.5, 1, 2, 4, 6; B ≈ −x/2 for small x and changes sign at x = 0.067, where the
+  bodies sit inside each other's clouds.
+- **A heavy body's field, exactly.** With √−g g^{ij} = δ and √−g = 1 + 2M/r, a body's own field is
+  q Γ(1 + k) W_{−k,1/2}(2μr)/r (Whittaker), k = μM, normalised so rφ → q. Its first order in k is
+  −kC(x)/x to seven digits, a third route to C with γ + ln 2x; far out it is e^{−μr}(2μr)^{−k}, the
+  proper-distance log to all orders.
+
+#### For the passes
+
+The three-body sum is N³, but its far part factors per body: summing μR|V|·½(Φ_b + Φ_b'), the
+trapezoid of ∫_seg U_c dl, over pairs gives ½Σ_a m_aZ_a Φ_a, with
+
+    Z_a = g Σ_b m_b μ̄ e^{−μ̄ρ_ab}
+
+beside Y in the same sum. Since Y enters gravity through M = m(1 − Y + …), the term folds into
+gravity's charge:
+
+- **Gravity's charge** is M^g = m F(Y + ½Z), source and test mass, with Φ_a = Σ_b M^g_b K_ab; the
+  inertia stays M = m F(Y). In h_a, (N/S)√(M² + P²/S²) − M + m + (M^g − M)(N/S − 1) + ½M^gΦ. At
+  O(Gg) this is the seagull and ½Σ m_aZ_aΦ_a; a test body's free fall stays universal, since
+  M^g/M depends only on where it is.
+- **The pair remainder**, the two-body part the trapezoid doesn't hold:
+  g(m_a²M^g_b + m_b²M^g_a) K²A(μ̄ρ), and C taken into the bond as an exponent,
+
+      −g m_am_b K_Y (e^{−ε} − 1 + ε_Z),   ε = (M^g_a + M^g_b) K C(μ̄ρ) e^{μ̄ρ},
+      ε_Z = (M^g_a + M^g_b)(μ̄/2)(1 − e^{−κμ̄ρ}),
+
+  ε_Z being the share of C that M^g's ½Z (and the spread) already carry, so that at O(Gg) the pair
+  holds C̃ = C − (x/2)e^{−x}(1 − e^{−κx}). Kept linear, the C part is |V|μ̄(M_a + M_b)(γ + ln 2μ̄r)
+  far out and passes the bond itself once that reaches one: at μ̄ = 0.15 the total pair force turns
+  repulsive for 3 and 3 and for 5 and 0.01 at g = 14 (over r ≈ 12–34), and for 5 and 5 at g = 1,
+  where the field is weak (Gemini found it; `pair_force.py`). The exponent is the proper-distance
+  reading carried to all orders, and against the heavy body's exact field it is within 1.3, 6, 12
+  and 27% at k = 0.15, 0.3, 0.45 and 0.75 (bodies of 1, 2, 3 and 5), its large-r ratio to the exact
+  bond being Γ(1 + k)e^{γk}; the linear form goes negative past k ≈ 0.4, and an exponent of C̃ alone
+  with the far share left linear goes negative at k = 0.75. With it the pair force stays
+  attractive in every case above (least 0.05 of the adopted H's, 5 and 5 at g = 14).
+- **The clouds' spread.** The trapezoid puts each pair's cloud at its ends, so a third body
+  within ~1/μ of an end sees 1/r where the cloud gives a finite value: +6…+14% on the three-body
+  energy at the sim's densities, and 42–45% RMS on its force. Spreading the clouds' cross terms,
+  Σ_{a<b}(δ_aM_b + M_aδ_b)K_ab e^{−κμ̄ρ} with δ = M^g − M ∈ [−M, 0], which at O(Gg) turns each
+  1/r_ac into (1 − e^{−κμ̄r})/r, brings that to +1…+2% and 4% at κ = 3 (+0.2…+0.8% at μ = 0.4,
+  ±0.2% at μ = 1). δ is bounded by M, so the term stays below gravity's own scale in contact at
+  any g (at most 0.017 in the contact clusters below), where its O(Gg) form −½Σ m_aZ_aΨ_a,
+  Ψ_a = Σ_c m_c e^{−κμ̄ρ}K, taken literally passes the rest mass even at g = 1 (−8.9 against
+  Σm = 7.9 for six bodies) and reaches −200 at g = 14.
+- **On the compact kernel** every r is ρ = 1/K: B(μρ)K² is finite and smooth through contact
+  (ρ ≥ h/2.8, dρ/dr = 0 at r = 0), and z = μ̄e^{−μ̄ρ} needs no K.
+- **Order.** Y, Yv and Z in one sum ahead of the main pass (which §9 needs for gravity anyway),
+  then M, ν and M^g; Φ from M^g; the weights pass adds to ∂H/∂M^g the remainder's
+  gΣ_b[m_b²u_A + m_am_b(K²C e^{−ε} − u_Z)] (u_Z = K²(x/2)e^{−x}(1 − e^{−κx})) and the spread's
+  Σ_b M_bq_ab, and to ∂H/∂M the spread's
+  Σ_b(M^g_b − 2M_b)q_ab; then Λ = m[F′(Y)H_M + F′(W)H_{Mg}] and Λ_Z = ½mF′(W)H_{Mg}, W = Y + ½Z.
+  The pair pass adds the remainder and the spread at fixed masses, and Z's chain
+  g(Λ_Z,a m_b + Λ_Z,b m_a)∇z. A node of the near tree then needs Σm², Σm M^g, ΣM^g and ΣΛ_Z
+  (and ΣM, if it lacks it) beside what it sums now.
+- **The mass slope** adds, per pair, the remainder's explicit masses, the Z chain's g z Λ_Z of
+  the other body, and the derivatives of z, u_A, the bond's exponent and q through μ̄ (∂μ̄/∂m_a = μ_a/4m_a under
+  the Higgs) and through the support (R′ = R/3m). `yh_grav.py` has all of it in closed form;
+  `check_grav.py` checks force, velocity and ∂H/∂m against finite differences of H.
+- `capture.wgsl` prices H, so a merge needs these terms in its closure, as with the rest of §9.
+
+#### Numbers (μ₀ = 0.15; every ratio here is free of g, since all of it is O(Gg))
+
+| pair of 1, h = 2 | r = 0 | 1 | 2 | 3 | 5 | 10 | 20 | 40 |
+|---|---|---|---|---|---|---|---|---|
+| μρ | 0.107 | 0.161 | 0.30 | 0.45 | 0.75 | 1.5 | 3.0 | 6.0 |
+| two-body / seagull | 0.018 | 0.057 | 0.21 | 0.44 | 1.0 | 2.9 | 7.5 | 18.8 |
+| far three-body / its seagull share (μρ/2) | 0.054 | 0.080 | 0.15 | 0.23 | 0.38 | 0.75 | 1.5 | 3.0 |
+
+- Crowds of 10–60 bodies of 0.3–2, spacing ≥ 2, in disks of radius 8–25: the term is 0.42–0.59
+  of the seagull, 64–90% of it three-body.
+- A circular pair of 0.005 at μr = 0.9, g = 14, pulling a body 300 away: the adopted H
+  over-gravitates by 0.9985 μr|V|; with the term, −0.003 μr|V|.
+- Contact clusters (3–12 bodies, Y to 64): m(F(Y) − ½Z) goes negative at g = 14 and in two of
+  three clusters at g = 1; ΣM^g is 0.80–0.92 of ΣM.
+- Through contact at g = 14 with gravity (the strong-coupling cases of `strong.py`) the closure is
+  second order in the step as before (3.5×10⁻⁴ → 2.2×10⁻⁵ of peak |V|), drift stays below 0.99c.
+
+#### Choices
+
+- **The bond's exponent.** O(Gg) fixes only its first order; the exponential is the WKB form
+  of the range in proper distance, checked against one exact case (a heavy body and a test
+  charge). Its error grows as Γ(1 + k)e^{γk} − 1, about 0.82k², which a pair-local form can't
+  carry without a guess at the N-body generalisation.
+- **M^g = m F(Y + ½Z)** resums gravity's charge past W = ½ with the inertia's hinge. The O(Gg)
+  term is linear; taken literally it makes a screened cluster's charge negative. Splitting M^g
+  from M is the cost: a body's gravitating and inertial masses differ by the cloud it sits in.
+- **κ = 3** is fitted to crowds at μ = 0.15–1. It has an anchor: setting the spread form at c on
+  b equal to T(R, R) gives κ = 5.2, 3.7, 3.1, 2.4, 1.7, 1.1 at μR = 0.1, 0.3, 0.5, 1, 2, 4 (Gemini),
+  so 3 matches near μR ≈ 0.5. Closer crowds than the sim's do worse (−2.6% at spacing 0.075/μ,
+  against the trapezoid's +40%), and so does c at the end of a long pair (×1.5 at μR = 2, ×2.1 at
+  4, against ×5.1 and ×7.7), where the pair is already e^{−μR} down. κ = ∞ (`kappa=None`) is the
+  bare trapezoid.
+- **μ̄ in every pair factor** (Z, A, C̃, the spread), as §6 does for K_Y: first order in the
+  Higgs's gradient across the pair.
+- **Bare cloud charges, dressed gravitating masses.** The difference is beyond this order; the
+  clouds are sourced by g m, gravity reads M^g, which is the adopted pattern. At Y ≫ 1 this makes
+  the remainder ∝ 1/Y while gravity's own energy goes as 1/Y², so in contact at g = 14 it is
+  50–275 times the screened gravity (Gemini). It is a small fraction ε of the Yukawa bond, which
+  H keeps bare, and that comparison is the one that moves the bodies; dressing the cloud
+  charges (m → M) would scale it with gravity instead.
+- **γ stays in C.** The action's charge g m makes charge exactly proportional to mass; DSS's
+  q_phys would shift each body's charge by γμm-relative amounts.
+
+#### What it isn't
+
+- Static only, which is all of O(Gg) at 1PN; its O(Gg v²) terms are 2PN.
+- At strong coupling, Y ≫ 1, nothing at 1PN controls it: the resummation keeps the charge
+  positive and bounded, not right.
+- The cutoff μ̄r < 6 jumps the resummed bond, g m_am_b K_Y e^{−ε}, smaller than today's jump by
+  e^{−ε}; linear, the remainder alone would have jumped by ≈ 19(m_a + m_b)/r of it.
+- `field_solve.py` holds U fixed, so it checks the field's response and the source's redshift
+  but not the metric's response to the field's stress; that side rests on DSS's diagrams and
+  Hohmann's coupled solution, both of which it matches.
 
 ### Forces, drift and the mass slope
 
@@ -865,8 +1056,9 @@ Strong coupling at the sim's defaults (g = 14, μ₀ = 0.15), Störmer–Verlet 
 - Beyond O(g v²) it is CTW only where that is known: a test body in a static source's field below
   Y = ½, at every speed. The O(g²v²) two-body terms are unknown; the first-order Legendre form
   misses ½AᵀJA; past the hinges F and G are choices. Boost invariance holds through O(g v²).
-- The massive scalar's gravitating μ²φ² is omitted, and past μr ≈ 0.5 it outweighs the seagull
-  that is kept (above).
+- The massive scalar's gravitating μ²φ² is in the pair-local form above; its three-body part
+  carries a fitted spread (κ = 3), and the bond's exponent and gravity's charge are resummations,
+  all choices past O(Gg).
 - At rest ∂E/∂m is Newtonian Yukawa's, so it is negative past Y ≈ 1 (−13 for the equal pair in
   contact), and the Higgs there pushes masses up as it does without Relativity. Making it positive
   needs a nonlinear static sector, whose point-particle form has no unique state at g = 14 (above).
@@ -890,7 +1082,7 @@ the drift's 𝒟/m = G·D^Y at F(Y_mid). `pair-force.wgsl` applies Ξ, the gate'
 reading ν v rather than ν and v apart, so a node of the near tree is Σm, ΣΛ, ΣΛv and Σν v at its
 centre, and adds the pairs' ∂H/∂m for the Higgs. The ledger books m w²/(G_F + F) and the
 velocity charges' pair term at Y now. With gravity on, Yukawa keeps scalar Breit until gravity
-reads M: that needs Y before Φ, so a pass ahead of the main one and another for ζ after the
+reads M (and M^g, with the scalar's mass term): that needs Y before Φ, so a pass ahead of the main one and another for ζ after the
 weights, and every one of §4's terms on M.
 
 ## 10. Oracles by part
@@ -944,6 +1136,16 @@ weights, and every one of §4's terms on M.
 | `derivations/strong.py` | §9: closure, subluminal drift and convexity through contact at g = 14, heavy–light and with gravity |
 | `derivations/convexity.py` | §9: the least eigenvalue of ∂ẋ/∂P for equal pairs to mass 5 (with and without gravity) and the fastest drift beside a moving heavy body, gated on Y and on Yv |
 | `derivations/static_sector.py` | §9: the self-consistent exponential theory against the linear, bare and W trials: exact cases, the error's order in g, pairs' monotonicity and ∂E/∂m at g = 14, random clusters (8 of 240 have no state damped Newton finds) |
+| `derivations/closed_forms.py` | §9: T(σ, R) against 3D Monte Carlo at five placements (within 1.3σ at 2×10⁻⁴), on the segment, the shell and its tail, B assembled from T |
+| `derivations/field_solve.py` | §9: the independent route: the field solved spectrally in a weak static U with Gaussian sources, dE/dλ of the √−g μ² vertex against the closed forms, extrapolated in width: three-body 0.9993–1.0011, c = b 0.996, the shell 0.99 |
+| `derivations/print_compare.py` | §9: Hohmann et al. (36) mapped through the frame change, the difference (γ + ln 2)g x e^{−x} to 10⁻¹⁰; DSS (64)'s A and C terms to 12 digits |
+| `derivations/yh_grav.py` | §9: the reference implementation of the term, a subclass of `yh.py` |
+| `derivations/check_grav.py` | §9: its velocity, force and ∂H/∂m against finite differences of H (g = 14 and 1, overlaps, the Higgs's μ, κ = 3 and ∞, with and without the split); its O(Gg) content → 1 as ε² |
+| `derivations/tolman.py` | §9: a bound pair's pull on a distant body against its energy, without and with the term; gravity's charge in contact clusters, linear and resummed |
+| `derivations/whittaker.py` | §9: a heavy body's exact field in its own 1PN metric: its first order against C (seven digits), and the linear, C̃-only and exponentiated bonds against it at k = 0.15–0.75 |
+| `derivations/pair_force.py` | §9: the static pair force along r for equal and heavy–light pairs at g = 14 and 1, linear against exponentiated, its least ratio to the adopted H's |
+| `derivations/strong_grav.py` | §9: closure (second order in the step), drift below c and gravity's least charge through contact at g = 14 with the term, beside the adopted H |
+| `derivations/sizes.py`, `s2_probe.py`, `force_probe.py` | §9: the sizes at μ₀ = 0.15; the per-body forms' energy and force errors against the exact N-body term |
 | `derivations/triangle.py` | §10: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
 
 Run each with `python3 derivations/<script>` from `docs/`, against the shared venv.
