@@ -34,7 +34,7 @@ struct TileParticle {
     angVel: f32,
     magMoment: f32,
     angMomentum: f32,
-    bodyRadSq: f32,  // pow(mass, 2/3) — true body radius squared (not BH horizon)
+    radius: f32,     // the kernel's half-width: the body's radius, a hole's horizon
     srcIdx: u32,     // global index for signal delay lookup
     kind: u32,       // SRC_NONE, SRC_ALIVE, or SRC_RETIRED (its world line ended at its death)
 };
@@ -73,6 +73,7 @@ struct SourceData {
     accX: f32, accY: f32,      // coordinate acceleration (delayed sources only)
     mass: f32, charge: f32,
     angVel: f32, magMoment: f32, angMomentum: f32,
+    radius: f32,               // the kernel's half-width
     delayed: bool,             // a delayed state: Liénard–Wiechert EM, aberrated static laws
 };
 
@@ -84,7 +85,8 @@ struct ForceAccum {
     gmX: f32, gmY: f32,
     pnX: f32, pnY: f32,
     yukX: f32, yukY: f32,
-    totalX: f32, totalY: f32,
+    tide: f32,                 // Σ|k|·g3 (and its dipole kin) over the pairs: m·ω² of the local dynamics
+    tidalK: f32,               // the tidal torque's stiffness, −∂τ/∂ω (apply-torques.wgsl)
     jerkX: f32, jerkY: f32,
     bz: f32, bgz: f32,
     dbzdx: f32, dbzdy: f32,
@@ -107,13 +109,14 @@ fn bhInvPotential(rawRSq: f32, m: f32, charge: f32, angMomentum: f32) -> f32 {
 
 // ── Accumulate pairwise forces from one source onto the observer ──
 // Modifies accum in-place. All toggle/config params are module-scope or passed explicitly.
+// Every law reads the compact kernel (shared-kernel.wgsl) at the pair's contact distance
+// h = pRadius + src.radius, so each is exact from contact outward.
 fn accumulatePairForce(
     pVelX: f32, pVelY: f32,
     pMass: f32, pCharge: f32, pAngVel: f32,
     pMagMom: f32, pAngMom: f32,
-    pRi5: f32,
+    pRi5: f32, pRadius: f32,
     src: SourceData,
-    softeningSq: f32,
     yukMu: f32, yukCutoffSq: f32,
     gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool,
     onePNOn: bool, yukawaOn: bool, radOn: bool, bhOn: bool,
@@ -124,21 +127,21 @@ fn accumulatePairForce(
     let ry = src.ry;
 
     let rawRSq = rx * rx + ry * ry;
-    let rSq = rawRSq + softeningSq;
-    let invRSq = 1.0 / rSq;
-    let invR = sqrt(invRSq);
-    let invR3 = invR * invRSq;
-    let invR5 = invR3 * invRSq;
+    let rLen = sqrt(rawRSq);
+    let h = pRadius + src.radius;
+    let kr = kernel(rLen, h);          // K, g3 = −K′/r, g5 = −g3′/r
+    let g3 = kr.y;
+    let g5 = kr.z;
 
     // Toy signal-delay aberration for the static laws (not EM, which is Liénard–Wiechert)
     var aberr: f32 = 1.0;
     if (src.delayed) {
-        let nDotV = -(rx * src.velX + ry * src.velY) * invR;
+        let nDotV = -(rx * src.velX + ry * src.velY) / max(rLen, EPSILON);
         let denom = max(1.0 - nDotV, ABERRATION_CLAMP_MIN);
         aberr = min(1.0 / (denom * denom * denom), ABERRATION_CLAMP_MAX);
     }
-    let invR3a = invR3 * aberr;
-    let invR5a = invR5 * aberr;
+    let g3a = g3 * aberr;
+    let g5a = g5 * aberr;
 
     // Relative velocity for jerk computation
     let vrx = src.velX - pVelX;
@@ -148,42 +151,44 @@ fn accumulatePairForce(
     // (v_s × r)_z for the moving-source fields
     let crossSV = src.velX * ry - src.velY * rx;
 
+    // The step rate's g3, at the separation the pair will have when the rate's readback lands
+    // (closing or opening alike, so a pass's steps are symmetric about its closest approach)
+    let rAhead = max(rLen + rDotVr / max(rLen, EPSILON) * uniforms.rateLookahead, 0.0);
+    let g3Ahead = kernel(rAhead, h).y;
+
     // -- Gravity --
     if (gravOn) {
         let k = pMass * src.mass;
-        var fDir = k * invR3a;
-        var pwJerkFactor = 0.0;
+        var fDir = k * g3a;
+        var jRadial = -k * g5a * rDotVr;
         if (bhOn) {
-            let rawR = sqrt(max(rawRSq, EPSILON));
-            let invRawR = 1.0 / rawR;
+            // Paczyński–Wiita among holes, unsoftened
+            let invRawR = 1.0 / max(rLen, EPSILON);
             let invGap = bhInvPotential(rawRSq, src.mass, src.charge, src.angMomentum);
             let pwForceScale = invRawR * invGap * invGap;
             fDir = k * pwForceScale * aberr;
-            pwJerkFactor = pwForceScale * (invRawR * invRawR + 2.0 * invRawR * invGap) * aberr;
+            jRadial = -k * rDotVr * pwForceScale * (invRawR * invRawR + 2.0 * invRawR * invGap) * aberr;
         }
         (*accum).gravX += rx * fDir;
         (*accum).gravY += ry * fDir;
-        (*accum).totalX += rx * fDir;
-        (*accum).totalY += ry * fDir;
+        (*accum).tide += select(k * g3Ahead, abs(fDir), bhOn);
 
         if (radOn) {
-            let jRadial = select(-3.0 * rDotVr * k * invRSq * invR3a,
-                                 -k * rDotVr * pwJerkFactor,
-                                 bhOn);
             (*accum).jerkX += vrx * fDir + rx * jRadial;
             (*accum).jerkY += vry * fDir + ry * jRadial;
         }
 
-        // Tidal locking torque
+        // Tidal locking torque: the orbit's rate (r × v)/r² and the tide's 1/r⁶ on the kernel
         let crossRV = rx * (src.velY - pVelY) - ry * (src.velX - pVelX);
-        let wOrbit = crossRV * invRSq;
+        let wOrbit = crossRV * rLen * g3;
         let dw = pAngVel - wOrbit;
         var coupling = src.mass;
         if (coulOn && pMass > EPSILON) {
             coupling += pCharge * src.charge / pMass;
         }
-        let invR6 = invRSq * invRSq * invRSq;
-        (*accum).tidal -= TIDAL_STRENGTH * coupling * coupling * pRi5 * invR6 * dw;
+        let kTide = TIDAL_STRENGTH * coupling * coupling * pRi5 * g3 * g3;
+        (*accum).tidal -= kTide * dw;
+        (*accum).tidalK += kTide;
     }
 
     // -- Charges: Liénard–Wiechert from a delayed state, else Coulomb and Biot–Savart --
@@ -191,32 +196,33 @@ fn accumulatePairForce(
         let kq = -(pCharge * src.charge);
         if (src.delayed) {
             // E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, with R and n̂
-            // from the delayed position to the observer. Both terms carry σ³, σ = R/√(R² + ε²),
-            // so at β = 0 the field is the softened Coulomb field.
-            let R = sqrt(rawRSq);
+            // from the delayed position to the observer, both terms scaled by the kernel's
+            // enclosed fraction at the rest-frame distance u·R = γRκ: a Lorentz scalar, so a
+            // uniformly moving softened charge's field is its rest-frame field boosted.
+            let R = rLen;
             if (R > EPSILON) {
                 let n = vec2(-rx, -ry) / R;
                 let b = vec2(src.velX, src.velY);
                 let bd = vec2(src.accX, src.accY);
-                let kappa = max(1.0 - dot(n, b), LW_KAPPA_MIN);
+                let kappaRaw = 1.0 - dot(n, b);
+                let kappa = max(kappaRaw, LW_KAPPA_MIN);
                 let k3 = 1.0 / (kappa * kappa * kappa);
-                let sigma = R * invR;
-                let sig3 = sigma * sigma * sigma;
+                let restDist = R * kappaRaw * inverseSqrt(max(1.0 - dot(b, b), 1e-6));
+                let enc = kernelEnclosed(restDist, h);
                 let nb = n - b;
                 let eVel = nb * ((1.0 - dot(b, b)) * k3 / (R * R));
                 let cz = nb.x * bd.y - nb.y * bd.x;
                 let eRad = vec2(n.y, -n.x) * (cz * k3 / R);
-                let E = (eVel + eRad) * (src.charge * sig3);
+                let E = (eVel + eRad) * (src.charge * enc);
                 if (coulOn) {
                     let f = pCharge * E;
                     (*accum).coulX += f.x;
                     (*accum).coulY += f.y;
-                    (*accum).totalX += f.x;
-                    (*accum).totalY += f.y;
+                    (*accum).tide += abs(kq) * g3Ahead;
                     // Jerk for radiation reaction: the static form at the delayed state
                     if (radOn) {
-                        let fDir = kq * invR3;
-                        let jRadial = -3.0 * rDotVr * kq * invRSq * invR3;
+                        let fDir = kq * g3;
+                        let jRadial = -kq * g5 * rDotVr;
                         (*accum).jerkX += vrx * fDir + rx * jRadial;
                         (*accum).jerkY += vry * fDir + ry * jRadial;
                     }
@@ -226,14 +232,13 @@ fn accumulatePairForce(
                 }
             }
         } else if (coulOn) {
-            let fDir = kq * invR3;
+            let fDir = kq * g3;
             (*accum).coulX += rx * fDir;
             (*accum).coulY += ry * fDir;
-            (*accum).totalX += rx * fDir;
-            (*accum).totalY += ry * fDir;
+            (*accum).tide += abs(kq) * g3Ahead;
 
             if (radOn) {
-                let jRadial = -3.0 * rDotVr * kq * invRSq * invR3;
+                let jRadial = -kq * g5 * rDotVr;
                 (*accum).jerkX += vrx * fDir + rx * jRadial;
                 (*accum).jerkY += vry * fDir + ry * jRadial;
             }
@@ -242,96 +247,84 @@ fn accumulatePairForce(
 
     // -- 1PN: EIH remainder, Bažański, scalar Breit (shared-1pn.wgsl) --
     if (onePNOn) {
-        let f = pair1PN(vec2(rx, ry), invR, invRSq,
+        let f = pair1PN(vec2(rx, ry), rLen, kr.x, rLen * g3,
                         vec2(pVelX, pVelY), vec2(src.velX, src.velY),
                         pMass, src.mass, pCharge, src.charge,
                         gmOn, gmOn && coulOn, yukawaOn && rawRSq < yukCutoffSq, relOn,
                         yukMu, uniforms.yukawaCoupling);
         (*accum).pnX += f.x;
         (*accum).pnY += f.y;
-        (*accum).totalX += f.x;
-        (*accum).totalY += f.y;
     }
 
     // -- Magnetic: dipole-dipole force, and Bz from the dipole and (without delay) the moving charge --
     if (magOn) {
-        let fDir = -3.0 * (pMagMom * src.magMoment) * invR5a;
+        // U = μ₁μ₂g3 (μ₁μ₂/r³ outside: aligned dipoles side by side repel)
+        let mm = pMagMom * src.magMoment;
+        let fDir = -mm * g5a;
         (*accum).magX += rx * fDir;
         (*accum).magY += ry * fDir;
-        (*accum).totalX += rx * fDir;
-        (*accum).totalY += ry * fDir;
+        (*accum).tide += abs(fDir);
 
-        // Analytical jerk: F = 3μ₁μ₂·r/r⁵, d/dt(1/r⁵) = -5·rDotVr/r⁷
         if (radOn) {
-            let invR7a = invR5a * invRSq;
-            let jRadial = 15.0 * (pMagMom * src.magMoment) * rDotVr * invR7a;
+            let jRadial = mm * kernelG7(rLen, h) * rDotVr * aberr;
             (*accum).jerkX += vrx * fDir + rx * jRadial;
             (*accum).jerkY += vry * fDir + ry * jRadial;
         }
 
         // Biot–Savart, B = q v_s × R̂/R² with R̂ from source to observer: Bz = −q (v_s × r)_z/r³
-        let BzMoving = -src.charge * crossSV * invR3;
+        let cq = -src.charge;
+        let BzMoving = cq * crossSV * g3;
         if (!src.delayed) { (*accum).bz += BzMoving; }
 
         // Its gradient, for spin-orbit (the static form at the delayed state when delayed)
-        let cq = -src.charge;
-        (*accum).dbzdx += 3.0 * BzMoving * rx * invRSq + cq * src.velY * invR3;
-        (*accum).dbzdy += 3.0 * BzMoving * ry * invRSq - cq * src.velX * invR3;
+        (*accum).dbzdx += cq * (src.velY * g3 + crossSV * g5 * rx);
+        (*accum).dbzdy += cq * (-src.velX * g3 + crossSV * g5 * ry);
 
         // In-plane field of the dipole, −μ/r³. Dipole–dipole forces are the direct term
         // above, so the dipole field adds no gradient for spin-orbit.
-        (*accum).bz -= src.magMoment * invR3;
+        (*accum).bz -= src.magMoment * g3;
     }
 
     // -- Gravitomagnetic (F = 4m v × Bg; parallel mass currents repel) --
     if (gmOn) {
-        let fDir = 3.0 * (pAngMom * src.angMomentum) * invR5a;
+        // U = −L₁L₂g3: aligned spins side by side attract
+        let ll = pAngMom * src.angMomentum;
+        let fDir = ll * g5a;
         (*accum).gmX += rx * fDir;
         (*accum).gmY += ry * fDir;
-        (*accum).totalX += rx * fDir;
-        (*accum).totalY += ry * fDir;
+        (*accum).tide += abs(fDir);
 
-        // Analytical jerk: F = 3L₁L₂·r/r⁵, d/dt(1/r⁵) = -5·rDotVr/r⁷
         if (radOn) {
-            let invR7a = invR5a * invRSq;
-            let jRadial = -15.0 * (pAngMom * src.angMomentum) * rDotVr * invR7a;
+            let jRadial = -ll * kernelG7(rLen, h) * rDotVr * aberr;
             (*accum).jerkX += vrx * fDir + rx * jRadial;
             (*accum).jerkY += vry * fDir + ry * jRadial;
         }
 
         // Moving mass: Bg = −m_s (v_s × R)/R³ = +m_s (v_s × r)_z/r³; 4m v × Bg is EIH's v₁·v₂ sector
-        let BgzMoving = src.mass * crossSV * invR3;
+        let BgzMoving = src.mass * crossSV * g3;
         (*accum).bgz += BgzMoving;
-        (*accum).dbgzdx += 3.0 * BgzMoving * rx * invRSq + src.mass * src.velY * invR3;
-        (*accum).dbgzdy += 3.0 * BgzMoving * ry * invRSq - src.mass * src.velX * invR3;
+        (*accum).dbgzdx += src.mass * (src.velY * g3 + crossSV * g5 * rx);
+        (*accum).dbgzdy += src.mass * (-src.velX * g3 + crossSV * g5 * ry);
 
         // Spin: +J/(2r³) in the plane (prograde orbits feel the repulsion that gives
         // Ω_pro = Ω_K − J/r³); no gradient, as for the EM dipole
-        (*accum).bgz += 0.5 * src.angMomentum * invR3;
+        (*accum).bgz += 0.5 * src.angMomentum * g3;
 
         // Frame-dragging torque: aligns spins toward co-rotation
-        (*accum).frameDrag += 2.0 * src.angMomentum * (src.angVel - pAngVel) * invR3;
+        (*accum).frameDrag += 2.0 * src.angMomentum * (src.angVel - pAngVel) * g3;
     }
 
-    // -- Yukawa --
+    // -- Yukawa: −g m₁m₂ K_Y, e^{−μr}/r outside contact --
     if (yukawaOn && rawRSq < yukCutoffSq) {
-        let r_dist = 1.0 / invR;
-        let mu = yukMu;
-        let muR = mu * r_dist;
-        let expMuR = select(0.0, exp(-muR), muR < 80.0);
-        let yukCoupling = uniforms.yukawaCoupling;
-        let yukInvRa = invR * aberr;
-        let fDir = yukCoupling * pMass * src.mass * expMuR
-                   * (invRSq + mu * invR) * yukInvRa;
+        let ky = kernelYukawa(kr, yukMu);
+        let k = uniforms.yukawaCoupling * pMass * src.mass;
+        let fDir = k * ky.y * aberr;
         (*accum).yukX += rx * fDir;
         (*accum).yukY += ry * fDir;
-        (*accum).totalX += rx * fDir;
-        (*accum).totalY += ry * fDir;
+        (*accum).tide += k * g3Ahead;
 
         if (radOn) {
-            let jRadial = -(3.0 * invRSq + 3.0 * mu * invR + mu * mu)
-                          * rDotVr * yukCoupling * pMass * src.mass
-                          * expMuR * invRSq * yukInvRa;
+            let jRadial = -k * ky.z * rDotVr * aberr;
             (*accum).jerkX += vrx * fDir + rx * jRadial;
             (*accum).jerkY += vry * fDir + ry * jRadial;
         }
@@ -339,7 +332,7 @@ fn accumulatePairForce(
 }
 
 // ── A SourceData from a delayed state ──
-fn makeDelayedSource(ret: DelayedState) -> SourceData {
+fn makeDelayedSource(ret: DelayedState, bhOn: bool) -> SourceData {
     var src: SourceData;
     src.rx = ret.rel.x;
     src.ry = ret.rel.y;
@@ -356,6 +349,7 @@ fn makeDelayedSource(ret: DelayedState) -> SourceData {
     src.angVel = sAngVel;
     src.magMoment = MAG_MOMENT_K * ret.charge * sAngVel * bodyRadSq;
     src.angMomentum = INERTIA_K * ret.mass * ret.angw * bodyRadSq;
+    src.radius = kernelRadius(ret.mass, ret.charge, src.angMomentum, bhOn);
     src.delayed = true;
     return src;
 }
@@ -363,7 +357,7 @@ fn makeDelayedSource(ret: DelayedState) -> SourceData {
 fn accumToArray(a: ForceAccum) -> array<f32, 24> {
     return array<f32, 24>(
         a.gravX, a.gravY, a.coulX, a.coulY, a.magX, a.magY, a.gmX, a.gmY,
-        a.pnX, a.pnY, a.yukX, a.yukY, a.totalX, a.totalY, a.jerkX, a.jerkY,
+        a.pnX, a.pnY, a.yukX, a.yukY, a.tide, a.tidalK, a.jerkX, a.jerkY,
         a.bz, a.bgz, a.dbzdx, a.dbzdy, a.dbgzdx, a.dbgzdy, a.frameDrag, a.tidal);
 }
 
@@ -402,6 +396,7 @@ fn main(
         var pAngMom: f32 = 0.0;
         // Pre-hoisted tidal locking constant: ri5 = mass^(5/3) = bodyRadiusSq^2 * bodyRadius
         var pRi5: f32 = 0.0;
+        var pRadius: f32 = 0.0;
 
         if (alive) {
             let p = particles[idx];
@@ -417,6 +412,7 @@ fn main(
             pAngMom = d.angMomentum;
             let pBodyRSq = d.bodyRSq;
             pRi5 = pBodyRSq * pBodyRSq * sqrt(pBodyRSq);
+            pRadius = particleAux[idx].radius;
         }
 
         let gravOn = hasToggle0(GRAVITY_BIT);
@@ -432,8 +428,6 @@ fn main(
         let domW = uniforms.domainW;
         let domH = uniforms.domainH;
         let topo = uniforms.topologyMode;
-
-        let softeningSq = uniforms.softeningSq;
 
         // Yukawa cutoff: exp(-mu*r) < 0.002 when mu*r > 6
         let yukMu = uniforms.yukawaMu;
@@ -451,7 +445,7 @@ fn main(
         accum.gmX = 0.0; accum.gmY = 0.0;
         accum.pnX = 0.0; accum.pnY = 0.0;
         accum.yukX = 0.0; accum.yukY = 0.0;
-        accum.totalX = 0.0; accum.totalY = 0.0;
+        accum.tide = 0.0; accum.tidalK = 0.0;
         accum.jerkX = 0.0; accum.jerkY = 0.0;
         accum.bz = 0.0; accum.bgz = 0.0;
         accum.dbzdx = 0.0; accum.dbzdy = 0.0;
@@ -493,7 +487,7 @@ fn main(
                 tile[tileIdx].angVel = sd.angVel;
                 tile[tileIdx].magMoment = sd.magMoment;
                 tile[tileIdx].angMomentum = sd.angMomentum;
-                tile[tileIdx].bodyRadSq = sd.bodyRSq;
+                tile[tileIdx].radius = particleAux[tileSrcIdx].radius;
                 tile[tileIdx].srcIdx = tileSrcIdx;
                 tile[tileIdx].kind = select(SRC_NONE, SRC_ALIVE, sp.mass >= EPSILON);
             } else {
@@ -525,7 +519,7 @@ fn main(
                         );
                         if (hint != hintIn) { wlHints[hIdx] = hint; }
                         if (!ret.valid) { continue; }
-                        src = makeDelayedSource(ret);
+                        src = makeDelayedSource(ret, bhOn);
                     } else {
                         var d = vec2(s.posX - pPosX, s.posY - pPosY);
                         if (isPeriodic) { d = fullMinImage(pPosX, pPosY, s.posX, s.posY); }
@@ -540,6 +534,7 @@ fn main(
                         src.angVel = s.angVel;
                         src.magMoment = s.magMoment;
                         src.angMomentum = s.angMomentum;
+                        src.radius = s.radius;
                         src.delayed = false;
                     }
 
@@ -547,8 +542,8 @@ fn main(
                         pVelX, pVelY,
                         pMass, pCharge, pAngVel,
                         pMagMom, pAngMom,
-                        pRi5,
-                        src, softeningSq,
+                        pRi5, pRadius,
+                        src,
                         yukMu, yukCutoffSq,
                         gravOn, coulOn, magOn, gmOn,
                         onePNOn, yukawaOn, radOn,
@@ -585,23 +580,25 @@ fn main(
             af.f2 = vec4(accum.pnX, accum.pnY, 0.0, 0.0);  // spinCurv filled by spin-orbit pass
             af.f3 = vec4(0.0, 0.0, accum.yukX, accum.yukY);   // radiation.xy filled by Phase 4
             af.f4 = vec4(0.0, 0.0, 0.0, 0.0);           // external/higgs filled by later passes
-            af.f5 = vec4(0.0, 0.0, 0.0, 0.0);           // dilaton filled by later passes
+            // dilaton filled by later passes; .w the local dynamical frequency ω² the step resolves
+            let omegaSq = accum.tide / max(pMass, EPSILON);
+            af.f5 = vec4(0.0, 0.0, 0.0, select(omegaSq, 0.0, omegaSq != omegaSq));
             af.torques = vec4(0.0, accum.frameDrag, accum.tidal, 0.0);
             // NaN guard on B-field accumulators — corruption here propagates to Boris rotation + spin-orbit
             af.bFields = vec4(
                 select(accum.bz, 0.0, accum.bz != accum.bz),
                 select(accum.bgz, 0.0, accum.bgz != accum.bgz),
-                0.0, 0.0);  // extBz added by external fields pass
+                0.0,        // extBz added by external fields pass
+                select(accum.tidalK, 0.0, accum.tidalK != accum.tidalK));
             af.bFieldGrads = vec4(
                 select(accum.dbzdx, 0.0, accum.dbzdx != accum.dbzdx),
                 select(accum.dbzdy, 0.0, accum.dbzdy != accum.dbzdy),
                 select(accum.dbgzdx, 0.0, accum.dbgzdx != accum.dbgzdx),
                 select(accum.dbgzdy, 0.0, accum.dbgzdy != accum.dbgzdy));
             // NaN guard on total force and jerk — must happen BEFORE writing to global memory
-            af.totalForce = vec2(
-                select(accum.totalX, 0.0, accum.totalX != accum.totalX),
-                select(accum.totalY, 0.0, accum.totalY != accum.totalY)
-            );
+            let totalX = accum.gravX + accum.coulX + accum.magX + accum.gmX + accum.pnX + accum.yukX;
+            let totalY = accum.gravY + accum.coulY + accum.magY + accum.gmY + accum.pnY + accum.yukY;
+            af.totalForce = vec2(select(totalX, 0.0, totalX != totalX), select(totalY, 0.0, totalY != totalY));
             af.jerk = vec2(
                 select(accum.jerkX, 0.0, accum.jerkX != accum.jerkX),
                 select(accum.jerkY, 0.0, accum.jerkY != accum.jerkY)

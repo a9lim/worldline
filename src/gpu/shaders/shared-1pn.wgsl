@@ -3,9 +3,10 @@
 // on the observer. Shared by pair-force.wgsl, forces-tree.wgsl and onePN.wgsl, so the
 // velocity-Verlet recompute matches the force pass exactly.
 //
-// r is source − observer (image resolved), invR and invRSq its softened 1/r and 1/r²;
-// N = −r/r points from source to observer. Harmonic gauge, order-reduced, equal time;
-// softening the denominators is a modeling prescription.
+// r is source − observer (image resolved), rLen its length, invR and invRSq the compact kernel's
+// K and −K′ (1/r and 1/r² from contact outward); N = −r/r points from source to observer.
+// Harmonic gauge, order-reduced, equal time. Inside contact the kernel bounds the terms but
+// isn't derived for them (step 4 replaces these with the softened Lagrangian).
 //
 //   EIH (Gravitomagnetic + 1PN): the two-body EIH acceleration minus its v₁·v₂ sector,
 //     (4M/r²)[N(v₁·v₂) − v₂(N·v₁)], which the Boris rotation supplies as 4m v × Bg:
@@ -18,14 +19,14 @@
 //   Scalar Breit (Yukawa + 1PN): massive scalar exchange at O(v²), below.
 
 fn pair1PN(
-    r: vec2<f32>, invR: f32, invRSq: f32,
+    r: vec2<f32>, rLen: f32, invR: f32, invRSq: f32,
     vo: vec2<f32>, vs: vec2<f32>,
     m: f32, M: f32, qo: f32, qs: f32,
     eihOn: bool, bazOn: bool, breitOn: bool, relOn: bool,
     yukMu: f32, yukCoupling: f32,   // Higgs-modulated μ; coupling × yukMod pair factor
 ) -> vec2<f32> {
     var f = vec2(0.0);
-    let N = -r * invR;
+    let N = -r / max(rLen, EPSILON);
 
     if (eihOn) {
         let vo2 = dot(vo, vo);
@@ -52,17 +53,17 @@ fn pair1PN(
         // scalar sourced by m/γ (Chen, Tu & Wang 2021, arXiv:2111.00211, Eq. 59); the acceleration terms are
         // order-reduced with the two-body Yukawa accelerations (the H term). n points to the
         // source here. This is the kick correction, d(γv)/dt.
-        let rLen = 1.0 / invR;
-        let muR = yukMu * rLen;
+        let rho = 1.0 / invR;
+        let muR = yukMu * rho;
         let expMuR = select(0.0, exp(-muR), muR < 80.0);
-        let n = r * invR;
+        let n = -N;
         let a = dot(n, vo);
         let b = dot(n, vs);
         let alpha = 1.0 + muR;
         let beta = 0.5 * yukCoupling * m * M * expMuR * invRSq;
         let D = alpha * alpha + alpha + 1.0;
         let f0 = 2.0 * alpha * beta;
-        let H = rLen * f0 * (2.0 / m + (1.0 - alpha) / M);
+        let H = rho * f0 * (2.0 / m + (1.0 - alpha) / M);
         f += beta * (n * (-alpha * dot(vo, vo) - D * b * b + H) + 2.0 * alpha * ((a - b) * vo + b * vs));
     }
 

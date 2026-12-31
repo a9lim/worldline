@@ -42,7 +42,7 @@ import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniform
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
 import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, ONE_PN_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
-import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, SOFTENING, BH_SOFTENING, SOFTENING_SQ, BH_SOFTENING_SQ, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
+import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
 import Cosmology, { SCHEDULE_KEYS, slabVolume } from '../cosmology.js';
 import { GPU_PARAMETER_SLOTS, relativitySectors } from '../physics-contract.js';
@@ -454,9 +454,12 @@ export default class GPUPhysics {
 
         // The step's schedule (update()): the rate the last readback gave, negative until one
         // since the last reset has, and the last substep's length, which a step coarsens from
-        // by at most a factor of two
+        // by at most a factor of two; and the readback's lag in sim time, which each pair's rate
+        // looks ahead by (gpu-backend.js sets it a frame)
         this._stepRate = -1;
         this._lastSub = 0;
+        this._prevSub = 0;               // the last substep's dt as run, 0 while velocities are level
+        this.rateLookahead = 0;
 
         this._ready = false;
     }
@@ -2591,7 +2594,7 @@ export default class GPUPhysics {
         _heatmapUniformF32[1] = viewTop;
         _heatmapUniformF32[2] = cellW;
         _heatmapUniformF32[3] = cellH;
-        _heatmapUniformF32[4] = this._blackHoleEnabled ? BH_SOFTENING_SQ : SOFTENING_SQ; // softeningSq
+        _heatmapUniformF32[4] = 0;                                       // free
         _heatmapUniformF32[5] = this._yukawaCoupling;
         _heatmapUniformF32[6] = this._yukawaMu;
         _heatmapUniformF32[7] = this.gpuTime;
@@ -2848,14 +2851,15 @@ export default class GPUPhysics {
         this._maybeRebaseEpoch();
         writeFrameUniforms(this.device, this.uniformBuffer, {
             dt: dtSub,
+            // A readback's rate is a frame or two old when a step reads it, so each pair asks
+            // for the rate it will need that far ahead (pair-force.wgsl)
+            rateLookahead: Math.max(this.rateLookahead, 2 * dt),
             simTime: this.gpuTime,
             scaleA: this.scaleA,
             hubble: this._frameH,
             domainW: this.domainW,
             domainH: this.domainH,
             speedScale: 1,
-            softening: this._blackHoleEnabled ? BH_SOFTENING : SOFTENING,
-            softeningSq: this._blackHoleEnabled ? BH_SOFTENING_SQ : SOFTENING_SQ,
             toggles0: this._toggles0,
             toggles1: this._toggles1,
             yukawaCoupling: this._yukawaCoupling,
@@ -3050,9 +3054,14 @@ export default class GPUPhysics {
      * @param {number} dtSub - Substep timestep
      */
     _dispatchSubstep(dtSub) {
-        // Write only the 5 substep-varying fields (dt, simTime, aliveCount, particleCount, frameCount)
+        // The substep-varying fields (dt, the kick's span, simTime, aliveCount, particleCount,
+        // frameCount). A velocity is half a substep behind its position, so the kick spans half
+        // the last substep and half this one; a kick of dt would move that offset at every change
+        // of step, an error of F·Δdt/2 that no later step undoes.
+        const kickDt = 0.5 * (this._prevSub + dtSub);
+        this._prevSub = dtSub;
         writeSubstepUniforms(this.device, this.uniformBuffer,
-            dtSub, this.gpuTime, this.aliveCount,
+            dtSub, kickDt, this.gpuTime, this.aliveCount,
             this.aliveCount + this._ghostSlots(), this._frameCount);
 
         const workgroups = Math.ceil(this.aliveCount / 64);
@@ -3547,6 +3556,7 @@ export default class GPUPhysics {
         }
         this._stepRate = -1;
         this._lastSub = 0;
+        this._prevSub = 0;
         this.aliveCount = 0;
         this._treeLatched = false;
         // An emptied store gives its memory back
@@ -3758,7 +3768,7 @@ export default class GPUPhysics {
         _statsUniformU32[8] = FIELD_GRID_RES; // fieldGridRes (GPU_SCALAR_GRID)
         _statsUniformU32[9] = this.boundaryMode;
         _statsUniformU32[10] = this.topologyMode;
-        _statsUniformU32[11] = 0;
+        _statsUniformF32[11] = this._lastSub;   // syncDt
         this.device.queue.writeBuffer(this._statsUniformBuffer, 0, _statsUniformData);
 
         // Rebuild field bind group if needed (field buffers may have been lazily allocated)

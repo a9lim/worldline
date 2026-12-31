@@ -6,8 +6,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 ## Scope
 
 - Units c = G = ħ = 1. State is proper velocity w (linear) and angW (rotational), so nothing
-  outruns light; v = w/γ. A body's radius is ∛m, the source of its moment of inertia
-  I = `INERTIA_K`·m·R², its magnetic moment and its one canonical spin J = I·angW.
+  outruns light; v = w/γ. A body's radius is ∛m (a hole's, its horizon r₊), the source of its
+  moment of inertia I = `INERTIA_K`·m·R², its magnetic moment, its one canonical spin J = I·angW,
+  and the half-width of the kernel its pair laws are softened by.
 - **The planar convention.** The scene is a slice of a 3+1 world, and each model names its
   reduction:
 
@@ -19,14 +20,20 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 - **Three lengths are kept apart:** the slab thickness ℓ (`SHEET_THICKNESS`, 8; comoving
   under expansion) for the fields and grid gravity; the comoving thickness of the cosmological
-  slice; and the softening ε (8, `BH_SOFTENING` 4 in black-hole mode) for particle forces only.
+  slice; and a pair's contact distance h = R_a + R_b, the support of the compact kernel the
+  particle forces are softened by.
   A dimensional label doesn't repair an equation: each reduction needs its own derivation.
 
 ## Forces
 
-- **Gravity** is Newtonian with Plummer softening, F = m₁m₂ r/(r² + ε²)^{3/2}, and the same ρ =
-  √(r² + ε²) in the potential and the lapse, so they agree. ε is a numerical choice, and it is
-  large: at r = 20 the pull is 20% short of Newton's.
+- **The compact kernel** (`shared-kernel.wgsl`, `src/kernel.js`, DERIVATIONS §2): every pair law
+  replaces 1/r by K(r; h), the potential of the GADGET cubic spline with support h = R_a + R_b, so
+  each is exactly its unsoftened law from contact outward and finite inside, where K(0) = 2.8/h.
+  K is C³ at both joints; a force reads g3 = −K′/r (1/r³ outside), a dipole or a jerk g5 = −g3′/r
+  and g7, and a Liénard–Wiechert field the enclosed fraction u³G3. It replaced Plummer's
+  ε = 8 (2026-12-30), which left gravity 20% short of Newton's at r = 20.
+- **Gravity** is Newtonian on the kernel, F = m₁m₂ g3 r, and the same K in the potential and the
+  lapse, so they agree.
 - **Velocity- and spin-dependent forces come with Relativity:** magnetism, gravitomagnetism and
   spin–orbit have no switches of their own (2026-12-30), since they are what Coulomb and Newton
   become in motion. Without Relativity the laws are at rest-frame order, and only the external B_z
@@ -39,11 +46,15 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   spin dipole `Bz = −μ/r³` (aligned dipoles side by side repel, −3μ₁μ₂/r⁴). Spin–orbit applies
   F = μ∇Bz and F = +2L∇Bgz from the moving sources' gradients only, since the dipole–dipole terms
   already carry spin–spin.
-- **Yukawa:** V = −g·m₁m₂ e^{−μρ}/ρ with the softened ρ, the pion mass μ its range.
+- **Yukawa:** V = −g·m₁m₂ K e^{−μρ} with ρ = 1/K (r outside contact), the pion mass μ its range.
 - **External fields:** uniform g, E and B_z, independent of the force toggles, doing work the ledger
   doesn't book.
 - **Tidal locking** is a phenomenological torque toward synchronous rotation; no conservative
-  Hamiltonian gives it, and it has no orbital reaction.
+  Hamiltonian gives it, and it has no orbital reaction. Its stiffness goes as R⁵g3², which inside
+  a kernel's core is thousands of times what Plummer allowed, so it is applied linearly implicit,
+  dω = τ·dt/(I + K·dt), which relaxes at any step; in a crowd of overlapping bodies its spin-up
+  is a visible share of the ledger's drift. An equal and opposite torque on the orbit would make
+  it tidal friction proper, conserving L and losing energy at K(ω − Ω)².
 
 ## Signal delay
 
@@ -64,8 +75,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   round at 3·10⁻⁵, more than a slow body's Δ²a across a segment; a quintic through the positions
   put the acceleration 12% off on the radiation oracle.
 - **Charges act through their Liénard–Wiechert fields**, to all orders in v:
-  E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, both scaled by σ³ with
-  σ = R/√(R² + ε²) so a charge at rest gives softened Coulomb, and κ = 1 − n̂·β floored at
+  E = q[(n̂ − β)(1 − β²)/(κ³R²) + n̂ × ((n̂ − β) × β̇)/(κ³R)], B = n̂ × E, both scaled by the
+  kernel's enclosed fraction at the rest-frame distance γκR, a Lorentz scalar, so a uniformly
+  moving charge's field is its rest-frame kernel field boosted, and κ = 1 − n̂·β floored at
   `LW_KAPPA_MIN` (1/κ³ ≤ 100), which suppresses the forward field of sources above about 0.78c. At
   O(v²) the field about the present position is Darwin's, which is the energy the stats book.
 - **Gravity, Yukawa and the dipole forces** are their static forms at the delayed position times
@@ -83,8 +95,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 ## Clocks and spin
 
-- dτ = dt·√max(0, 1 + 2Φ_N − v²), Φ_N softened like the force: the additive weak-field lapse.
-  Unsoftened it is Schwarzschild's static lapse √(1 − 2M/r), and on a circular orbit it gives
+- dτ = dt·√max(0, 1 + 2Φ_N − v²), Φ_N on the kernel like the force: the additive weak-field
+  lapse. Outside contact it is Schwarzschild's static lapse √(1 − 2M/r), and on a circular orbit it gives
   Schwarzschild's √(1 − 3M/r). Field gravity and Paczyński–Wiita are not in it.
 - The spoke angle is a transported axis: θ advances at the rest-frame rate ω (Ω_H for a hole) plus
   Thomas precession (γ²/(γ + 1))(a × v) from the **non-gravitational** acceleration only (gravity's
@@ -198,15 +210,30 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   grid unit in 2^−s substeps where the state is stiff, one substep over 2^s units where it is
   calm, starting on a multiple of them; at most 64 substeps a unit, 16 units a step, and a 60 Hz
   frame's simulated time at the chosen speed, so slow motion stays smooth.
-- s is the coarsest level with dt·rate ≤ 1. Each body's rate is the largest of √(|a|/ε)/η, its
-  gyrofrequency 2|t|/γ over η, and with Radiation on τ·max(ω², |a|/ε)/η for the reaction's time
+- s is the coarsest level with dt·rate ≤ 1. Each body's rate is the largest of √(|a|/R)/η for
+  its own radius R, its gyrofrequency 2|t|/γ over η, its local dynamical frequency
+  √(Σ|k|·g3/m)/η_tide, and with Radiation on τ·max(ω², |a|/R)/η for the reaction's time
   τ = 2q²/3m, reduced on the GPU (`boris-fused.wgsl`); the fields' is their grid's fastest mode,
-  √(4/Δx² + 4/Δy² + m²)/η. η is 1/4 for bodies and 1 for the fields, and prescribed bodies don't
-  vote. The level refines at once and coarsens one level a step.
-- The bodies' rate reaches the host by readback, a frame or two late, so a run's steps still
-  depend a little on the frame rate: an eccentric binary run to t = 240 lands within 0.007 of
-  itself at 30, 60 and 144 Hz, against 0.095 from a 1/1024-step reference. Until the first readback
-  after a reset a grid unit takes eight substeps.
+  √(4/Δx² + 4/Δy² + m²)/η. η is 1/4 for bodies, 1/10 for the dynamical frequency and 1 for the
+  fields, and prescribed bodies don't vote. The level refines at once and coarsens one level a step.
+- The dynamical frequency is an orbit's ω far out and a core's oscillation inside contact, where
+  the force, and with it the acceleration term, falls to zero just as the speed peaks. Leapfrog's
+  energy swing through a pass goes as (ω·dt)²: at η_tide = 1/10 a head-on pass through a core holds
+  T + V to 1.2% of its kinetic peak and returns to within 0.05%. A dense crowd within contact of its
+  neighbours asks for steps near 1/256, where Plummer let it run at 1/4.
+- The bodies' rate reaches the host by readback, a frame or two late, so each pair's dynamical
+  frequency is read at the separation it will have by then, r + ṙ·(2 frames of simulated time),
+  either way so a pass's steps are symmetric about its closest approach; without the lookahead a
+  pass closing at 1c jumped into a core in one step of 1/4 and lost a quarter of its energy. A run's
+  steps still depend a little on the frame rate: an eccentric binary run to t = 240 lands within
+  0.007 of itself at 30, 60 and 144 Hz, against 0.095 from a 1/1024-step reference. Until the first
+  readback after a reset a grid unit takes eight substeps.
+- **The kick spans the substep's half-steps.** Kick-then-drift leaves a velocity half a substep
+  behind its position, so the kick is F·(dt₋ + dt)/2, half the last substep and half this one; a
+  kick of F·dt moved that offset at every change of step, an O(F·Δdt) error no later step undoes,
+  and changes cluster at close passes. The first substep after a reset kicks dt/2, since velocities
+  given at a time are level with their positions, and the ledger adds half the last kick back
+  (`compute-stats.wgsl`), without which T + V swung by F·v·dt/2 at each pass.
 - A frame runs the whole steps it owes, within a budget of substeps that keeps frames near 60 Hz:
   it shrinks by a fifth when a frame comes late with the previous frame's GPU work unfinished, and
   grows by an eighth when it binds on a frame that came quickly. When it binds, simulated time
@@ -230,14 +257,14 @@ drift there means nothing.
 
 - An equal-mass binary at v = 0.16 loses 80% of its binding energy per orbit, and gravity's toy
   delay makes an inspiral gain energy.
-- With 1PN inside the softening length a planet escapes at once; a dense Yukawa well drove bodies
-  to about 3c.
-- Softening breaks time symmetry in electromagnetism: σ³ of the delayed distance gives an O(v)
-  time-odd force within about 2ε.
+- With 1PN inside contact a planet escapes at once; a dense Yukawa well drove bodies to about 3c.
+- Within contact the Liénard–Wiechert softening of an accelerating charge is its rest-frame
+  distance at the delayed point; Plummer's σ³ of the delayed distance was time-odd at O(v), and
+  the kernel's enclosed fraction at γκR is exact for uniform motion.
 - Inside a horizon Paczyński–Wiita's gap pins and the force plateaus at about 16·m_i m_j; captures
   turn the plateau's work into mass, and that loop is the runaway in crowded black-hole scenes.
-- An encounter that stiffens within a step is integrated at the level chosen before it until the
-  rate's readback arrives, a frame or two later, so a fast flyby's first steps are coarse.
+- An encounter that stiffens faster than its linear lookahead, a pair accelerating hard during
+  the readback's lag, is integrated at the level chosen before it until the rate arrives.
 - A pool full of live quanta drops a multi-product event's products.
 
 ## Aims for new work

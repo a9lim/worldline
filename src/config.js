@@ -47,12 +47,15 @@ export const MAX_SPAN_LEVEL = 4;                // at most 16 grid units a step
 export function stepSpanLevel(speed) {
     return Math.max(0, Math.min(MAX_SPAN_LEVEL, Math.floor(Math.log2(speed / 60 / STEP_GRID) + 1e-9)));
 }
-// The rate's terms, each the inverse of a substep's allowance: √(ε/|a|)·STEP_ETA_ACCEL (the drift
-// of one substep from the acceleration alone stays within ε·η²/2), a gyration's turn of
-// STEP_ETA_TURN rad, radiation reaction's damping τω² to STEP_ETA_DAMP, the fields' fastest
-// mode ω_max to STEP_ETA_FIELD rad (leapfrog is stable below 2)
+// The rate's terms, each the inverse of a substep's allowance: √(R/|a|)·STEP_ETA_ACCEL for a body
+// of radius R (the drift of one substep from the acceleration alone stays within R·η²/2), a gyration's turn of
+// STEP_ETA_TURN rad, the local dynamical frequency √(Σ|k|·g3/m) to STEP_ETA_TIDE rad (passes
+// through a kernel's core, where the acceleration falls to zero as the speed peaks; leapfrog's
+// energy swing through a pass goes as its square), radiation reaction's damping τω² to
+// STEP_ETA_DAMP, the fields' fastest mode ω_max to STEP_ETA_FIELD rad (leapfrog is stable below 2)
 export const STEP_ETA_ACCEL = 0.25;
 export const STEP_ETA_TURN = 0.25;
+export const STEP_ETA_TIDE = 0.1;
 export const STEP_ETA_DAMP = 0.25;
 export const STEP_ETA_FIELD = 1;
 export const SUBSTEP_BUDGET = 32;               // substeps a frame may start with
@@ -65,11 +68,8 @@ export const DEFAULT_SPEED_SCALE = SPEED_OPTIONS[DEFAULT_SPEED_INDEX];
 export const MAX_FRAME_DT = 1 / 16;             // frame delta cap
 
 // ── Lengths ──
-// ε: numerical softening for particle–particle forces only.
-export const SOFTENING = 8;
-export const SOFTENING_SQ = SOFTENING * SOFTENING;
-export const BH_SOFTENING = 4;               // reduced softening for black hole mode
-export const BH_SOFTENING_SQ = BH_SOFTENING * BH_SOFTENING;
+// Particle–particle forces soften by the compact kernel at a pair's contact distance
+// (src/kernel.js), so they have no length of their own.
 // ℓ: sheet thickness, the softening of grid gravity (field energy and particle
 // mass on the field grid). Physical, so black-hole mode does not change it.
 export const SHEET_THICKNESS = 8;

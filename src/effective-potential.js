@@ -2,7 +2,8 @@
 // V_eff(r) = V(r) + L²/(2μr²) for the selected particle vs the most massive other body.
 // Fed from the GPU stats readback; draws curve + current-position marker on a sidebar canvas.
 
-import { TWO_PI, SOFTENING_SQ, BH_SOFTENING_SQ, YUKAWA_COUPLING, BOUND_LOOP, BH_PW_MIN_GAP, blackHoleRadialTerms } from './config.js';
+import { TWO_PI, YUKAWA_COUPLING, BOUND_LOOP, BH_PW_MIN_GAP, blackHoleRadialTerms } from './config.js';
+import { kernel, kernelYukawa, bodyRadius } from './kernel.js';
 import { minImage } from './topology.js';
 import { drawPlotLabels } from './plot-labels.js';
 import { relativitySectors } from './physics-contract.js';
@@ -94,7 +95,8 @@ export default class EffectivePotentialPlot {
         const coul = physics.coulombEnabled;
         const { magnetic: mag, gravitomag: gm } = relativitySectors(physics);
         const yuk = physics.yukawaEnabled;
-        const softSq = physics.blackHoleEnabled ? BH_SOFTENING_SQ : SOFTENING_SQ;
+        // The forces' compact kernel at the pair's contact distance
+        const h = (sel.radius ?? bodyRadius(sel.mass)) + (ref.radius ?? bodyRadius(ref.mass));
 
         // Magnetic/GM moments (cached per-substep in computeAllForces)
         const selMu = sel.magMoment;
@@ -105,7 +107,7 @@ export default class EffectivePotentialPlot {
         // Sample range: 0.5 to 4× current separation (clamped)
         const rMin = physics.blackHoleEnabled
             ? Math.max(ref.radius + BH_PW_MIN_GAP, 0.1)
-            : Math.max(Math.sqrt(softSq) * 0.5, r * 0.1);
+            : Math.max(h * 0.25, r * 0.1);
         const rMax = Math.max(r * 4, rMin * 10);
 
         for (let i = 0; i < N_SAMPLES; i++) {
@@ -113,22 +115,22 @@ export default class EffectivePotentialPlot {
             const ri = rMin + t * (rMax - rMin);
             this._rBuf[i] = ri;
             this._vBuf[i] = this._vEff(ri, sel, ref, mu, Lz, grav, coul, mag, gm, yuk,
-                softSq, selMu, refMu, selL, refL, physics);
+                h, selMu, refMu, selL, refL, physics);
         }
 
         // Current position on curve
         this.currentR = r;
         this.currentV = this._vEff(r, sel, ref, mu, Lz, grav, coul, mag, gm, yuk,
-            softSq, selMu, refMu, selL, refL, physics);
+            h, selMu, refMu, selL, refL, physics);
         this._valid = true;
         this._rMin = rMin;
         this._rMax = rMax;
     }
 
-    _vEff(r, sel, ref, mu, Lz, grav, coul, mag, gm, yuk, softSq, selMu, refMu, selL, refL, physics) {
-        const rEff = Math.sqrt(r * r + softSq);
-        const invR = 1 / rEff;
-        const invR3 = invR * invR * invR;
+    _vEff(r, sel, ref, mu, Lz, grav, coul, mag, gm, yuk, h, selMu, refMu, selL, refL, physics) {
+        const k = kernel(r, h);
+        const invR = k[0];
+        const invR3 = k[1];
 
         let v = 0;
 
@@ -147,14 +149,14 @@ export default class EffectivePotentialPlot {
         // Coulomb: +q₁q₂/r
         if (coul) v += sel.charge * ref.charge * invR;
 
-        // Magnetic dipole: +μ₁μ₂/r³
+        // Magnetic dipole: +μ₁μ₂/r³ (the kernel's g3)
         if (mag) v += selMu * refMu * invR3;
 
         // GM dipole: -L₁L₂/r³
         if (gm) v -= selL * refL * invR3;
 
-        // Yukawa: -g²m₁m₂·exp(-μρ)/ρ, softened as the force is
-        if (yuk) v -= YUKAWA_COUPLING * sel.mass * ref.mass * Math.exp(-physics.yukawaMu * rEff) * invR;
+        // Yukawa: -g m₁m₂ e^{−μr}/r on the kernel, as the force is
+        if (yuk) v -= YUKAWA_COUPLING * sel.mass * ref.mass * kernelYukawa(k, physics.yukawaMu)[0];
 
         return v;
     }

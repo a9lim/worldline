@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 229;
+const SHADER_VERSION = 236;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -34,8 +34,9 @@ async function _ensureSharedCache() {
             fetchShader('shared-relativity.wgsl'),
             fetchShader('shared-worldline.wgsl'),
             fetchShader('shared-1pn.wgsl'),
-        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, onePN]) => {
-            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, onePN };
+            fetchShader('shared-kernel.wgsl'),
+        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, onePN, kernel]) => {
+            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, onePN, kernel };
             return _sharedCache;
         });
     }
@@ -51,7 +52,7 @@ let _cachedTreePrefixKey = null;
 
 /**
  * Build the standard prefix for all shaders: wgslConstants + shared-structs + shared-topology
- * + shared-rng + shared-relativity.
+ * + shared-rng + shared-relativity + shared-kernel.
  * Shared files are fetched once and cached for the lifetime of the page.
  * The concatenated result is also cached per-wgslConstants to avoid repeated string allocations.
  * Exported so callers (e.g. gpu-renderer.js) can build shader modules without re-fetching.
@@ -60,7 +61,7 @@ export async function getSharedPrefix(wgslConstants) {
     if (wgslConstants === _cachedPrefixKey && _cachedPrefix !== null) return _cachedPrefix;
     const c = await _ensureSharedCache();
     _cachedPrefixKey = wgslConstants;
-    _cachedPrefix = wgslConstants + '\n' + c.structs + '\n' + c.topo + '\n' + c.rng + '\n' + c.rel;
+    _cachedPrefix = wgslConstants + '\n' + c.structs + '\n' + c.topo + '\n' + c.rng + '\n' + c.rel + '\n' + c.kernel;
     return _cachedPrefix;
 }
 

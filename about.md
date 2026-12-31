@@ -15,8 +15,10 @@ The scene is a slice of a 3+1-dimensional world. Bodies are 3D point masses conf
 
 The Laws tab sets the model. Five of its ticks are interactions:
 
-- **Gravity** is Newtonian with Plummer softening, F ∝ r/(r² + ε²)^{3/2} with ε = 8, and carries a tidal-locking torque.
-- **Coulomb** is electrostatics, softened in the same way.
+- **Gravity** is Newtonian, and carries a tidal-locking torque.
+- **Coulomb** is electrostatics.
+
+Every pair law is exact from contact outward, where two bodies' radii R = ∛m touch, and finite inside: 1/r becomes the potential of a cubic-spline kernel with support R₁ + R₂, so overlapping bodies pass through each other's cores with smooth, conservative forces.
 - **Yukawa** is a screened attraction e^(−μr)/r, whose quanta are massive pions.
 - **Higgs** and **Dilaton** are scalar fields (see below).
 
@@ -32,9 +34,9 @@ Collisions pass through, merge or bounce. A merge adds rest masses and conserves
 
 ## Integration and resolution
 
-The integrator is a staggered Boris pusher: magnetic and gravitomagnetic forces rotate the velocity, and velocities sit half a kick from positions. The step comes from the state, not the frame: simulated time runs on a grid of 1/16, each unit split into as many as 64 substeps where some body's acceleration over the softening length, its gyration or its radiation reaction is fast, or the fields' grid is stiff, and merged into steps of up to 16 units where nothing is. When the GPU can't keep up, simulated time slows rather than the step growing, and the caption gives the pace. 1PN's velocity-dependent forces get a velocity-Verlet correction. With Relativity off the dynamics are Newtonian and nothing caps the speed; a strong Yukawa well drives bodies past 3c.
+The integrator is a staggered Boris pusher: magnetic and gravitomagnetic forces rotate the velocity, and velocities sit half a kick from positions. The step comes from the state, not the frame: simulated time runs on a grid of 1/16, each unit split into as many as 64 substeps where some body's acceleration over its own radius, its orbit or a pass through another's core, its gyration or its radiation reaction is fast, or the fields' grid is stiff, and merged into steps of up to 16 units where nothing is. A pair's rate looks ahead along its approach by the frame or two its readback takes, and each kick spans half the substep before it and half the one after, so passes through a core keep their energy. When the GPU can't keep up, simulated time slows rather than the step growing, and the caption gives the pace. 1PN's velocity-dependent forces get a velocity-Verlet correction. With Relativity off the dynamics are Newtonian and nothing caps the speed; a strong Yukawa well drives bodies past 3c.
 
-The softening length ε = 8 is large against the default 64 × 64 domain, so close encounters are soft. Behaviour at separations near ε belongs to the softening, not to the force law (black-hole mode uses ε = 4). The analytic checks hold well outside it. With 1PN and Gravitomagnetic on, a weak-field orbit at r ≈ 200 advances its perihelion by Schwarzschild's 6πM/p per revolution, of which special relativity alone supplies πM/p. Inside the softening length the 1PN terms are far outside their range.
+Inside contact the forces belong to the kernel, not to the force law; the analytic checks hold from contact outward. With Relativity and 1PN on, a weak-field orbit at r ≈ 200 advances its perihelion by Schwarzschild's 6πM/p per revolution, of which special relativity alone supplies πM/p. Inside contact the 1PN terms are far outside their range.
 
 ## Signal delay
 
@@ -42,7 +44,7 @@ Every body records its world line: 1024 samples, one every 1/8 time unit, of pos
 
 Charges act through their Liénard–Wiechert fields. A fast charge's field flattens toward its present position, and an accelerating charge radiates a field that falls off as 1/r. The field is regularized and interpolated:
 
-- It is softened by σ³, σ = R/√(R² + ε²), so a charge at rest gives the softened Coulomb field.
+- It is softened by the kernel at the source's rest-frame distance, so a charge at rest gives the kernel's Coulomb field and a uniformly moving one that field boosted.
 - The beaming factor κ = 1 − n̂·β is floored at 1/κ³ ≤ 100, which suppresses the forward field of a source approaching faster than about 0.785c.
 - Between samples the record is one curve: its velocity is the cubic through both ends' velocities and accelerations, its position that velocity's integral, held below c. Each sample's acceleration is the whole change the integrator made to the body's velocity over its substep, spin–orbit and radiation reaction included.
 - Magnetic dipoles keep static fields.
@@ -54,7 +56,7 @@ A body spawned by hand acts on nothing until its light arrives. A removed body k
 
 ## Proper time and the spoke
 
-Every body carries a clock running at dτ/dt = √(1 + 2Φ − v²), with Φ the other bodies' softened Newtonian potential. Field gravity is excluded, and near a hole Φ stays Newtonian. It is the weak-field rate, exact for a free clock, a static clock outside a Schwarzschild mass and a circular Schwarzschild orbit, √(1 − 3M/r). The Measure tab shows the selected body's τ and dτ/dt, and every body's outline is its clock: a heavier arc sweeps it from the top once per 16 units of the body's proper time, so a moving clock, or one deep in a well, visibly lags. Each point of the outline reads the body's own time there, so a moving clock's face is skewed by the same simultaneity that bends its spoke.
+Every body carries a clock running at dτ/dt = √(1 + 2Φ − v²), with Φ the other bodies' Newtonian potential on the kernel. Field gravity is excluded, and near a hole Φ stays Newtonian. It is the weak-field rate, exact for a free clock, a static clock outside a Schwarzschild mass and a circular Schwarzschild orbit, √(1 − 3M/r). The Measure tab shows the selected body's τ and dτ/dt, and every body's outline is its clock: a heavier arc sweeps it from the top once per 16 units of the body's proper time, so a moving clock, or one deep in a well, visibly lags. Each point of the outline reads the body's own time there, so a moving clock's face is skewed by the same simultaneity that bends its spoke.
 
 Pion decay, Hawking evaporation, Schwinger discharge and superradiance run on dt/γ: kinematic dilation only, without the gravitational lapse. So a neutral pion beam at γ = 5 travels five times as far before half of it decays, and a hole at γ = 2 takes twice the lab time to evaporate. Emission happens in the emitter's rest frame and is boosted into the lab with its recoil.
 
@@ -175,8 +177,8 @@ So the drift is not just numerical error. Only Newtonian gravity and Coulomb, su
 
 - the work done by the gravitational signal-delay toy;
 - electric-field energy in transit, and mutual radiation without photons;
-- missing three-body EIH terms, and σ³ softening's mismatch with the Darwin energy;
-- spin energy lost to tidal torques;
+- missing three-body EIH terms, and the Liénard–Wiechert softening's mismatch with the Darwin energy inside contact;
+- spin energy that tidal torques add or remove, which a crowd of overlapping bodies makes large;
 - merger losses with no scalar field on;
 - the kinetic energy of Schwinger and shedding leptons;
 - field damping, grid viscosity, and the work of the quench and heat bath;
@@ -189,7 +191,7 @@ So the drift is not just numerical error. Only Newtonian gravity and Coulomb, su
 
 The domain has a fixed size, 64 × 64 in the lab and 128 × 128 in the cosmos, and the window is a camera onto it. Its edges are open, a wall, or glued into a torus, Klein bottle or RP², each drawn as its identification diagram on the World tab; Klein and RP² crossings mirror velocity, spin and spoke. Forces use minimum-image displacements.
 
-Worldline is for seeing effects one or a few at a time. Its analytic checks run against the same GPU code, in their own regimes, in the repository's `tests/physics-validation.html`. Several gravities coexist without defining one spacetime: the clocks' lapse, the fields' metric, the holes' pseudo-potential, the thin lens and FRW. Their combinations are not certified, and nothing inside the softening length is.
+Worldline is for seeing effects one or a few at a time. Its analytic checks run against the same GPU code, in their own regimes, in the repository's `tests/physics-validation.html`. Several gravities coexist without defining one spacetime: the clocks' lapse, the fields' metric, the holes' pseudo-potential, the thin lens and FRW. Their combinations are not certified, and nothing inside contact is.
 
 WebGPU runs and draws everything. There is no CPU fallback, and browsers without WebGPU see a notice. Forces are summed pairwise, or, once an open Newtonian scene passes 1536 bodies, through a Barnes–Hut quadtree that the GPU builds every substep from sorted Morton codes, so the same positions always give the same tree. The choice is automatic and seamless: the tree's opening angle starts at 0.1, where its forces differ from the pairwise sum by about 0.01%, and grows with the count to 0.5 at 4096 bodies; it stays on until the count falls under 1152; periodic domains and Relativity always sum every pair; and the Measure tab says which method is in use. The world-line store grows with the number of bodies. Saves record the domain, each body's proper time and spoke angle, the laws and the parameters, but not fields, quanta or world lines. A lost GPU device is recreated and restored from the latest auto-save, and all state stays in the browser.
 

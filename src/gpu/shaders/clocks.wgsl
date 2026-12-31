@@ -54,7 +54,7 @@ fn advanceClocks(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id)
     var lenseThirring = 0.0;
     if (ok && relOn && gravOn) {
         let gmOn = (u.toggles0 & GRAVITOMAG_BIT) != 0u;
-        let soft2 = select(SOFTENING_SQ, BH_SOFTENING_SQ, bhOn);
+        let rI = sqrt(derived[i].radiusSq);
         let periodic = u.boundaryMode == BOUND_LOOP;
         for (var j = lane; j < u.aliveCount; j += CLOCK_LANES) {
             if (j == i) { continue; }
@@ -64,9 +64,10 @@ fn advanceClocks(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id)
             if (periodic) {
                 dr = fullMinImageP(p.posX, p.posY, pj.posX, pj.posY, u.domainW, u.domainH, u.topologyMode);
             }
-            let invR = inverseSqrt(dot(dr, dr) + soft2);
-            phi -= pj.mass * invR;
-            if (gmOn) { lenseThirring -= derived[j].angMomentum * invR * invR * invR; }
+            // The force's kernel at the pair's contact distance
+            let kr = kernel(length(dr), rI + sqrt(derived[j].radiusSq));
+            phi -= pj.mass * kr.x;
+            if (gmOn) { lenseThirring -= derived[j].angMomentum * kr.y; }
         }
     }
     shPhi[lid.x] = phi;

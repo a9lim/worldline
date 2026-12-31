@@ -565,8 +565,8 @@ export function writeFrameUniforms(device, buffer, params) {
     f[2] = params.domainW || 1;
     f[3] = params.domainH || 1;
     f[4] = params.speedScale || 1;
-    f[5] = params.softening || 8;
-    f[6] = params.softeningSq || 64;
+    f[5] = params.rateLookahead || 0;
+    f[6] = params.dt || 0;           // kickDt, rewritten per substep
     u[7] = params.toggles0 || 0;     // toggle bitfield 0
     u[8] = params.toggles1 || 0;     // toggle bitfield 1
     f[9] = params.yukawaCoupling || 14;
@@ -608,6 +608,7 @@ const _substepU32 = new Uint32Array(1);
 // Byte offsets of substep-varying fields within SimUniforms (index * 4)
 export const UNIFORM_DT_OFFSET = 0;    // f[0]
 const UNIFORM_SIMTIME_OFFSET = 4;      // f[1]
+const UNIFORM_KICK_OFFSET = 24;        // f[6]
 const UNIFORM_ALIVE_OFFSET = 68;       // u[17]
 const UNIFORM_PCOUNT_OFFSET = 120;     // u[30]
 const UNIFORM_FRAME_OFFSET = 128;      // u[32]
@@ -617,9 +618,11 @@ export const UNIFORM_RADIUS_MAX_OFFSET = 140;   // f[35], filled on the GPU (cop
  * Write only the 5 substep-varying fields at their byte offsets within the
  * existing SimUniforms buffer. Avoids re-uploading the full 256 bytes per substep.
  */
-export function writeSubstepUniforms(device, buffer, dt, simTime, aliveCount, particleCount, frameCount) {
+export function writeSubstepUniforms(device, buffer, dt, kickDt, simTime, aliveCount, particleCount, frameCount) {
     _substepF32[0] = dt;
     device.queue.writeBuffer(buffer, UNIFORM_DT_OFFSET, _substepF32);
+    _substepF32[0] = kickDt;
+    device.queue.writeBuffer(buffer, UNIFORM_KICK_OFFSET, _substepF32);
     _substepF32[0] = simTime;
     device.queue.writeBuffer(buffer, UNIFORM_SIMTIME_OFFSET, _substepF32);
     _substepU32[0] = aliveCount;

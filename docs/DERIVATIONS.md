@@ -288,7 +288,7 @@ stays. At capture the merged body takes the pair's canonical energy and momentum
   search's silence doesn't prove absence.
 
 **In the plan.** Its 1PN truncation is §1, so part 4's near-zone gravity runs it from the start
-(a9, 2026-12-31). Part 8 becomes a capture rule rather than a new force, and Paczyński–Wiita and its
+(a9, 2026-12-30). Part 8 becomes a capture rule rather than a new force, and Paczyński–Wiita and its
 shifted radii go. It costs a square root and two per-body scalars more than EIH.
 
 ## 5. The Higgs action

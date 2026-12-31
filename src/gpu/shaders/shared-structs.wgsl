@@ -41,9 +41,9 @@ struct AllForces {
     f2: vec4<f32>,          // f1pn.xy, spinCurv.xy
     f3: vec4<f32>,          // radiation.xy, yukawa.xy
     f4: vec4<f32>,          // external.xy, higgs.xy
-    f5: vec4<f32>,          // dilaton.xy, torqueSuperradiance, pad
+    f5: vec4<f32>,          // dilaton.xy, torqueSuperradiance, the local dynamical ω² (the step's rate)
     torques: vec4<f32>,     // spinOrbit, frameDrag, tidal, contact
-    bFields: vec4<f32>,     // Bz, Bgz, extBz, pad
+    bFields: vec4<f32>,     // Bz, Bgz, extBz, the tidal torque's stiffness −∂τ/∂ω
     bFieldGrads: vec4<f32>, // dBzdx, dBzdy, dBgzdx, dBgzdy
     totalForce: vec2<f32>,
     jerk: vec2<f32>,
@@ -84,8 +84,8 @@ struct SimUniforms {
     domainW: f32,
     domainH: f32,
     speedScale: f32,
-    softening: f32,
-    softeningSq: f32,
+    rateLookahead: f32,  // how far ahead a pair's step rate looks: the rate's readback lag
+    kickDt: f32,         // the kick's span, (last dt + dt)/2: a velocity sits half a substep behind
     toggles0: u32,
     toggles1: u32,
     yukawaCoupling: f32,

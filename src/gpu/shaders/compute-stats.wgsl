@@ -26,7 +26,7 @@
 //   STATS_PE_PART + 8g:     pe, peScale, darwinE, darwinPx, darwinPy
 //   STATS_FIELD_PART + 4g:  higgsE, dilatonE, fieldMomX, fieldMomY
 //
-// Constants from wgslConstants: INERTIA_K, SOFTENING_SQ, BH_SOFTENING_SQ, YUKAWA_COUPLING,
+// Constants from wgslConstants: INERTIA_K, YUKAWA_COUPLING,
 //   FLAG_ALIVE, FLAG_ANTIMATTER, ONE_PN_BIT, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT,
 //   GRAVITOMAG_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, BLACK_HOLE_BIT, DILATON_COUPLING,
 //   OBSERVERS_PER_GROUP, STATS_*
@@ -43,7 +43,7 @@ struct StatsUniforms {
     fieldGridRes: u32,
     boundaryMode: u32,   // BOUND_DESPAWN/BOUND_BOUNCE/BOUND_LOOP
     topologyMode: u32,   // TOPO_TORUS/TOPO_KLEIN/TOPO_RP2
-    _pad3: u32,          // 48
+    syncDt: f32,         // 48: the last substep's dt, 0 before the first
 };
 
 // Struct definitions (ParticleState, ParticleDerived, AllForces) provided by shared-structs.wgsl.
@@ -219,15 +219,23 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
             alive = true;
             let d = derived[i];
             let m = p.mass;
+            // The kick precedes the drift, so a stored velocity is half a kick behind its position;
+            // half of the last kick brings it level, without which T + V swings by F·v·dt/2 at
+            // every close pass. The 1PN part is already level (its velocity-Verlet correction), and
+            // a prescribed body's velocity is its curve's.
+            var fSync = forces[i].totalForce;
+            if (toggle(ONE_PN_BIT)) { fSync -= forces[i].f2.xy; }
+            if ((p.flags & FLAG_PRESCRIBED) != 0u) { fSync = vec2(0.0); }
+            let w = vec2(p.velWX, p.velWY) + fSync * (0.5 * params.syncDt / m);
             if (relOn) {
-                let wSq = p.velWX * p.velWX + p.velWY * p.velWY;
+                let wSq = dot(w, w);
                 let gamma = sqrt(1.0 + wSq);
                 kin.x = wSq / (gamma + 1.0) * m;
                 let srSq = p.angW * p.angW * d.bodyRSq;
                 let gammaRot = sqrt(1.0 + srSq);
                 kin.y = INERTIA_K * m * srSq / (gammaRot + 1.0);
             } else {
-                let vSq = d.velX * d.velX + d.velY * d.velY;
+                let vSq = dot(w, w);
                 kin.x = 0.5 * m * vSq;
                 if (eihKinetic) { kin.x += 0.375 * m * vSq * vSq; }
                 kin.y = 0.5 * INERTIA_K * m * d.bodyRSq * d.angVel * d.angVel;
@@ -235,8 +243,8 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
             // A hole's mass is its whole energy, its rotation included (Kerr), so its spin
             // adds no kinetic energy of its own
             if (holes) { kin.y = 0.0; }
-            kin.z = m * p.velWX;
-            kin.w = m * p.velWY;
+            kin.z = m * w.x;
+            kin.w = m * w.y;
             mom = vec4(m, m * p.posX, m * p.posY, INERTIA_K * m * d.bodyRSq * p.angW);
             pos = vec2(p.posX, p.posY);
             if (pfiOn) {
@@ -282,7 +290,7 @@ const PE_TILE: u32 = 128u;   // at most PE_WG
 struct PEBody {
     posX: f32, posY: f32, mass: f32, charge: f32,
     velX: f32, velY: f32, angVel: f32, angMomentum: f32,
-    magMoment: f32,
+    magMoment: f32, radius: f32,
     alive: u32,
 };
 
@@ -299,6 +307,7 @@ fn loadPEBody(i: u32, n: u32) -> PEBody {
     b.velX = d.velX;          b.velY = d.velY;
     b.angVel = d.angVel;      b.angMomentum = d.angMomentum;
     b.magMoment = d.magMoment;
+    b.radius = sqrt(d.radiusSq);
     b.alive = 1u;
     return b;
 }
@@ -313,7 +322,6 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
     let onePNOn = toggle(ONE_PN_BIT);
     let yukOn = toggle(YUKAWA_BIT);
     let bhOn = toggle(BLACK_HOLE_BIT);
-    let softeningSq = select(SOFTENING_SQ, BH_SOFTENING_SQ, bhOn);
     let yukMu = params.yukawaMu;
 
     let relOn = toggle(RELATIVITY_BIT);
@@ -358,14 +366,17 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                 dx = mi.x; dy = mi.y;
             }
             let rawRSq = dx * dx + dy * dy;
-            let rSq = rawRSq + softeningSq;
-            let invR = 1.0 / sqrt(rSq);
-            let r = rSq * invR; // = sqrt(rSq)
-            let invR3 = invR * invR * invR;
-            let rx = dx * invR;
-            let ry = dy * invR;
-            // d·∂/∂d of a (d² + ε²)^(−n/2) potential is −n·V·d²/(d² + ε²)
-            let stretch = rawRSq * invR * invR;
+            let d = sqrt(rawRSq);
+            // The compact kernel at the pair's contact distance (shared-kernel.wgsl)
+            let kr = kernel(d, pi.radius + pj.radius);
+            let K = kr.x;
+            let d2g3 = rawRSq * kr.y;          // −dK′: 1/d outside contact
+            let d4g5 = rawRSq * rawRSq * kr.z; // 3/d outside
+            let invD = 1.0 / max(d, EPSILON);
+            let rx = dx * invD;
+            let ry = dy * invD;
+            // Under a uniform stretch the potentials change by d·∂V/∂d: d·K′ = −d²g3, and
+            // d·∂(d²g3)/∂d = 2d²g3 − d⁴g5 for the (n·v)(n·v) kernel −dK′
 
             // Gravity PE
             if (gravOn) {
@@ -373,101 +384,104 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                     let invPi = bhInvPotential(rawRSq, pi.mass, pi.charge, pi.angMomentum);
                     let invPj = bhInvPotential(rawRSq, pj.mass, pj.charge, pj.angMomentum);
                     pe -= 0.5 * pi.mass * pj.mass * (invPi + invPj);
-                    peScale += 0.5 * pi.mass * pj.mass * (invPi + invPj) * stretch;
+                    peScale += 0.5 * pi.mass * pj.mass * d * (invPi * invPi + invPj * invPj);
                 } else {
-                    pe -= pi.mass * pj.mass * invR;
-                    peScale += pi.mass * pj.mass * invR * stretch;
+                    pe -= pi.mass * pj.mass * K;
+                    peScale += pi.mass * pj.mass * d2g3;
                 }
             }
 
             // Coulomb PE
             if (coulOn) {
-                let v = pi.charge * pj.charge * invR;
-                pe += v;
-                peScale -= v * stretch;
+                let qq = pi.charge * pj.charge;
+                pe += qq * K;
+                peScale -= qq * d2g3;
             }
 
-            // Magnetic dipole PE
+            // Magnetic dipole PE, μ₁μ₂g3
             if (magOn) {
-                let v = pi.magMoment * pj.magMoment * invR3;
-                pe += v;
-                peScale -= 3.0 * v * stretch;
+                let mm = pi.magMoment * pj.magMoment;
+                pe += mm * kr.y;
+                peScale -= mm * rawRSq * kr.z;
             }
 
-            // GM dipole PE
+            // GM dipole PE, −L₁L₂g3
             if (gmOn) {
-                let v = -pi.angMomentum * pj.angMomentum * invR3;
-                pe += v;
-                peScale -= 3.0 * v * stretch;
+                let ll = pi.angMomentum * pj.angMomentum;
+                pe -= ll * kr.y;
+                peScale += ll * rawRSq * kr.z;
             }
 
             // ─── Velocity-dependent energies ───
             // Each is the conserved energy of the force as applied, E = Σ v·∂L/∂v − L of its
             // Lagrangian: a term of degree 2 in the velocities enters as +L, a static one as −L.
             // The magnetic and gravitomagnetic Lorentz forces do no work, so without Relativity
-            // or 1PN the energy is T + V alone. n̂ = r/r with the forces' softened r.
+            // or 1PN the energy is T + V alone. Each takes K and −dK′ (DERIVATIONS §2: boost
+            // consistency puts −rK′ where 1/r multiplies (n·v)(n·v)), and each v² factor stretches
+            // as a⁻², hence the −2·e2.
             let viSq = pi.velX * pi.velX + pi.velY * pi.velY;
             let vjSq = pj.velX * pj.velX + pj.velY * pj.velY;
             let viDotVj = pi.velX * pj.velX + pi.velY * pj.velY;
             let viDotN = pi.velX * rx + pi.velY * ry;
             let vjDotN = pj.velX * rx + pj.velY * ry;
+            let nn = viDotN * vjDotN;
+            let dsNN = 2.0 * d2g3 - d4g5;
 
             // Darwin (Relativity + Coulomb): Liénard–Wiechert's field about the present position
-            // is Darwin's to O(v²), so E = T + V + L_D with L_D = (q₁q₂/2r)[v₁·v₂ + (n̂·v₁)(n̂·v₂)],
-            // whether or not the bodies feel B (it does no work, and the induction field's
-            // source-acceleration terms cancel in dE/dt identically). The field momentum
-            // q₁A₂(x₁) + q₂A₁(x₂) goes with it.
+            // is Darwin's to O(v²), so E = T + V + L_D with
+            // L_D = (q₁q₂/2)[K v₁·v₂ − dK′(n̂·v₁)(n̂·v₂)], whether or not the bodies feel B (it
+            // does no work, and the induction field's source-acceleration terms cancel in dE/dt
+            // identically). The field momentum q₁A₂(x₁) + q₂A₁(x₂) goes with it.
             if (darwinOn) {
-                let qqInvR = pi.charge * pj.charge * invR;
-                let e2 = 0.5 * qqInvR * (viDotVj + viDotN * vjDotN);
+                let hq = 0.5 * pi.charge * pj.charge;
+                let e2 = hq * (K * viDotVj + d2g3 * nn);
                 darwinE += e2;
-                peScale -= (stretch + 2.0) * e2;
+                peScale += hq * (-d2g3 * viDotVj + dsNN * nn) - 2.0 * e2;
                 let sumVx = pi.velX + pj.velX;
                 let sumVy = pi.velY + pj.velY;
                 let svDotN = sumVx * rx + sumVy * ry;
-                darwinPx += 0.5 * qqInvR * (sumVx + rx * svDotN);
-                darwinPy += 0.5 * qqInvR * (sumVy + ry * svDotN);
+                darwinPx += hq * (K * sumVx + d2g3 * rx * svDotN);
+                darwinPy += hq * (K * sumVy + d2g3 * ry * svDotN);
             }
 
             // EIH (Gravitomagnetic + 1PN): Newton, the 4m v × Bg rotation and shared-1pn.wgsl's
             // remainder are harmonic-gauge EIH together, whose energy is
-            // (m₁m₂/2r)[3(v₁² + v₂²) − 7v₁·v₂ − (n̂·v₁)(n̂·v₂)] + m₁m₂(m₁ + m₂)/(2r²) beyond
+            // m₁m₂[(3/2)(v₁² + v₂²)K − (7/2)v₁·v₂K + ½dK′(n̂·v₁)(n̂·v₂)] + ½m₁m₂(m₁ + m₂)K² beyond
             // Newton, with Σ⅜mv⁴ in the kinetic energy ((γ − 1)m carries it with Relativity on)
             if (eihOn) {
-                let mmInvR = pi.mass * pj.mass * invR;
-                let e2 = 0.5 * mmInvR * (3.0 * (viSq + vjSq) - 7.0 * viDotVj - viDotN * vjDotN);
-                let e0 = 0.5 * mmInvR * invR * (pi.mass + pj.mass);
+                let mm = pi.mass * pj.mass;
+                let e2 = mm * (1.5 * (viSq + vjSq) * K - 3.5 * viDotVj * K - 0.5 * d2g3 * nn);
+                let e0 = 0.5 * mm * (pi.mass + pj.mass) * K * K;
                 pe += e2 + e0;
-                peScale -= (stretch + 2.0) * e2 + 2.0 * stretch * e0;
+                peScale += mm * (-(1.5 * (viSq + vjSq) - 3.5 * viDotVj) * d2g3 - 0.5 * dsNN * nn) - 2.0 * e2
+                         - mm * (pi.mass + pj.mass) * K * d2g3;
             }
 
             // Bažański's static Gq² term (Gravitomagnetic + Coulomb + 1PN): the test charge in
             // Reissner–Nordström (harmonic r = R − M), symmetrized,
-            // L = [q₁q₂(m₁ + m₂) − ½(m₁q₂² + m₂q₁²)]/r². With EIH's static term this vanishes
+            // L = [q₁q₂(m₁ + m₂) − ½(m₁q₂² + m₂q₁²)]K². With EIH's static term this vanishes
             // for extremal like charges q = m at rest, the Majumdar–Papapetrou balance.
             if (eihOn && coulOn) {
-                let e0 = (0.5 * (pi.mass * pj.charge * pj.charge + pj.mass * pi.charge * pi.charge)
-                    - pi.charge * pj.charge * (pi.mass + pj.mass)) * invR * invR;
-                pe += e0;
-                peScale -= 2.0 * stretch * e0;
+                let c = 0.5 * (pi.mass * pj.charge * pj.charge + pj.mass * pi.charge * pi.charge)
+                    - pi.charge * pj.charge * (pi.mass + pj.mass);
+                pe += c * K * K;
+                peScale -= 2.0 * c * K * d2g3;
             }
 
-            // Yukawa PE
-            if (yukOn) {
-                let mur = yukMu * r;
-                if (mur < 6.0) {
-                    let yukPE = -YUKAWA_COUPLING * pi.mass * pj.mass * exp(-mur) * invR;
-                    pe += yukPE;
-                    peScale -= yukPE * (1.0 + mur) * stretch;
-                    // Scalar Breit (Yukawa + 1PN), from shared-1pn.wgsl's Lagrangian
-                    // L = (K e^{−μr}/r)[1 + ½(−v₁² − v₂² + v₁·v₂ − α(n̂·v₁)(n̂·v₂))], α = 1 + μr
-                    if (onePNOn) {
-                        let nn = viDotN * vjDotN;
-                        let e2 = -0.5 * yukPE * (-viSq - vjSq + viDotVj - (1.0 + mur) * nn);
-                        pe += e2;
-                        // α = 1 + μr stretches too
-                        peScale -= ((1.0 + mur) * stretch + 2.0) * e2 - 0.5 * yukPE * mur * stretch * nn;
-                    }
+            // Yukawa PE, −g m₁m₂K_Y within the range cutoff μd < 6
+            if (yukOn && yukMu * d < 6.0) {
+                let ky = kernelYukawa(kr, yukMu);
+                let gmm = YUKAWA_COUPLING * pi.mass * pj.mass;
+                pe -= gmm * ky.x;
+                peScale += gmm * rawRSq * ky.y;
+                // Scalar Breit (Yukawa + 1PN), from shared-1pn.wgsl's Lagrangian on the kernel,
+                // L = g m₁m₂[K_Y(1 − ½v₁² − ½v₂² + ½v₁·v₂) + ½dK_Y′(n̂·v₁)(n̂·v₂)]
+                if (onePNOn) {
+                    let d2g3y = rawRSq * ky.y;
+                    let vvTerm = -viSq - vjSq + viDotVj;
+                    let e2 = 0.5 * gmm * (ky.x * vvTerm - d2g3y * nn);
+                    pe += e2;
+                    peScale += 0.5 * gmm * (-d2g3y * vvTerm - (2.0 * d2g3y - rawRSq * rawRSq * ky.z) * nn) - 2.0 * e2;
                 }
             }
         }

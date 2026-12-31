@@ -38,6 +38,7 @@ struct PNObserver {
     vel: vec2<f32>,
     mass: f32,
     charge: f32,
+    radius: f32,
 };
 
 fn pnObserver(i: u32, relOn: bool) -> PNObserver {
@@ -49,20 +50,21 @@ fn pnObserver(i: u32, relOn: bool) -> PNObserver {
     o.vel = select(w, w * inverseSqrt(1.0 + dot(w, w)), relOn);
     o.mass = p.mass;
     o.charge = p.charge;
+    o.radius = sqrt(derived[i].radiusSq);
     return o;
 }
 
 /** 1PN force on observer o from a source at r = source − observer. */
 fn pnFromSource(o: PNObserver, r: vec2<f32>, sVel: vec2<f32>, sMass: f32, sCharge: f32,
-                relOn: bool) -> vec2<f32> {
+                sRadius: f32, relOn: bool) -> vec2<f32> {
     let gmOn = (u.toggles0 & GRAVITOMAG_BIT) != 0u;
     let coulOn = (u.toggles0 & COULOMB_BIT) != 0u;
     // Scalar Breit within the force pass's Yukawa cutoff (μr < 6), so the recompute matches it
     let yukMu = u.yukawaMu;
     let yukIn = (u.toggles0 & YUKAWA_BIT) != 0u && yukMu > EPSILON && dot(r, r) * yukMu * yukMu < 36.0;
-    let invRSq = 1.0 / (dot(r, r) + u.softeningSq);
-    let invR = sqrt(invRSq);
-    return pair1PN(r, invR, invRSq, o.vel, sVel, o.mass, sMass, o.charge, sCharge,
+    let rLen = length(r);
+    let kr = kernel(rLen, o.radius + sRadius);
+    return pair1PN(r, rLen, kr.x, rLen * kr.y, o.vel, sVel, o.mass, sMass, o.charge, sCharge,
                    gmOn, gmOn && coulOn, yukIn, relOn,
                    u.yukawaMu, u.yukawaCoupling);
 }
@@ -81,11 +83,16 @@ fn pnFromParticle(o: PNObserver, j: u32, relOn: bool, periodic: bool) -> vec2<f3
                                 select(0.0, sp.angW, alive), select(0.0, sp.mass, alive), sp.charge,
                                 alive, periodic, u.domainW, u.domainH, u.topologyMode, u.scaleA);
         if (!ret.valid) { return vec2(0.0); }
-        return pnFromSource(o, ret.rel, ret.vel, ret.mass, ret.charge, true);
+        // The radius as the force pass takes it (makeDelayedSource)
+        let bodyRadSq = pow(max(ret.mass, EPSILON), 2.0 / 3.0);
+        let J = INERTIA_K * ret.mass * ret.angw * bodyRadSq;
+        let bhOn = (u.toggles0 & BLACK_HOLE_BIT) != 0u;
+        return pnFromSource(o, ret.rel, ret.vel, ret.mass, ret.charge,
+                            kernelRadius(ret.mass, ret.charge, J, bhOn), true);
     }
     var d = vec2(sp.posX, sp.posY) - o.pos;
     if (periodic) { d = fullMinImageP(o.pos.x, o.pos.y, sp.posX, sp.posY, u.domainW, u.domainH, u.topologyMode); }
-    return pnFromSource(o, d, vec2(sp.velWX, sp.velWY), sp.mass, sp.charge, false);
+    return pnFromSource(o, d, vec2(sp.velWX, sp.velWY), sp.mass, sp.charge, sqrt(derived[j].radiusSq), false);
 }
 
 fn write1PN(i: u32, f: vec2<f32>) {
@@ -175,7 +182,8 @@ fn compute1PNTree(@builtin(global_invocation_id) gid: vec3u) {
             // Distant node: aggregate data at its current centre of mass
             let avgW = vec2(getTotalMomX(nodeIdx), getTotalMomY(nodeIdx)) / nodeMass;
             let avgV = select(avgW, avgW * inverseSqrt(1.0 + dot(avgW, avgW)), relOn);
-            f += pnFromSource(o, d, avgV, nodeMass, getTotalCharge(nodeIdx), relOn);
+            f += pnFromSource(o, d, avgV, nodeMass, getTotalCharge(nodeIdx),
+                              kernelRadius(nodeMass, 0.0, 0.0, false), relOn);
         } else if (!isLeaf) {
             // Near field: push 4 children
             if (stackTop + 4u <= MAX_STACK) {

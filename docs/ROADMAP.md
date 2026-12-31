@@ -67,7 +67,7 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
      body's exact Lagrangian about one hole, −m√(A(r) − B(r)v²), is relativistic kinetics with
      coefficients set by position, exact for one hole and the 1PN metric where weak; how it
      superposes over several holes is the question. Answered by part 2's resummed Lagrangian
-     (DERIVATIONS §4), which a9 adopted on 2026-12-31 for part 4.
+     (DERIVATIONS §4), which a9 adopted on 2026-12-30 for part 4.
    - **The axion becomes a dilaton.** In the plane E·B ≡ 0, so an axion has nothing to couple to;
      what runs is a coupling to F², sourced by q². It loses the Peccei–Quinn channel and gets no
      pair coupling; misalignment and superradiance need only a light scalar, so they stay.
@@ -115,7 +115,7 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
         Reissner–Nordström, set by the others' Φ and Ψ. It equals EIH and Bażański at 1PN, is
         exact for a test body about one hole and for extremal bodies at rest to all orders, and is
         closer to GR than EIH at 2PN at every mass ratio, though only near-exact for unequal
-        masses. a9 chose it for part 4 (2026-12-31), so part 8 shrinks to a capture rule at the
+        masses. a9 chose it for part 4 (2026-12-30), so part 8 shrinks to a capture rule at the
         photon sphere. New oracle: the rotating equal-mass triangle, ω² = (M/a³)[1 − (73/24)M/a].
       - Part 6: the Higgs's force and source both flip sign, so bodies are drawn into domain walls.
         The source gains sign(φ), since bodies now repel in a φ = −1 domain, and the force gains
@@ -124,10 +124,23 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
         fields.
    3. **The compact kernel,** exactly 1/r beyond contact, h_ij = R_i + R_j (the GADGET cubic
       spline), with the velocity-dependent terms' kernels from part 2.
+      - Landed 2026-12-30. Every pair law, the ledger, the clocks, the heatmap and the effective
+        potential read one kernel (`shared-kernel.wgsl`, `src/kernel.js`), and Plummer's ε is
+        gone. Contact at h ≈ 2 rather than ε = 8 exposed three faults that the soft forces had
+        hidden, each fixed with the kernel: the step's acceleration term asks nothing at a core's
+        centre, so the rate gains the local dynamical frequency √(Σ|k|g3/m), read ahead by the
+        readback's lag; a kick of F·dt moved the velocity's half-step offset at every change of
+        step, so the kick spans (dt₋ + dt)/2; and the ledger read velocities half a kick behind.
+        The tidal torque, stiff in a core, became linearly implicit. Oracle: GPU = kernel.js inside
+        and outside contact, and T + V through two passes on the automatic step.
+      - Open: the tidal torque has no orbital reaction (MODEL.md, Forces), and acting at contact it
+        pumps spin in a crowd; an equal and opposite torque on the orbit makes it tidal friction,
+        conserving L and dissipating K(ω − Ω)². A dense crowd within contact now runs near 1/256
+        substeps, and at 60 Hz the substep budget never grows (it grows on frames under 1/70 s).
    4. **Near-zone gravity.** Gravity, Yukawa and the dipoles from present positions, gated at
       creation and removal; the toy aberration factor goes, and with it 1PN's double count, so 1PN
       folds into Relativity here (bits, saves, strings and the LAWS row). The force is the resummed
-      Lagrangian of DERIVATIONS §4 (a9, 2026-12-31), whose 1PN truncation is N-body EIH (Landau and
+      Lagrangian of DERIVATIONS §4 (a9, 2026-12-30), whose 1PN truncation is N-body EIH (Landau and
       Lifshitz, eq. 106.17) with Bažański's mixed terms. Each body's term carries its single-body
       sector, the G² and mixed statics included, through per-body Φ and Ψ in one extra pass. The pair
       velocity terms ride beside it, taking the combined theory's leading accelerations in their

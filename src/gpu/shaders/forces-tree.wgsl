@@ -50,233 +50,91 @@ const LIST_MAX: u32 = 512u;        // list entries summed at a time
 @group(3) @binding(0) var<storage, read_write> wlData: array<f32>;
 @group(3) @binding(1) var<storage, read_write> wlMeta: array<u32>;
 
-// Shared pairForce function (from pair-force.wgsl, imported or inlined)
-// This function accumulates E-like forces and B-field contributions
-// for one source acting on one receiver particle.
-// For the tree walk, sources are either individual leaf particles
-// or aggregate node data (mass, charge, CoM, etc.).
-
-// Inline the core force accumulation (matches pairForce in forces.js):
-// jerkOut: function-scope pointer for accumulating analytical jerk (radiation)
-fn bhSourceRadius(m: f32, charge: f32, angMomentum: f32) -> f32 {
-    if (m <= EPSILON) { return 0.0; }
-    let a = abs(angMomentum) / m;   // the Kerr parameter a = J/M, J = I·angW
-    let disc = m * m - a * a - charge * charge;
-    return select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
-}
-
-fn bhInvPotential(rawRSq: f32, m: f32, charge: f32, angMomentum: f32) -> f32 {
-    let rawR = sqrt(max(rawRSq, EPSILON));
-    let gap = max(rawR - bhSourceRadius(m, charge, angMomentum), BH_PW_MIN_GAP);
-    return 1.0 / gap;
-}
-
+// The pair laws the walk carries: without Relativity they are gravity, Coulomb and Yukawa at
+// rest-frame order, on the compact kernel at h = the two radii (a node's radius is its total
+// mass's), with their jerks for radiation reaction and the tidal torque.
 fn accumulateForce(
     af: ptr<function, AllForces>,
     rx: f32, ry: f32,            // source − observer, image resolved
-    pMass: f32, pCharge: f32,
-    pMagMoment: f32, pAngMomentum: f32,
-    pAngVel: f32, pVelX: f32, pVelY: f32,
+    pMass: f32, pCharge: f32, pAngVel: f32, pVelX: f32, pVelY: f32, pRadius: f32,
     svx: f32, svy: f32,
-    sMass: f32, sCharge: f32,
-    sAngVel: f32, sMagMoment: f32, sAngMomentum: f32,
+    sMass: f32, sCharge: f32, sRadius: f32,
     pRi5: f32,
     jerkOut: ptr<function, vec2<f32>>,
-    useAberration: bool,
-    // Hoisted toggle booleans (G9: avoids re-reading uniforms.toggles0 per call)
-    gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool,
-    yukOn: bool, onePNOn: bool, bazOn: bool, radOn: bool, bhOn: bool,
-    relOn: bool,
+    gravOn: bool, coulOn: bool, yukOn: bool, radOn: bool,
 ) {
-    let softeningSq = uniforms.softeningSq;
     let rawRSq = rx * rx + ry * ry;
-    let rSq = rawRSq + softeningSq;
-    let invRSq = 1.0 / rSq;
-    let invR = sqrt(invRSq);
-    let invR3 = invR * invRSq;
-    let invR5 = invR3 * invRSq;
-
-    // Toy signal-delay aberration: not a full moving-source field reconstruction.
-    var aberr: f32 = 1.0;
-    if (useAberration) {
-        let nDotV = -(rx * svx + ry * svy) * invR;
-        let denom = max(1.0 - nDotV, ABERRATION_CLAMP_MIN);
-        aberr = min(1.0 / (denom * denom * denom), ABERRATION_CLAMP_MAX);
-    }
-    let invR3a = invR3 * aberr;
-    let invR5a = invR5 * aberr;
+    let rLen = sqrt(rawRSq);
+    let kr = kernel(rLen, pRadius + sRadius);
+    let g3 = kr.y;
+    let g5 = kr.z;
 
     // Relative velocity for jerk computation
     let vrx = svx - pVelX;
     let vry = svy - pVelY;
     let rDotVr = rx * vrx + ry * vry;
 
+    // The step rate's g3, at the separation the pair will have when the rate's readback lands
+    let rAhead = max(rLen + rDotVr / max(rLen, EPSILON) * uniforms.rateLookahead, 0.0);
+    let g3Ahead = kernel(rAhead, pRadius + sRadius).y;
+
     // Gravity: +m1*m2/r^2 (attractive)
     if (gravOn) {
         let k = pMass * sMass;
-        var fDir = k * invR3a;
-        var pwJerkFactor = 0.0;
-        if (bhOn) {
-            let rawR = sqrt(max(rawRSq, EPSILON));
-            let invRawR = 1.0 / rawR;
-            let invGap = bhInvPotential(rawRSq, sMass, sCharge, sAngMomentum);
-            let pwForceScale = invRawR * invGap * invGap;
-            fDir = k * pwForceScale * aberr;
-            pwJerkFactor = pwForceScale * (invRawR * invRawR + 2.0 * invRawR * invGap) * aberr;
-        }
-        let fx = rx * fDir;
-        let fy = ry * fDir;
-        (*af).f0.x += fx;
-        (*af).f0.y += fy;
-        (*af).totalForce.x += fx;
-        (*af).totalForce.y += fy;
-
-        // Analytical jerk for Larmor radiation
+        let fDir = k * g3;
+        (*af).f0.x += rx * fDir;
+        (*af).f0.y += ry * fDir;
+        (*af).totalForce.x += rx * fDir;
+        (*af).totalForce.y += ry * fDir;
+        (*af).f5.w += k * g3Ahead;
         if (radOn) {
-            let jRadial = select(-3.0 * rDotVr * k * invRSq * invR3a,
-                                 -k * rDotVr * pwJerkFactor,
-                                 bhOn);
+            let jRadial = -k * g5 * rDotVr;
             (*jerkOut).x += vrx * fDir + rx * jRadial;
             (*jerkOut).y += vry * fDir + ry * jRadial;
         }
 
-        // Tidal locking torque
-        let crossRV = rx * (svy - pVelY) - ry * (svx - pVelX);
-        let wOrbit = crossRV * invRSq;
-        let dw = pAngVel - wOrbit;
+        // Tidal locking torque: the orbit's rate (r × v)/r² and the tide's 1/r⁶ on the kernel
+        let crossRV = rx * vry - ry * vrx;
+        let dw = pAngVel - crossRV * rLen * g3;
         var coupling = sMass;
-        if (coulOn && pMass > EPSILON) {
-            coupling += pCharge * sCharge / pMass;
-        }
-        let invR6 = invRSq * invRSq * invRSq;
-        (*af).torques.z += -TIDAL_STRENGTH * coupling * coupling * pRi5 * invR6 * dw;
+        if (coulOn && pMass > EPSILON) { coupling += pCharge * sCharge / pMass; }
+        let kTide = TIDAL_STRENGTH * coupling * coupling * pRi5 * g3 * g3;
+        (*af).torques.z -= kTide * dw;
+        (*af).bFields.w += kTide;
     }
 
     // Coulomb: -q1*q2/r^2 (like repels)
     if (coulOn) {
         let k = -(pCharge * sCharge);
-        let fDir = k * invR3;
-        let fx = rx * fDir;
-        let fy = ry * fDir;
-        (*af).f0.z += fx;
-        (*af).f0.w += fy;
-        (*af).totalForce.x += fx;
-        (*af).totalForce.y += fy;
-
-        // Analytical jerk for Larmor radiation
+        let fDir = k * g3;
+        (*af).f0.z += rx * fDir;
+        (*af).f0.w += ry * fDir;
+        (*af).totalForce.x += rx * fDir;
+        (*af).totalForce.y += ry * fDir;
+        (*af).f5.w += abs(k) * g3Ahead;
         if (radOn) {
-            let jRadial = -3.0 * rDotVr * k * invRSq * invR3;
+            let jRadial = -k * g5 * rDotVr;
             (*jerkOut).x += vrx * fDir + rx * jRadial;
             (*jerkOut).y += vry * fDir + ry * jRadial;
         }
     }
 
-    // (v_s × r)_z for the moving-source fields
-    let crossSV = svx * ry - svy * rx;
-
-    // Magnetic: dipole-dipole + Bz field
-    if (magOn) {
-        // Dipole-dipole radial: F = -3*mu1*mu2/r^4 (aligned dipoles repel)
-        let fDir = -3.0 * (pMagMoment * sMagMoment) * invR5a;
-        let fx = rx * fDir;
-        let fy = ry * fDir;
-        (*af).f1.x += fx;
-        (*af).f1.y += fy;
-        (*af).totalForce.x += fx;
-        (*af).totalForce.y += fy;
-
-        // Analytical jerk: F = 3μ₁μ₂·r/r⁵, d/dt(1/r⁵) = -5·rDotVr/r⁷
-        if (radOn) {
-            let invR7a = invR5a * invRSq;
-            let jRadial = 15.0 * (pMagMoment * sMagMoment) * rDotVr * invR7a;
-            (*jerkOut).x += vrx * fDir + rx * jRadial;
-            (*jerkOut).y += vry * fDir + ry * jRadial;
-        }
-
-        // Biot–Savart from the moving charge, Bz = −q (v_s × r)_z/r³, and its gradient
-        let cq = -sCharge;
-        let BzMoving = cq * crossSV * invR3;
-        (*af).bFields.x += BzMoving;
-        (*af).bFieldGrads.x += 3.0 * BzMoving * rx * invRSq + cq * svy * invR3;
-        (*af).bFieldGrads.y += 3.0 * BzMoving * ry * invRSq - cq * svx * invR3;
-
-        // In-plane dipole field, −μ/r³ (no gradient: spin-spin is the direct term above)
-        (*af).bFields.x -= sMagMoment * invR3;
-    }
-
-    // Gravitomagnetic: dipole + Bgz field (F = 4m v × Bg; parallel mass currents repel)
-    if (gmOn) {
-        let fDir = 3.0 * (pAngMomentum * sAngMomentum) * invR5a;
-        let fx = rx * fDir;
-        let fy = ry * fDir;
-        (*af).f1.z += fx;
-        (*af).f1.w += fy;
-        (*af).totalForce.x += fx;
-        (*af).totalForce.y += fy;
-
-        // Analytical jerk: F = 3L₁L₂·r/r⁵, d/dt(1/r⁵) = -5·rDotVr/r⁷
-        if (radOn) {
-            let invR7a = invR5a * invRSq;
-            let jRadial = -15.0 * (pAngMomentum * sAngMomentum) * rDotVr * invR7a;
-            (*jerkOut).x += vrx * fDir + rx * jRadial;
-            (*jerkOut).y += vry * fDir + ry * jRadial;
-        }
-
-        // Moving mass: Bg = +m (v_s × r)_z/r³, and its gradient
-        let BgzMoving = sMass * crossSV * invR3;
-        (*af).bFields.y += BgzMoving;
-        (*af).bFieldGrads.z += 3.0 * BgzMoving * rx * invRSq + sMass * svy * invR3;
-        (*af).bFieldGrads.w += 3.0 * BgzMoving * ry * invRSq - sMass * svx * invR3;
-
-        // Spin: +J/(2r³) in the plane (no gradient)
-        (*af).bFields.y += 0.5 * sAngMomentum * invR3;
-
-        // Frame-dragging torque
-        let fdTorque = 2.0 * sAngMomentum * (sAngVel - pAngVel) * invR3;
-        (*af).torques.y += fdTorque;
-    }
-
-    // Yukawa
+    // Yukawa: −g m₁m₂ K_Y, within the range cutoff μr < 6
     let mu = uniforms.yukawaMu;
-    var yukInRange = false;
-    if (yukOn) {
-        let cutoffSq = (6.0 / max(mu, EPSILON)) * (6.0 / max(mu, EPSILON));
-        yukInRange = rawRSq < cutoffSq;
-        if (yukInRange) {
-            let r = 1.0 / invR;
-            let muR = mu * r;
-            let expMuR = select(0.0, exp(-muR), muR < 80.0);
-            let yukInvRa = invR * aberr;
-            let fDir = uniforms.yukawaCoupling * pMass * sMass * expMuR * (invRSq + mu * invR) * yukInvRa;
-            let fx = rx * fDir;
-            let fy = ry * fDir;
-            (*af).f3.z += fx;
-            (*af).f3.w += fy;
-            (*af).totalForce.x += fx;
-            (*af).totalForce.y += fy;
-
-            // Analytical jerk for pion emission radiation
-            if (radOn) {
-                let jRadial = -(3.0 * invRSq + 3.0 * mu * invR + mu * mu)
-                              * rDotVr * uniforms.yukawaCoupling * pMass * sMass
-                              * expMuR * invRSq * yukInvRa;
-                (*jerkOut).x += vrx * fDir + rx * jRadial;
-                (*jerkOut).y += vry * fDir + ry * jRadial;
-            }
+    if (yukOn && rawRSq * mu * mu < 36.0) {
+        let ky = kernelYukawa(kr, mu);
+        let k = uniforms.yukawaCoupling * pMass * sMass;
+        let fDir = k * ky.y;
+        (*af).f3.z += rx * fDir;
+        (*af).f3.w += ry * fDir;
+        (*af).totalForce.x += rx * fDir;
+        (*af).totalForce.y += ry * fDir;
+        (*af).f5.w += k * g3Ahead;
+        if (radOn) {
+            let jRadial = -k * ky.z * rDotVr;
+            (*jerkOut).x += vrx * fDir + rx * jRadial;
+            (*jerkOut).y += vry * fDir + ry * jRadial;
         }
-    }
-
-    // 1PN: EIH remainder, Bažański, scalar Breit (shared-1pn.wgsl)
-    if (onePNOn) {
-        let f = pair1PN(vec2(rx, ry), invR, invRSq,
-                        vec2(pVelX, pVelY), vec2(svx, svy),
-                        pMass, sMass, pCharge, sCharge,
-                        gmOn, bazOn, yukInRange, relOn,
-                        mu, uniforms.yukawaCoupling);
-        (*af).f2.x += f.x;
-        (*af).f2.y += f.y;
-        (*af).totalForce.x += f.x;
-        (*af).totalForce.y += f.y;
     }
 }
 
@@ -300,11 +158,8 @@ struct TileSource {
     vel: vec2<f32>,
     mass: f32,
     charge: f32,
-    angVel: f32,
-    magMoment: f32,
-    angMomentum: f32,
+    radius: f32,
     slot: u32,          // the body's slot, or NO_SLOT for a node (and for none)
-    _p0: u32, _p1: u32, _p2: u32,
 };
 const NO_SLOT: u32 = 0xFFFFFFFFu;
 
@@ -316,16 +171,14 @@ struct Observer {
     vel: vec2<f32>,
     mass: f32,
     charge: f32,
-    magMoment: f32,
-    angMomentum: f32,
     angVel: f32,
+    radius: f32,
     ri5: f32,
 };
 
 /** The toggles, read once. */
 struct Laws {
-    gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool, yukOn: bool, onePNOn: bool,
-    bazOn: bool, radOn: bool, bhOn: bool,
+    gravOn: bool, coulOn: bool, yukOn: bool, radOn: bool,
     periodic: bool, domW: f32, domH: f32, topo: u32,
 };
 
@@ -340,9 +193,7 @@ fn loadSource(nodeIdx: u32) -> TileSource {
         t.vel = vec2(sD.velX, sD.velY);
         t.mass = sPs.mass;
         t.charge = sPs.charge;
-        t.angVel = sD.angVel;
-        t.magMoment = sD.magMoment;
-        t.angMomentum = sD.angMomentum;
+        t.radius = sqrt(sD.radiusSq);
         t.slot = sIdx;
         return t;
     }
@@ -351,9 +202,7 @@ fn loadSource(nodeIdx: u32) -> TileSource {
     t.vel = vec2(getTotalMomX(nodeIdx), getTotalMomY(nodeIdx)) / m;
     t.mass = m;
     t.charge = getTotalCharge(nodeIdx);
-    t.angVel = 0.0;   // for aggregate
-    t.magMoment = getTotalMagMoment(nodeIdx);
-    t.angMomentum = getTotalAngMomentum(nodeIdx);
+    t.radius = kernelRadius(m, 0.0, 0.0, false);
     t.slot = NO_SLOT;
     return t;
 }
@@ -376,16 +225,9 @@ fn sumList(lid: u32, lane: u32, count: u32, o: Observer, L: Laws,
                 var d = t.pos - o.pos;
                 if (L.periodic) { d = fullMinImageP(o.pos.x, o.pos.y, t.pos.x, t.pos.y, L.domW, L.domH, L.topo); }
                 accumulateForce(
-                    af, d.x, d.y, o.mass, o.charge,
-                    o.magMoment, o.angMomentum, o.angVel, o.vel.x, o.vel.y,
-                    t.vel.x, t.vel.y,
-                    t.mass, t.charge,
-                    t.angVel, t.magMoment, t.angMomentum,
-                    o.ri5,
-                    jerk,
-                    false, // no aberration: the walk runs without Relativity
-                    L.gravOn, L.coulOn, L.magOn, L.gmOn, L.yukOn, L.onePNOn, L.bazOn, L.radOn, L.bhOn,
-                    false,
+                    af, d.x, d.y, o.mass, o.charge, o.angVel, o.vel.x, o.vel.y, o.radius,
+                    t.vel.x, t.vel.y, t.mass, t.charge, t.radius,
+                    o.ri5, jerk, L.gravOn, L.coulOn, L.yukOn, L.radOn,
                 );
             }
         }
@@ -412,10 +254,12 @@ fn groupScan(lid: u32, v: u32) -> u32 {
     return x;
 }
 
-/** The 24 accumulator words the walk touches, round r (0–2) of 8. */
+/** The 24 accumulator words the walk touches, round r (0–2) of 8. The walk runs only without
+ *  Relativity, so the magnetic, gravitomagnetic and 1PN words are zero: f1.z's carries the tidal
+ *  stiffness (bFields.w), f2.y's the tide (f5.w). */
 fn partial(a: AllForces, j: vec2<f32>, r: u32) -> array<f32, 8> {
-    if (r == 0u) { return array<f32, 8>(a.f0.x, a.f0.y, a.f0.z, a.f0.w, a.f1.x, a.f1.y, a.f1.z, a.f1.w); }
-    if (r == 1u) { return array<f32, 8>(a.f2.x, a.f2.y, a.f3.z, a.f3.w, a.torques.y, a.torques.z, a.bFields.x, a.bFields.y); }
+    if (r == 0u) { return array<f32, 8>(a.f0.x, a.f0.y, a.f0.z, a.f0.w, a.f1.x, a.f1.y, a.bFields.w, a.f1.w); }
+    if (r == 1u) { return array<f32, 8>(a.f2.x, a.f5.w, a.f3.z, a.f3.w, a.torques.y, a.torques.z, a.bFields.x, a.bFields.y); }
     return array<f32, 8>(a.bFieldGrads.x, a.bFieldGrads.y, a.bFieldGrads.z, a.bFieldGrads.w, a.totalForce.x, a.totalForce.y, j.x, j.y);
 }
 
@@ -443,8 +287,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
             let pDerived = derived_in[pIdx];
             o.vel = vec2(pDerived.velX, pDerived.velY);
             o.angVel = pDerived.angVel;
-            o.magMoment = pDerived.magMoment;
-            o.angMomentum = pDerived.angMomentum;
+            o.radius = sqrt(pDerived.radiusSq);
             // Pre-hoist ri5 = mass^(5/3) for tidal locking (avoids pow() per pair in accumulateForce)
             let pBodyRadiusSq = pDerived.bodyRSq;
             o.ri5 = pBodyRadiusSq * pBodyRadiusSq * sqrt(pBodyRadiusSq);
@@ -456,13 +299,8 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     var L: Laws;
     L.gravOn  = (t0 & GRAVITY_BIT)     != 0u;
     L.coulOn  = (t0 & COULOMB_BIT)     != 0u;
-    L.magOn   = (t0 & MAGNETIC_BIT)    != 0u;
-    L.gmOn    = (t0 & GRAVITOMAG_BIT)  != 0u;
     L.yukOn   = (t0 & YUKAWA_BIT)      != 0u;
-    L.onePNOn = (t0 & ONE_PN_BIT)      != 0u;
-    L.bazOn   = L.gmOn && L.coulOn;
     L.radOn   = (t0 & RADIATION_BIT)   != 0u;
-    L.bhOn    = (t0 & BLACK_HOLE_BIT)  != 0u;
     L.periodic = uniforms.boundaryMode == BOUND_LOOP;
     L.domW = uniforms.domainW;
     L.domH = uniforms.domainH;
@@ -597,9 +435,11 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
             }
             if (r == 0u) {
                 out.f0 = vec4(sum[0], sum[1], sum[2], sum[3]);
-                out.f1 = vec4(sum[4], sum[5], sum[6], sum[7]);
+                out.f1 = vec4(sum[4], sum[5], 0.0, sum[7]);
+                out.bFields.w = sum[6];
             } else if (r == 1u) {
-                out.f2 = vec4(sum[0], sum[1], out.f2.z, out.f2.w);
+                out.f2 = vec4(sum[0], 0.0, out.f2.z, out.f2.w);
+                out.f5 = vec4(out.f5.x, out.f5.y, out.f5.z, sum[1]);
                 out.f3 = vec4(out.f3.x, out.f3.y, sum[2], sum[3]);
                 out.torques = vec4(out.torques.x, sum[4], sum[5], out.torques.w);
                 out.bFields = vec4(sum[6], sum[7], out.bFields.z, out.bFields.w);
@@ -629,6 +469,9 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
         select(out.bFieldGrads.y, 0.0, out.bFieldGrads.y != out.bFieldGrads.y),
         select(out.bFieldGrads.z, 0.0, out.bFieldGrads.z != out.bFieldGrads.z),
         select(out.bFieldGrads.w, 0.0, out.bFieldGrads.w != out.bFieldGrads.w));
+
+    // The local dynamical frequency ω² the step resolves (boris-fused.wgsl)
+    out.f5.w = select(out.f5.w / max(o.mass, EPSILON), 0.0, out.f5.w != out.f5.w);
 
     // Write accumulated forces back to global memory ONCE
     allForces[o.idx] = out;

@@ -3,8 +3,9 @@
 // Each thread processes its own particle with no cross-thread dependency.
 //
 // It also reduces the step's rate, the largest over bodies and over the substeps since the last readback of what
-// each asks of the substep (config.js, Integrator): √(|a|/ε) for its acceleration, its turn
-// rate ω for a gyration, τω² for radiation reaction's damping, each over its allowance. Every
+// each asks of the substep (config.js, Integrator): √(|a|/R) for its acceleration, its turn
+// rate ω for a gyration, the local dynamical frequency for passes through a kernel's core, τω² for
+// radiation reaction's damping, each over its allowance. Every
 // force has been summed into totalForce by now, external and field forces included. A prescribed
 // body is put back on its curve after the step, so it asks nothing.
 
@@ -22,7 +23,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let m = particles[idx].mass;
     if (m < EPSILON) { return; }
     let invM = 1.0 / m;
-    let dt = uniforms.dt;
+    // The kick's span, half the last substep and half this one (gpu-physics.js _dispatchSubstep)
+    let dt = uniforms.kickDt;
     let halfDtOverM = dt * 0.5 * invM;
 
     // Load velocity once from global memory (saved: 2 extra struct loads)
@@ -80,8 +82,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // The rate this body asks of the substep (positive floats order as their bits do)
     if ((particles[idx].flags & FLAG_PRESCRIBED) != 0u) { return; }
-    let accelOverSoft = sqrt(fx * fx + fy * fy) * invM / uniforms.softening;
+    // The length an acceleration is resolved over: the body's own radius, the kernel's half-width
+    let accelOverSoft = sqrt(fx * fx + fy * fy) * invM / pow(m, 1.0 / 3.0);
     var rate = max(sqrt(accelOverSoft) * STEP_RATE_ACCEL, omega * STEP_RATE_TURN);
+    // The local dynamical frequency, √(Σ|k|·g3/m): an orbit's ω far out, the core's oscillation
+    // inside contact, where the force and so the acceleration term fall to zero at the centre
+    rate = max(rate, sqrt(max(af.f5.w, 0.0)) * STEP_RATE_TIDE);
     if (hasToggle0(RADIATION_BIT) && q != 0.0) {
         let tau = 2.0 / 3.0 * q * q * invM;
         rate = max(rate, tau * max(omega * omega, accelOverSoft) * STEP_RATE_DAMP);

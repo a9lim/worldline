@@ -2,8 +2,10 @@
 // Reads torques from packed AllForces struct.
 // Updates angVel in packed ParticleDerived struct.
 // Reads angW and mass from packed ParticleState struct.
-// Torque = I * dw/dt => dw = torque * dt / I
-// I = INERTIA_K * m * bodyR^2
+// Torque = I * dw/dt => dw = torque * dt / I, I = INERTIA_K * m * bodyR^2. The tidal torque
+// relaxes the spin toward the orbits' rate with stiffness K = −∂τ/∂ω (allForces.bFields.w), which
+// a compact kernel's core makes large enough that an explicit kick overshoots (K·dt/I past 2) and
+// grows without bound; taken linearly implicit, dw = τ·dt/(I + K·dt), it relaxes at any step.
 //
 // NOTE: angW is written directly back to ParticleState.angW.
 
@@ -34,9 +36,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let rSq = derived[idx].bodyRSq;
     let I = INERTIA_K * m * rSq;
     if (I < EPSILON) { return; }
+    let kTide = select(0.0, max(allForces[idx].bFields.w, 0.0), hasGrav);
 
     var aw = particles[idx].angW;
-    aw += torque * uniforms.dt / I;
+    aw += torque * uniforms.dt / (I + kTide * uniforms.dt);
 
     // NaN guard
     if (aw != aw) { aw = 0.0; }

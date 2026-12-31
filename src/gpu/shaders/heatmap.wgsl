@@ -20,7 +20,7 @@ struct HeatmapUniforms {
     cellW: f32,
     cellH: f32,
     // Physics params
-    softeningSq: f32,
+    _pad0: f32,
     yukawaCoupling: f32,
     yukawaMu: f32,
     simTime: f32,
@@ -68,72 +68,63 @@ fn yukawaCutoffSq(mu: f32) -> f32 {
     return cutoff * cutoff;
 }
 
-fn bhSourceRadius(m: f32, charge: f32) -> f32 {
-    if (m <= EPSILON) { return 0.0; }
-    let disc = m * m - charge * charge;
-    return select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
-}
-
-fn gravityPotential(rawRSq: f32, mass: f32, radius: f32, invR: f32, blackHole: bool) -> f32 {
+fn gravityPotential(rawRSq: f32, mass: f32, radius: f32, K: f32, blackHole: bool) -> f32 {
     if (blackHole) {
         let rawR = sqrt(max(rawRSq, EPSILON));
         let gap = max(rawR - radius, BH_PW_MIN_GAP);
         return -mass / gap;
     }
-    return -mass * invR;
+    return -mass * K;
 }
 
 // ─── Helper: accumulate potential from one source at displacement (dx, dy) ───
+// The cell is a point, so a source's kernel has h = its radius (shared-kernel.wgsl)
 fn accumulatePotential(
     dx: f32, dy: f32,
     mass: f32, charge: f32,
     radius: f32,
     kappa: f32,
     doG: bool, doC: bool, doY: bool,
-    softeningSq: f32, yCutSq: f32,
+    yCutSq: f32,
     yukCoupling: f32, yukMu: f32,
     gPhi: ptr<function, f32>,
     ePhi: ptr<function, f32>,
     yPhi: ptr<function, f32>,
 ) {
     let rawRSq = dx * dx + dy * dy;
-    let rSq = rawRSq + softeningSq;
-    let invR = 1.0 / sqrt(rSq);
+    let kr = kernel(sqrt(rawRSq), radius);
 
-    if (doG) { *gPhi += gravityPotential(rawRSq, mass, radius, invR, hu.blackHole != 0u); }
-    if (doC) { *ePhi += charge * invR / kappa; }
-    if (doY && rSq < yCutSq) {
-        let r = 1.0 / invR;
-        *yPhi -= yukCoupling * mass * exp(-yukMu * r) * invR;
+    if (doG) { *gPhi += gravityPotential(rawRSq, mass, radius, kr.x, hu.blackHole != 0u); }
+    if (doC) { *ePhi += charge * kr.x / kappa; }
+    if (doY && rawRSq < yCutSq) {
+        *yPhi -= yukCoupling * mass * kernelYukawa(kr, yukMu).x;
     }
 }
 
 /**
  * The Liénard–Wiechert E at the cell from a source at rel = source − cell (delayed), moving
  * at coordinate velocity vel with acceleration acc: the velocity field and the radiation
- * field n̂ × ((n̂ − β) × β̇), scaled by σ³ as pair-force.wgsl has it, so a charge at rest gives
- * the softened Coulomb field.
+ * field n̂ × ((n̂ − β) × β̇), scaled by the kernel's enclosed fraction at the rest-frame
+ * distance as pair-force.wgsl has it, so a charge at rest gives the kernel's Coulomb field.
  */
-fn lwField(rel: vec2<f32>, vel: vec2<f32>, acc: vec2<f32>, charge: f32) -> vec2<f32> {
-    let rawRSq = dot(rel, rel);
-    let R = sqrt(rawRSq);
+fn lwField(rel: vec2<f32>, vel: vec2<f32>, acc: vec2<f32>, charge: f32, radius: f32) -> vec2<f32> {
+    let R = length(rel);
     if (R <= EPSILON) { return vec2(0.0); }
-    let invR = inverseSqrt(rawRSq + hu.softeningSq);
     let n = -rel / R;
-    let kappa = max(1.0 - dot(n, vel), LW_KAPPA_MIN);
+    let kappaRaw = 1.0 - dot(n, vel);
+    let kappa = max(kappaRaw, LW_KAPPA_MIN);
     let k3 = 1.0 / (kappa * kappa * kappa);
-    let sigma = R * invR;
+    let enc = kernelEnclosed(R * kappaRaw * inverseSqrt(max(1.0 - dot(vel, vel), 1e-6)), radius);
     let nb = n - vel;
     let eVel = nb * ((1.0 - dot(vel, vel)) * k3 / (R * R));
     let cz = nb.x * acc.y - nb.y * acc.x;
     let eRad = vec2(n.y, -n.x) * (cz * k3 / R);
-    return (eVel + eRad) * (charge * sigma * sigma * sigma);
+    return (eVel + eRad) * (charge * enc);
 }
 
-/** The static Coulomb E at the cell from a charge at d = source − cell, softened. */
-fn coulombField(d: vec2<f32>, charge: f32) -> vec2<f32> {
-    let invR = inverseSqrt(dot(d, d) + hu.softeningSq);
-    return -d * (charge * invR * invR * invR);
+/** The static Coulomb E at the cell from a charge at d = source − cell, on the kernel. */
+fn coulombField(d: vec2<f32>, charge: f32, radius: f32) -> vec2<f32> {
+    return -d * (charge * kernel(length(d), radius).y);
 }
 
 /**
@@ -142,15 +133,13 @@ fn coulombField(d: vec2<f32>, charge: f32) -> vec2<f32> {
  * pair-force.wgsl: Biot–Savart Bz = −q (v × r)_z/r³, a dipole's in-plane −μ/r³.
  */
 fn accumulateBz(rel: vec2<f32>, vel: vec2<f32>, acc: vec2<f32>, charge: f32, mass: f32, angw: f32,
-                delayed: bool, bz: ptr<function, f32>) {
-    let rawRSq = dot(rel, rel);
-    let invR = inverseSqrt(rawRSq + hu.softeningSq);
-    let invR3 = invR * invR * invR;
+                radius: f32, delayed: bool, bz: ptr<function, f32>) {
+    let R = length(rel);
+    let invR3 = kernel(R, radius).y;
     if (delayed) {
-        let R = sqrt(rawRSq);
         if (R > EPSILON) {
             let n = -rel / R;
-            let E = lwField(rel, vel, acc, charge);
+            let E = lwField(rel, vel, acc, charge, radius);
             *bz += n.x * E.y - n.y * E.x;
         }
     } else {
@@ -266,21 +255,23 @@ fn computeHeatmap(@builtin(global_invocation_id) gid: vec3<u32>,
                     select(0.0, p.angW, alive), select(0.0, p.mass, alive), p.charge,
                     alive, isPeriodic, hu.domainW, hu.domainH, hu.topologyMode, hu.scaleA, &hint);
                 if (!ret.valid) { continue; } // outside past light cone — particle not yet visible
-                let radius = select(bhSourceRadius(ret.mass, ret.charge), particleAux[i].radius, alive);
+                let radius = select(kernelRadius(ret.mass, ret.charge, 0.0, hu.blackHole != 0u),
+                                    particleAux[i].radius, alive);
                 accumulatePotential(ret.rel.x, ret.rel.y, ret.mass, ret.charge, radius,
-                    lwKappa(ret), doG, doC, doY, hu.softeningSq, yCutSq, hu.yukawaCoupling, hu.yukawaMu,
+                    lwKappa(ret), doG, doC, doY, yCutSq, hu.yukawaCoupling, hu.yukawaMu,
                     &gPhi, &ePhi, &yPhi);
-                if (doM) { accumulateBz(ret.rel, ret.vel, ret.acc, ret.charge, ret.mass, ret.angw, true, &bz); }
-                if (doC) { eF += lwField(ret.rel, ret.vel, ret.acc, ret.charge); }
+                if (doM) { accumulateBz(ret.rel, ret.vel, ret.acc, ret.charge, ret.mass, ret.angw, radius, true, &bz); }
+                if (doC) { eF += lwField(ret.rel, ret.vel, ret.acc, ret.charge, radius); }
             } else {
                 if (!alive) { continue; }
                 var d = vec2(p.posX - wx, p.posY - wy);
                 if (isPeriodic) { d = fullMinImageP(wx, wy, p.posX, p.posY, hu.domainW, hu.domainH, hu.topologyMode); }
-                accumulatePotential(d.x, d.y, p.mass, p.charge, particleAux[i].radius, 1.0,
-                    doG, doC, doY, hu.softeningSq, yCutSq, hu.yukawaCoupling, hu.yukawaMu,
+                let radius = particleAux[i].radius;
+                accumulatePotential(d.x, d.y, p.mass, p.charge, radius, 1.0,
+                    doG, doC, doY, yCutSq, hu.yukawaCoupling, hu.yukawaMu,
                     &gPhi, &ePhi, &yPhi);
-                if (doM) { accumulateBz(d, coordVelOf(vec2(p.velWX, p.velWY)), vec2(0.0), p.charge, p.mass, p.angW, false, &bz); }
-                if (doC) { eF += coulombField(d, p.charge); }
+                if (doM) { accumulateBz(d, coordVelOf(vec2(p.velWX, p.velWY)), vec2(0.0), p.charge, p.mass, p.angW, radius, false, &bz); }
+                if (doC) { eF += coulombField(d, p.charge, radius); }
             }
         }
         workgroupBarrier();
@@ -318,7 +309,6 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
     let doG = hu.doGravity != 0u;
     let doC = hu.doCoulomb != 0u;
     let doY = hu.doYukawa != 0u;
-    let softeningSq = hu.softeningSq;
     let yCutSq = select(1e30, yukawaCutoffSq(hu.yukawaMu), doY);
     let yukCoupling = hu.yukawaCoupling;
     let yukMu = hu.yukawaMu;
@@ -343,26 +333,15 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
             let pj = particles[j];
             if ((pj.flags & FLAG_ALIVE) == 0u) { continue; }
 
-            let dx = pj.posX - wx;
-            let dy = pj.posY - wy;
-            let rawRSq = dx * dx + dy * dy;
-            let rSq = rawRSq + softeningSq;
-            let invR = 1.0 / sqrt(rSq);
-
-            if (doG) { gPhi += gravityPotential(rawRSq, pj.mass, particleAux[j].radius, invR, hu.blackHole != 0u); }
-            if (doC) { ePhi += pj.charge * invR; }
-            if (doY && rSq < yCutSq) {
-                let r = 1.0 / invR;
-                yPhi -= yukCoupling * pj.mass * exp(-yukMu * r) * invR;
-            }
+            accumulatePotential(pj.posX - wx, pj.posY - wy, pj.mass, pj.charge, particleAux[j].radius, 1.0,
+                doG, doC, doY, yCutSq, yukCoupling, yukMu, &gPhi, &ePhi, &yPhi);
         } else {
             // Internal node: check theta criterion
             let comX = getComX(nIdx);
             let comY = getComY(nIdx);
             let dx = comX - wx;
             let dy = comY - wy;
-            let rawDistSq = dx * dx + dy * dy;
-            let distSq = rawDistSq + softeningSq;
+            let distSq = dx * dx + dy * dy;
 
             let sizeX = getMaxX(nIdx) - getMinX(nIdx);
             let sizeY = getMaxY(nIdx) - getMinY(nIdx);
@@ -372,14 +351,9 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
                 // Use aggregate: mass and charge from tree node
                 let aggMass = getTotalMass(nIdx);
                 let aggCharge = getTotalCharge(nIdx);
-                let invR = 1.0 / sqrt(distSq);
-
-                if (doG) { gPhi += gravityPotential(rawDistSq, aggMass, bhSourceRadius(aggMass, aggCharge), invR, hu.blackHole != 0u); }
-                if (doC) { ePhi += aggCharge * invR; }
-                if (doY && distSq < yCutSq) {
-                    let r = 1.0 / invR;
-                    yPhi -= yukCoupling * aggMass * exp(-yukMu * r) * invR;
-                }
+                accumulatePotential(dx, dy, aggMass, aggCharge,
+                    kernelRadius(aggMass, aggCharge, 0.0, hu.blackHole != 0u), 1.0,
+                    doG, doC, doY, yCutSq, yukCoupling, yukMu, &gPhi, &ePhi, &yPhi);
             } else if (top + 4 <= i32(HM_MAX_STACK)) {
                 // Open node: push children
                 let nw = getNW(nIdx); let ne = getNE(nIdx);
@@ -402,8 +376,9 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
             let p = particles[i];
             if ((p.flags & FLAG_ALIVE) == 0u) { continue; }
             let d = vec2(p.posX - wx, p.posY - wy);
-            if (doM) { accumulateBz(d, coordVelOf(vec2(p.velWX, p.velWY)), vec2(0.0), p.charge, p.mass, p.angW, false, &bz); }
-            if (doC) { eF += coulombField(d, p.charge); }
+            let radius = particleAux[i].radius;
+            if (doM) { accumulateBz(d, coordVelOf(vec2(p.velWX, p.velWY)), vec2(0.0), p.charge, p.mass, p.angW, radius, false, &bz); }
+            if (doC) { eF += coulombField(d, p.charge, radius); }
         }
     }
 

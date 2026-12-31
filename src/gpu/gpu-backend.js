@@ -140,6 +140,7 @@ export default class GPUBackend {
     step(sim) {
         this.physics.setCamera(sim.spacetime ? sim.spacetime.planeBox() : sim.camera);
         const span = stepSpanLevel(sim.speedScale);
+        this.physics.rateLookahead = 2 * sim.speedScale / 60;   // a readback lands a frame or two late
         let ran = 0, used = 0, bound = false;
         for (;;) {
             const s = this.physics.stepLevel(span);
