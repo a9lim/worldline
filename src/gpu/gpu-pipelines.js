@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 332;
+const SHADER_VERSION = 353;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -557,14 +557,15 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
 
     // ── yukawaCross, yukawaReact (yukawa-react.wgsl) ──
     // Group 0: uniform + particleState (rw) + potentials, wlMeta (read) + yukRing, yukState,
-    // radiationState (rw) + allForces (read)
+    // radiationState (rw) + allForces, wlData (read) = 8 storage; the world-line readers prepended
     const yukawaModule = device.createShaderModule({
-        label: 'yukawaReact', code: await fetchShader('yukawa-react.wgsl', prefix),
+        label: 'yukawaReact',
+        code: await fetchShader('yukawa-react.wgsl', prefix + '\n' + await getForceIncludes()),
     });
     const yukawaLayouts = [device.createBindGroupLayout({
         label: 'yukawaReact_g0',
         entries: [uniform0, storage(1), storage(2, true), storage(3, true), storage(4), storage(5), storage(6),
-                  storage(7, true)],
+                  storage(7, true), storage(8, true)],
     })];
     const yukawaPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: yukawaLayouts });
     const yukawaCross = {

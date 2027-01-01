@@ -13,7 +13,7 @@
  */
 
 import {
-    WORLDLINE_LEN, YUKAWA_RING_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
+    WORLDLINE_LEN, YUKAWA_RING_LEN, YUKAWA_FULL_PARTNERS, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
     GPU_SCALAR_GRID, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, PRESCRIBED_CAP, YUKAWA_COUPLING,
     GPU_PHOTON_RESERVE, GPU_PION_RESERVE,
 } from '../config.js';
@@ -273,8 +273,8 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     // (worldline.wgsl): two vec4 per slot
     const wlPrev = storageBuffer('wlPrev', 32, maxParticles);
 
-    // Each slot's Yukawa reaction between substeps (shared-structs.wgsl YukState): 80 bytes
-    const yukState = storageBuffer('yukState', 96, maxParticles);
+    // Each slot's Yukawa reaction between substeps (shared-structs.wgsl YukState)
+    const yukState = storageBuffer('yukState', YUK_STATE_SIZE, maxParticles);
 
     // The step's rate since the last readback (one f32 as u32 bits, atomicMax in boris-fused.wgsl)
     const stepRateBuffer = storageBuffer('stepRate', UINT_SIZE, 1);
@@ -491,6 +491,9 @@ export function createKugelblitzBuffers(device) {
 
 /** Torus frames draw each body's 3×3 nearest images. */
 export const FRAME_IMAGES_MAX = 9;
+// YukState (shared-structs.wgsl): 104 bytes and a word of each of its two partner arrays a full
+// partner, rounded up to 16 as WGSL sizes the struct
+export const YUK_STATE_SIZE = Math.ceil((104 + 8 * YUKAWA_FULL_PARTNERS) / 16) * 16;
 export const FRAME_PARAMS_SIZE = 96;   // FrameParams (frame-slice.wgsl)
 export const FRAME_STATE_SIZE = 80;    // FrameState
 

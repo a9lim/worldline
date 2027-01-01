@@ -231,10 +231,11 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   term plus the tail over a coarse history of its own path, 256 units deep, renormalized so the
   body's mass is the physical one. So the gap needs no frequency read: below μ the tail cancels
   the local term, above it thins it, whatever accelerates the body (a body on a circle at v = 0.05
-  radiates 0.87, 0.29 and 0.001 of the massless rate at Ω = 0.5, 0.2 and 0.1). The partners'
-  delayed fields act at dipole order within 2/μ, and their work goes into the same accumulator, so
-  an isolated system's dipole cancels and the pool holds its coherent emission, a debt settling as
-  the charges' do. The cloud's inertia rides in the kick, and the reaction's force with it.
+  radiates 0.87, 0.29 and 0.001 of the massless rate at Ω = 0.5, 0.2 and 0.1). Each body's nearest
+  four partners within 2/μ act by their full delayed fields less the near zone H holds, the light
+  cone from each one's world line and the tail from its history, and the rest at dipole order;
+  their work goes into the same accumulator, so the pool holds the system's coherent emission,
+  quadrupole included, a debt settling as the charges' do. The cloud's inertia rides in the kick, and the reaction's force with it.
   Without Relativity each body emits scalar Larmor's (1/3)g|F′|², F′ the Yukawa force in its rest
   frame (Yukawa's scalar charge is √g·m; the oracle page checks it to 10⁻⁷), taken from its kinetic
   energy. Pions decay on their own clocks (half-lives 32 neutral, 64 charged); **leptons** come from Schwinger discharge,
@@ -512,14 +513,15 @@ tab shows it only on open and walled domains.
   pair's dressing). The tidal torque's spin-up of a grazing pair (Forces) enters as drift before
   contact.
 - **Yukawa's pions under Relativity** (DERIVATIONS §12, As built):
-  - The partners act at dipole order, so a system's quadrupole coherence is missing: an equal pair
-    opposite each other at v = 0.2, Ω = 0.5 radiates 0.145 of one body's massless rate against the
-    exact 0.422. Beyond 2/μ they don't act, which leaves each body's own emission right and drops
-    the pair's interference.
+  - Past a body's nearest four partners, and inside contact, where H's pair is softened and the
+    near zone Δϕ subtracts isn't the one H holds, the partners act at dipole order, which leaves out
+    the quadrupole's coherence (an equal pair at v = 0.2 gets 0.41 of its coherent rate that way).
+    Beyond 2/μ they don't act, which leaves each body's own emission right and drops the pair's
+    interference. The full fields cost about 0.6 ms a substep at 1024 bodies.
   - A pending accumulator swings with the near field's trade, since the cloud's kinetic share of
     a change waits there until the tail returns it; it reads as radiation over whole periods. The
     ledger's momentum leaves out the cloud's share in the same way.
-  - A bound pair's ledger closes to 0.5% of what it radiates at 1/32, first order in the step.
+  - A bound pair's ledger closes to 0.2% of what it radiates at 1/32.
   - The field is linear in g, the Higgs's local μ enters a Green's function made for one μ, and
     under expansion the flat kernel holds only while H ≪ μ. At ½gmμ ≈ 1 the cloud weighs as much
     as the body.

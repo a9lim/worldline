@@ -33,7 +33,7 @@ WebGPU device. Press Run, or call <code>await window.__run(filter)</code>, which
 
 <script type="module">
 import GPUPhysics from './src/gpu/gpu-physics.js';
-import { PION_SIZE, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, ALLFORCES_SIZE } from './src/gpu/gpu-buffers.js';
+import { PION_SIZE, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, ALLFORCES_SIZE, YUK_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 const AF_WORDS = ALLFORCES_SIZE / 4;   // AllForces (shared-structs.wgsl)
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
@@ -951,43 +951,52 @@ cases.push({
 
 // Under Relativity Yukawa's pions carry what the linear delayed field does beyond H (DERIVATIONS
 // §12; yukawa-react.wgsl): each body's own reaction, whose tail over its coarse history cancels the
-// local term below the gap μ and thins it above, and its partners' at dipole order, which cancels
-// an isolated system's dipole. Bodies on prescribed circles at v = 0.05 radiate the exact own rate,
-// over the massless one 0.869 at Ω = 0.5, 0.293 at 0.2 and 0.001 at 0.1, where only the second
-// harmonic propagates; the scheme in f64 (yukawa_build.py check 1) gives 0.8687, 0.2926 and 0.0016
-// at this step. An equal pair opposite each other at v = 0.2, Ω = 0.5, whose odd harmonics cancel,
-// radiates 0.145 of one body's massless rate (check 2) where its bodies alone would radiate 1.757:
-// dipole order reaches a third of the exact coherent rate, 0.422, missing the quadrupole's
-// coherence. Each measurement runs over whole periods after 260 units, once the ring's 256 units
-// hold only the circle; the bodies sit beyond 2/μ of each other but the pair's.
+// local term below the gap μ and thins it above, and its nearest partners' full delayed fields
+// less the near zone, whose light cones come from their world lines and whose tails from their
+// histories. Bodies on prescribed circles at v = 0.05 radiate the exact own rate, over the massless
+// one 0.869 at Ω = 0.5, 0.293 at 0.2 and 0.001 at 0.1, where only the second harmonic propagates;
+// the scheme in f64 (yukawa_build.py check 1) gives 0.8687, 0.2926 and 0.0016 at this step. An
+// equal pair opposite each other at v = 0.2, Ω = 0.25, whose odd harmonics cancel, radiates 0.3538
+// of one body's massless rate (check 2), the exact coherent 0.3538, where its bodies alone would
+// radiate 1.097 and dipole-order partners give 0.1436, without the quadrupole's coherence. An
+// unequal pair, 0.5 and 0.3 with the heavier at v = 0.06 on Ω = 0.1, radiates only through its
+// second harmonic: 0.01027 of the heavier's massless rate (check 3), the exact 0.01033, though the
+// bodies' own rates alone are 0.56 of it, because the partners' tails cancel the own tails'
+// truncation (dipole order gives 0.00425). Both pairs sit 1.6 apart, just outside H's contact
+// support (1.59 and 1.46), where the full fields' share starts to fade. At m = 1 the equal pair's
+// pending passes the pion threshold by 260 and the quanta leave from the accumulator this reads;
+// at 0.5 it stays below. Each measurement runs over whole periods after 260 units, once the ring's
+// 256 units hold only the circle; the systems sit beyond 2/μ of each other.
 cases.push({
-    name: 'Yukawa’s delayed field: prescribed circles radiate the gapped own rate, and an equal pair its dipole-order coherent share',
+    name: 'Yukawa’s delayed field: prescribed circles radiate the gapped own rate, and pairs their coherent rates',
     async run() {
         const v = 0.05, mu = 0.15;
         const gp = await makeSim({ on: ['yukawaEnabled', 'radiationEnabled', 'relativityEnabled'],
-                                   params: { yukawaCoupling: 1, yukawaMu: mu }, domainW: 200, domainH: 40 });
+                                   params: { yukawaCoupling: 1, yukawaMu: mu }, domainW: 240, domainH: 40 });
         const singles = [[0.5, 0.869], [0.2, 0.293], [0.1, 0.001]].map(([om, want], k) => ({
             om, want, v, slots: [gp.addPrescribed({ kind: 'circle', t0: 0, cx: 20 + 40 * k, cy: 20, r: v / om, omega: om, phase: 0 }, { mass: 1 })] }));
-        const pair = { om: 0.5, want: 0.145, v: 0.2, slots: [0, Math.PI].map((phase) =>
-            gp.addPrescribed({ kind: 'circle', t0: 0, cx: 160, cy: 20, r: 0.4, omega: 0.5, phase }, { mass: 1 })) };
-        const all = [...singles, pair];
+        const pair = { om: 0.25, want: 0.3538, v: 0.2, m: 0.5, tol: 5e-3, slots: [0, Math.PI].map((phase) =>
+            gp.addPrescribed({ kind: 'circle', t0: 0, cx: 160, cy: 20, r: 0.8, omega: 0.25, phase }, { mass: 0.5 })) };
+        const unequal = { om: 0.1, want: 0.01027, v: 0.06, m: 0.5, tol: 2e-4, slots: [[0.5, 0.6, 0], [0.3, 1.0, Math.PI]].map(([mass, r, phase]) =>
+            gp.addPrescribed({ kind: 'circle', t0: 0, cx: 210, cy: 20, r, omega: 0.1, phase }, { mass })) };
+        const all = [...singles, pair, unequal];
         const pending = async () => {
             const r = new Float32Array(await readBuffer(gp, gp.buffers.radiationState, gp.aliveCount * 24));
             return all.map((c) => c.slots.reduce((s, i) => s + r[i * 6 + 2], 0));
         };
         await run(gp, 260, 0.25, 8);
         const a0 = await pending();
-        const T = 2 * Math.PI / 0.1;
+        const T = 4 * Math.PI / 0.1;
         await run(gp, T, 0.25, 8);
         const a1 = await pending();
         const got = all.map((c, k) => {
-            const massless = (c.v * c.om) ** 2 / (3 * (1 - c.v * c.v) ** 2);
+            const massless = (c.m ?? 1) ** 2 * (c.v * c.om) ** 2 / (3 * (1 - c.v * c.v) ** 2);
             return (a1[k] - a0[k]) / T / massless;
         });
         const err = got.map((x, k) => Math.abs(x - all[k].want));
-        return { expected: `over the massless rate: own ${singles.map(c => fmt(c.want, 3)).join(', ')} (Ω = 0.5, 0.2, 0.1); the pair ${fmt(pair.want, 3)}`,
-                 measured: `${got.slice(0, 3).map(x => fmt(x, 3)).join(', ')}; the pair ${fmt(got[3], 3)}`,
-                 metric: err.map(e => fmt(e, 1)).join(', '), pass: err.slice(0, 3).every(e => e < 2e-3) && err[3] < 5e-3 };
+        return { expected: `over the massless rate: own ${singles.map(c => fmt(c.want, 3)).join(', ')} (Ω = 0.5, 0.2, 0.1); the pairs ${fmt(pair.want, 4)}, ${fmt(unequal.want, 3)}`,
+                 measured: `${got.slice(0, 3).map(x => fmt(x, 3)).join(', ')}; the pairs ${fmt(got[3], 4)}, ${fmt(got[4], 3)}`,
+                 metric: err.map(e => fmt(e, 1)).join(', '), pass: all.every((c, k) => err[k] < (c.tol ?? 2e-3)) };
     },
 });
 
@@ -996,8 +1005,8 @@ cases.push({
 // midpoint, and the kick carries the reaction with the cloud's inertia (boris-fused.wgsl): applied
 // after the drift instead, the reaction broke the leapfrog's cancellation of its energy error and
 // made 4.7% of the radiated energy from nothing at this step, and a cloud taken after the drift
-// lost 8.8%. An equal pair at g = 1 on an eccentric orbit (3 to 6 apart) radiates through the
-// partners' dipole cancellation for 384 units from a history that starts as uniform motion.
+// lost 8.8%. An equal pair at g = 1 on an eccentric orbit (3 to 6 apart) radiates through its
+// partners' full fields for 384 units from a history that starts as uniform motion.
 cases.push({
     name: 'Yukawa’s delayed field: a bound pair’s energy and its pions close through the reaction’s booking',
     async run() {
@@ -1018,6 +1027,40 @@ cases.push({
         return { expected: 'the total holds to a small share of what the pair radiates',
                  measured: `ΔE ${fmt(drift, 2)} against ${fmt(light, 3)} radiated (|V| ${fmt(Math.abs(s0.pe), 3)})`,
                  metric: `${fmt(share * 100, 2)}%`, pass: light > 0 && share < 0.02 };
+    },
+});
+
+// The reaction's local term and tail read one trajectory, the flat one the drift moves a body
+// along, so the driven acceleration is the flat dw/dt the kick gave (yukawa-react.wgsl drivenFlat),
+// not the force over the mass: under Relativity the force moves the canonical momentum, and in a
+// partner's Yukawa well the dressing sets the drift's velocity apart from it. F/m read a pair's
+// acceleration 15% short at m = 0.5, 3 apart, halving its own rate, and this body's 16%. A light
+// body orbiting a heavier one (Y ≈ 0.2) gives the reaction a share of its motion under 10⁻³ (0.3% at
+// m = 0.05), so the reaction's stored dw/dt matches the world line's sample of the substep that
+// wrote both.
+cases.push({
+    name: 'Yukawa’s delayed field: the reaction reads a dressed body’s flat acceleration, as its world line records it',
+    async run() {
+        const gp = await makeSim({ on: ['yukawaEnabled', 'radiationEnabled', 'relativityEnabled'],
+                                   params: { yukawaCoupling: 1, yukawaMu: 0.15 }, domainW: 64, domainH: 64 });
+        gp.addParticle({ x: 32, y: 32, mass: 1, bornAt: -Infinity });
+        gp.addParticle({ x: 35, y: 32, vy: 0.6, mass: 0.01, bornAt: -Infinity });
+        await run(gp, 12, 0.25, 8);
+        const before = (await readRing(gp, 1)).length;
+        let ring;
+        for (let k = 0; k < 8; k++) {
+            gp.update(1 / 32, 1);
+            ring = await readRing(gp, 1);
+            if (ring.length !== before || k === 7) break;
+        }
+        const s = ring[ring.length - 1];
+        const ys = new Float32Array(await readBuffer(gp, gp.buffers.yukState, 2 * YUK_STATE_SIZE));
+        const o = YUK_STATE_SIZE / 4 + 8;   // the light body's YukState.wdot
+        const wd = [ys[o], ys[o + 1]], a = Math.hypot(s.ax, s.ay);
+        const off = Math.hypot(wd[0] - s.ax, wd[1] - s.ay) / a;
+        return { expected: 'the reaction’s dw/dt is the world line’s',
+                 measured: `|dw/dt| ${fmt(Math.hypot(...wd), 4)} against ${fmt(a, 4)}`,
+                 metric: fmt(off, 2), pass: off < 2e-3 };
     },
 });
 

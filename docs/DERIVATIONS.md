@@ -1485,10 +1485,19 @@ coherence, the ring's endpoint error and the build's three traps; all are folded
     Uniform motion then feels nothing, whatever the ring holds, and the trapezoid's error at the
     cone, which depends on v alone, cancels with it, so no endpoint correction is needed. Before
     the ring fills, the past is uniform motion at its oldest interval's velocity.
-  - **The driven acceleration is the force's:** F/(m + X) with the magnetic and gravitomagnetic
-    turns for a free body, and for a prescribed one the curve's dw/dt, which `prescribed.wgsl`
-    writes into its force. A second difference of stored velocities put noise of an ulp/dt² into
-    the jerk, and the jerk differences the driven acceleration across one substep.
+  - **The driven acceleration is the kick's, read on the flat trajectory** (`drivenFlat`). The
+    local term and the tail must read one trajectory, the flat one the drift moves the body along.
+    Under Relativity the kick moves the canonical momentum, and the drift's velocity is a map of it
+    that Yukawa's dressing and the metric move with the partners, so F/m isn't the flat dw/dt: it
+    read a free pair's acceleration 15% short at m = 0.5, 3 apart (Y ≈ 0.1), the local term no
+    longer cancelled the tail, and the free pair radiated 0.18 of the massless rate where the same
+    pair on prescribed circles radiated 0.49. So the momentum after the last pass takes the kick,
+    Boris's turns included, with the reaction's share taken out exactly as the kick put it in, and
+    both map through the drift's velocity at this substep's potentials against the flat w the last
+    pass stored. Uniform motion reads exactly zero, and a contact or an absorbed quantum stays out,
+    as it did from the force. The jerk differences this across a substep, so its rounding is of an
+    ulp/dt² again, but it telescopes in the local term's integral rather than walking w. A
+    prescribed body's is its curve's dw/dt, which `prescribed.wgsl` writes into its force.
   - **The kick carries the reaction.** `boris-fused.wgsl` kicks a free body with m + X, X from the
     last pass, and adds the reaction's force from that pass beside the others. Taken after the
     drift, the cloud's inertia dissipated ½Xm/(m + X)|Δw|² a substep, and a bound pair's booking
@@ -1497,32 +1506,67 @@ coherence, the ring's endpoint error and the build's three traps; all are folded
     books the kick's share at the kick's midpoint, the cloud's kinetic share of Δw and the
     reaction's work, and gives whatever else changed the momentum the cloud's inertia implicitly.
     A prescribed body's reaction goes to its agent's account, as its other forces do.
-  - **The partners:** each body leaves ρ = m[ȧ/(3γ) − μa/(2γ) − μ²∫J₂(μτ)/τ²(Δx − vτ)dτ], its
-    dipole-order reaction without the static and O(ω²) parts that the near zone holds, and each
-    body takes g m_a Σ w(R)ρ_b from the last pass, with w fading from 1/μ to 2/μ (`yukawaCross`).
-    Dipole order cancels an isolated system's first harmonic and leaves out the quadrupole's
-    coherence. An equal pair opposite each other at v = 0.2, Ω = 0.5 radiates 0.145 of one body's
-    massless rate against the exact coherent 0.422, whose second harmonic the quadrupole doubles,
-    and against its bodies' own 1.757.
+  - **The partners:** each body takes its nearest four within 2/μ (`YUKAWA_FULL_PARTNERS`) by
+    their full delayed fields less the near zone, Δϕ = (LC − LC_U) + (ϕ_B − ϕ_near) + gμ(T − T_U),
+    with the force −(m/γ)∇(WΔϕ) − d(m WΔϕ w)/dt (`partnerField`, `yukawaCross`):
+    - The light cone comes from the partner's world line at its delayed point (`delayedState`,
+      neutral bodies included), the tail from its ring over the same 256 samples its own pass reads,
+      each less uniform motion's at the partner's present velocity. At 3 apart the two parts are
+      each about 10⁻³ and cancel to about 1.5·10⁻⁴, so the partner's present has to be its drift's:
+      its flat velocity and acceleration carried from the kick's reading to the pass's time, what H
+      drove extrapolated from this substep and the last (`presentOf`).
+    - The weight W is the window w(R), 1 to 1/μ and 0 at 2/μ, times a contact share: 1 from H's pair
+      support r_a + r_b out, 0 from half of it in, a smoothstep between (`contactShare`). Inside the
+      support ϕ_near is the point form, which H's softened pair no longer holds. With the kernel's
+      enclosed fraction at half the support as the blend, a pair plunging through 0.8 to 1.6 apart
+      read Δϕ of −0.8 to −2.9 and was thrown apart.
+    - The momentum term differences each partner's W(Δϕ − ϕ_R) against the body's memory of the
+      last pass's four (`YukState.pid`, `pphi`), so a partner entering or leaving gives no impulse.
+      ϕ_R is ϕ_near's share from the reaction's part of the partner's acceleration: differenced
+      through 1/dt it fed the reaction back on itself, and a free pair at m = 0.5, 3 apart, ran
+      away within three units.
+    - What the contact share leaves, and the partners past the nearest four, act at dipole order:
+      each body leaves ρ = m[ȧ/(3γ) − μa/(2γ) − μ²∫J₂(μτ)/τ²(Δx − vτ)dτ], its dipole-order reaction
+      without the static and O(ω²) parts that the near zone holds, and each body takes
+      g m_a Σ w(R)(1 − c)ρ_b from the last pass. Dipole order cancels an isolated system's first
+      harmonic and leaves out the quadrupole's coherence: an equal pair opposite each other at
+      v = 0.2, Ω = 0.25 radiates 0.1436 of one body's massless rate at dipole order, against the
+      exact coherent 0.3538 and its bodies' own 1.097.
   - **Booking:** the reaction's work goes into each body's pion accumulator, signed, and a debt
     settles to the nearest creditor as the charges' do (§11). A merged body's pending energy
     (light's, Hawking's and pions', debts included) goes to the body that took it in
     (`quanta-ledger.wgsl` `inheritPending`). Flushed as a photon, a debt was dropped, and a merge
     under Relativity without Radiation lost the charges' booked delayed work outright, 0.8% and
     2.1% of the pair's kinetic energy in the merge oracle.
-  - **Cost:** 0.25 ms a substep at 1024 bodies and 0.6 ms at 4096 on an M5 Max, about half again
-    the step without it.
+  - **Cost:** on an M5 Max, in a field of random bodies at one per 4 units² (about 140 within 2/μ
+    of each) under Relativity with gravity, the step goes from 0.65 ms to 1.78 at 1024 bodies and
+    from 12.7 to 15.1 at 4096; at dipole order it went to 1.15 and 14.3. The nearest four's full
+    fields are the difference, four light-cone searches and four 256-sample tails a body.
   - **Checked** (the oracle page at 8 substeps a unit; `yukawa_build.py` runs the scheme in f64
     for prescribed bodies):
-    - Prescribed circles at v = 0.05 radiate 0.868, 0.292 and 0.0016 of the massless rate at
+    - Prescribed circles at v = 0.05 radiate 0.869, 0.293 and 0.0016 of the massless rate at
       Ω = 0.5, 0.2 and 0.1, against the exact 0.869, 0.293 and 0.001 and the f64 scheme's 0.8687,
-      0.2926 and 0.0016. The pair above gives 0.145, as in f64.
+      0.2926 and 0.0016.
+    - The equal pair above, 1.6 apart, just outside contact, radiates 0.3540 of one body's massless
+      rate, against the exact coherent 0.3538 and the f64 scheme's 0.3538; at dipole order it gave
+      0.1436, as in f64. An unequal pair, 0.5 and 0.3 with the heavier at v = 0.06 on Ω = 0.1,
+      radiates only through its second harmonic: 0.0102 of the heavier's massless rate, against
+      the exact 0.01033 and f64's 0.01027, though the bodies' own rates are 0.56 of it, because the
+      partners' tails cancel the own tails' truncation; dipole order gave 0.00425.
+    - The free path against the prescribed one, with free bodies booking their reaction without
+      applying it so the orbit stays circular: an equal pair at m = 0.5, 3 apart, radiates 0.508 of
+      the massless rate against 0.500 on the same prescribed circle, and its bodies alone 0.626
+      against 0.615. The 2% left isn't isolated; the free orbit's Ω is known only from its speed.
+      Reading F/m, the free pair gave 0.187 and its bodies alone 0.308. Applied, the pair spirals
+      from 3 to 2.1 apart over 64 units, its rate rising from 0.50 as it tightens.
+    - A light body orbiting a heavier one (Y ≈ 0.2) stores the flat dw/dt its world line records,
+      to 7·10⁻⁴; F/m read it 16% short.
     - A body in uniform motion keeps its velocity to 4·10⁻⁸ over 40 units.
     - A body of mass 4 pushed to w = 0.2 over 100 units (a sin² ramp) ends within 1.4·10⁻³ of the
       impulse, with −2% of ½g m²μ(γ − 1) in its accumulator. A wrong renormalization moves either
       by order one.
-    - A bound pair's energy, its pions and their quanta close to 0.5% of what it radiates over 384
-      units at 1/32, first order in the step (0.2% at 1/64).
+    - A bound pair's energy, its pions and their quanta close to 0.2% of what it radiates over 384
+      units at 1/32, on an eccentric orbit from 3 to 6 apart.
   - Open, beyond the plan's:
     - The accumulator swings with the conservative trade: the cloud's kinetic share of a change
       is parked there until the tail returns it (±1.3·10⁻³ in a pair with only the inertia acting),
@@ -1531,6 +1575,9 @@ coherence, the ring's endpoint error and the build's three traps; all are folded
     - The cloud's inertia is ½g m²μ against m, comparable at ½gmμ ≈ 1 (m ≈ 13 at g = 1), where the
       expansion in the reaction's time g m/3 is poor too.
     - The local term reads the flat acceleration, off the metric's by O(Φ).
+    - The momentum term leaves out the change of ϕ_R, second order in the reaction, and the partners
+      past the nearest four lose the quadrupole's coherence. In a dense cluster the four are a
+      body's nearest, not its strongest interferers.
     - A body that dies with no heir, leaving the domain or evaporating, drops its debt.
     - Pions don't yet pass through the bodies in their emitter's range.
 
@@ -1561,7 +1608,7 @@ coherence, the ring's endpoint error and the build's three traps; all are folded
 | `derivations/pair_force.py` | §9: the static pair force along r for equal and heavy–light pairs at g = 14 and 1, linear against exponentiated, its least ratio to the adopted H's |
 | `derivations/dipole_column.py` | §11: Darwin's power on the observer, Euler–Lagrange against the closed form, on two kernels; the pair's powers sum to −dU/dt along arbitrary paths; the exact rotating dipole's column over its photons from v = 0.005 to 0.2 |
 | `derivations/yukawa_delayed.py` | §12: the massive field's tail sums to Yukawa, static and boosted; G's transform and its gap; the light cone's and tail's derivatives against finite differences; the column force's power identity and Δϕ's v⁴ terms in uniform motion; a body's own field (g m μ in uniform motion, no force), its inertia ½g m²μ and the adiabatic boost that fixes the renormalization; each body's own reaction and its partners' fields against the exact frequency-domain balance, on circular and non-circular binaries above and below the gap, with the coherent total by harmonic and each body's share; the dipole-order own force's gapped power and C₂'s transform; the tail on a finite tapered ring with its endpoint correction; Yukawa-bound circles' radiation times at g = 1 |
-| `derivations/yukawa_build.py` | §12, As built: the reaction as `yukawa-react.wgsl` runs it, in f64, on prescribed bodies: one body's pions on circles above, near and below the gap against the exact own balance; an equal opposite pair's dipole-order total against its bodies' own and the exact coherent rate |
+| `derivations/yukawa_build.py` | §12, As built: the reaction as `yukawa-react.wgsl` runs it, in f64, on prescribed bodies: one body's pions on circles above, near and below the gap against the exact own balance; an equal opposite pair's total with its partners' full fields against the exact coherent rate, beside its bodies' own and the dipole-order total; an unequal pair below the gap, where the partners' tails cancel the own tails' truncation |
 | `derivations/strong_grav.py` | §9: closure (second order in the step), drift below c and gravity's least charge through contact at g = 14 with the term, beside the adopted H |
 | `derivations/sizes.py`, `s2_probe.py`, `force_probe.py` | §9: the sizes at μ₀ = 0.15; the per-body forms' energy and force errors against the exact N-body term |
 | `derivations/triangle.py` | §10: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |

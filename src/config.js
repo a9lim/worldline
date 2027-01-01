@@ -167,6 +167,9 @@ export const CLOCK_PERIOD = 16;              // proper time per sweep of the clo
 // delayed field's tail (yukawa-react.wgsl): a displacement each unit of the world-line clock, 256 deep,
 // a few periods of the gap 2π/μ₀ (DERIVATIONS §12, On a finite history)
 export const YUKAWA_RING_LEN = 256;
+// Each body takes this many nearest partners within 2/μ by their full delayed fields (light cone and
+// tail, from their world lines and histories); the rest act at dipole order (DERIVATIONS §12, As built)
+export const YUKAWA_FULL_PARTNERS = 4;
 // Prescribed bodies (src/prescribed.js): at most this many at once, one workgroup's worth
 export const PRESCRIBED_CAP = 256;
 // GPU times are f32 relative to a rolling epoch. Once GPU time passes EPOCH_SPAN, every

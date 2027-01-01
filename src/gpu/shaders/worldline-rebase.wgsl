@@ -61,6 +61,8 @@ fn rebaseWorldLines(@builtin(global_invocation_id) gid: vec3u) {
     ys.Q *= A;
     ys.wdot *= A;
     ys.uPass *= A;
+    ys.awPass *= A;
+    ys.wFlat *= A;
     yukState[i] = ys;
 
     wlMeta[mb + 2u] = bitcast<u32>(bitcast<f32>(wlMeta[mb + 2u]) - ru.shift);

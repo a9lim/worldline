@@ -350,15 +350,19 @@ Yukawa's delayed field, derived before it was built, and landed 2027-01-01.
      charge's light, and debts settle to the nearest creditor.
    - **Yukawa's** landed 2027-01-01 (`yukawa-react.wgsl`, DERIVATIONS §12, As built). The own
      reaction reads a coarse history of 256 samples at 1, with each tail sum taken less uniform
-     motion's. The cloud's inertia and the reaction's force ride in the kick. The partners act
-     at dipole order within 2/μ. Prescribed circles radiate the exact own rate above, near and below
-     the gap to 10⁻³ of the massless rate; uniform motion feels nothing; a body pushed slowly keeps
-     its inertia and radiates nothing; a bound pair closes to 0.5% of what it radiates. A merged
-     body's pending energy now passes to the body that took it in, which the charges' half needed
-     too. It costs about half again the step at 4096 bodies.
-   - **Left:** the quadrupole's coherence, which dipole order leaves out (an equal pair reaches a
-     third of its exact coherent rate), and pions passing through bodies in their emitter's
-     range, as Larmor light passes through charges.
+     motion's. The cloud's inertia and the reaction's force ride in the kick. Each body's nearest
+     four partners within 2/μ act by their full delayed fields less the near zone, the rest at
+     dipole order, so a pair's quadrupole keeps its coherence. Prescribed circles radiate the exact
+     own rate above, near and below the gap to 10⁻³ of the massless rate, and pairs their exact
+     coherent rates (0.354 against 0.354, where dipole order gave 0.144); uniform motion feels
+     nothing; a body pushed slowly keeps its inertia and radiates nothing; a bound pair closes to
+     0.2% of what it radiates. The driven acceleration is read on the flat trajectory the drift
+     moves, since under Yukawa's dressing the force over the mass was 15% short and halved a free
+     pair's rate. A merged body's pending energy now passes to the body that took it in, which the
+     charges' half needed too. The step at 1024 bodies goes from 0.65 ms to 1.78 with it.
+   - **Left:** pions passing through bodies in their emitter's range, as Larmor light passes
+     through charges, and the 2% a free pair's rate sits above the same pair on prescribed
+     circles.
 
 ## Then: the causal sandbox (3.0)
 

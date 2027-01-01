@@ -97,10 +97,16 @@ struct YukState {
     uPass: vec2<f32>,     // u at the last pass, on the cover
     fR: vec2<f32>,        // the reaction's force beyond the cloud's inertia, which the next kick
                           // applies (boris-fused.wgsl; domain)
+    awPass: vec2<f32>,    // what H drove of the flat w's change over the last pass's kick, per unit
+                          // time (on the cover), from which a partner's present is extrapolated
+    wFlat: vec2<f32>,     // the flat w after the last pass (on the cover), the next kick's start
     X: f32,               // the cloud's inertia m(ϕ_R − ½ g m μ) at the last pass, the next kick's
     gen: u32,             // the slot's generation the state belongs to (wlMeta)
     head: u32,            // the ring's next write (low 16 bits) and YS_HAS_* (high)
     count: u32,           // samples in the ring
+    pid: array<u32, YUK_FULL>,   // the partners taken by their full fields at the last pass: (generation
+                          // << 13) | (slot + 1), 0 empty
+    pphi: array<f32, YUK_FULL>,  // each one's weighted Δϕ then, which the momentum term differences
 };
 
 // Radiation accumulator state per particle.
