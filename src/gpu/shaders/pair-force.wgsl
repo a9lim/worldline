@@ -181,6 +181,7 @@ struct ForceAccum {
     dbgzdx: f32, dbgzdy: f32,
     dVdm: f32,                 // Σ ∂V/∂m over the pairs, the mass's share through them (with the Higgs)
     tidal: f32,
+    delayed: f32,              // the delayed fields' column: Darwin's power less Liénard–Wiechert's
 };
 
 /** The step rate's g3, at the separation the pair will have when the rate's readback lands
@@ -459,6 +460,8 @@ fn accumulateLW(o: Observer, ret: DelayedState, L: Laws, accum: ptr<function, Fo
         let f = o.charge * E;
         (*accum).coulX += f.x;
         (*accum).coulY += f.y;
+        // The field's work on the body, which the column books against Darwin's (darwinPower)
+        (*accum).delayed -= dot(o.vel, f);
         (*accum).tide += abs(kq) * g3Ahead(R, rDotVr, h);
         // Jerk for radiation reaction: the static form at the delayed state
         if (L.radOn) {
@@ -477,6 +480,38 @@ fn accumulateLW(o: Observer, ret: DelayedState, L: Laws, accum: ptr<function, Fo
         (*accum).dbzdx += cq * (ret.vel.y * kr.y + crossSV * kr.z * r.x);
         (*accum).dbzdy += cq * (-ret.vel.x * kr.y + crossSV * kr.z * r.y);
     }
+}
+
+// ── The delayed fields' column ──
+// The ledger books a pair of charges as Darwin's energy, U = qqK + ½qq[K v_o·v_s + g3(v_o·r)(v_s·r)]
+// (compute-stats.wgsl), while the bodies move in Liénard–Wiechert's field, which carries what Darwin
+// leaves out: the radiation fields, the interference of the charges' light, what is still on its
+// way. The column is the difference's running energy, d/dt = Σ_o (P_D − P_LW), so the ledger's
+// energy plus the column holds whatever the fields do. P_D is the power of Darwin's force on the
+// observer, v_o·(∂L/∂x_o − d/dt ∂L/∂v_o) with L's pair term −qqK + ½qq[K c + g3 a b], whose sum over
+// the bodies is −dU/dt along any motion (DERIVATIONS §11); with r = source − observer now, a = v_o·r,
+// b = v_s·r, c = v_o·v_s, ṙ = v_s − v_o, e = r·ṙ and the source's acceleration A (its dv/dt from the
+// kick's dw/dt), K′ = −ρg3 and g3′ = −ρg5:
+//   P_D = −qq g3 a + ½qq[g5 a²b − g3 v_o² b]
+//         − ½qq[−g3 e c + K v_o·A − g5 e a b + g3 (v_o·ṙ) b + g3 a (A·r + v_s·ṙ)]
+// A removed source has left the ledger, so its field's whole work goes to the column.
+fn darwinPower(o: Observer, r: vec2<f32>, vs: vec2<f32>, qs: f32, rs: f32, wDot: vec2<f32>) -> f32 {
+    let kr = kernel(length(r), o.radius + rs);
+    let K = kr.x;
+    let g3 = kr.y;
+    let g5 = kr.z;
+    let qq = o.charge * qs;
+    let hq = 0.5 * qq;
+    let vo = o.vel;
+    let gs = inverseSqrt(max(1.0 - dot(vs, vs), 1e-6));
+    let A = (wDot - vs * dot(vs, wDot)) / gs;
+    let a = dot(vo, r);
+    let b = dot(vs, r);
+    let c = dot(vo, vs);
+    let rd = vs - vo;
+    let e = dot(r, rd);
+    return -qq * g3 * a + hq * (g5 * a * a * b - g3 * dot(vo, vo) * b)
+         - hq * (-g3 * e * c + K * dot(vo, A) - g5 * e * a * b + g3 * dot(vo, rd) * b + g3 * a * (dot(A, r) + dot(vs, rd)));
 }
 
 /** Body j as a source (SRC_NONE if it acts on nothing). */
@@ -586,17 +621,18 @@ fn nodeTile(node: u32) -> TileParticle {
     return s;
 }
 
-fn accumToArray(a: ForceAccum) -> array<f32, 24> {
-    return array<f32, 24>(
+fn accumToArray(a: ForceAccum) -> array<f32, 32> {
+    return array<f32, 32>(
         a.gravX, a.gravY, a.coulX, a.coulY, a.magX, a.magY, a.gmX, a.gmY,
         a.pnX, a.pnY, a.yukX, a.yukY, a.tide, a.tidalK, a.jerkX, a.jerkY,
-        a.bz, a.bgz, a.dbzdx, a.dbzdy, a.dbgzdx, a.dbgzdy, a.dVdm, a.tidal);
+        a.bz, a.bgz, a.dbzdx, a.dbzdy, a.dbgzdx, a.dbgzdy, a.dVdm, a.tidal,
+        a.delayed, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
 }
 
-fn accumFromArray(v: array<f32, 24>) -> ForceAccum {
+fn accumFromArray(v: array<f32, 32>) -> ForceAccum {
     return ForceAccum(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
                       v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
-                      v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23]);
+                      v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23], v[24]);
 }
 
 @compute @workgroup_size(WG_SIZE)
@@ -776,6 +812,12 @@ fn main(
                             );
                             if (hint != hintIn) { wlHints[hIdx] = hint; }
                             if (ret.valid) { accumulateLW(o, ret, laws, &accum); }
+                            // Darwin's power from a source the ledger books, on a charge
+                            if (live && o.charge != 0.0) {
+                                var rNow = sPos - o.pos;
+                                if (isPeriodic) { rNow = fullMinImage(o.pos.x, o.pos.y, s.posX, s.posY); }
+                                accum.delayed += darwinPower(o, rNow, sVel, s.charge, s.radius, potentials[s.srcIdx].accel);
+                            }
                         }
                     } else if (s.kind == SRC_ALIVE) {
                         var d = sPos - o.pos;
@@ -789,9 +831,11 @@ fn main(
             workgroupBarrier();
         }
 
-        // Add the lanes' sums, in lane order, a third of the accumulator per round
+        // Add the lanes' sums, in lane order, eight words of the accumulator per round (the
+        // fourth, the column's, only where it runs)
         var sums = accumToArray(accum);
-        for (var round = 0u; round < 3u; round++) {
+        let rounds = select(3u, 4u, relOn && laws.coulOn);
+        for (var round = 0u; round < rounds; round++) {
             for (var k = 0u; k < 8u; k++) { laneSums[lid.x][k] = sums[round * 8u + k]; }
             workgroupBarrier();
             if (lane == 0u) {
@@ -837,6 +881,9 @@ fn main(
                 select(accum.jerkX, 0.0, accum.jerkX != accum.jerkX),
                 select(accum.jerkY, 0.0, accum.jerkY != accum.jerkY)
             );
+            // The column's energy this substep, over the kick's span (quanta-ledger.wgsl sumDelayedWork)
+            let col = accum.delayed * uniforms.kickDt;
+            af.aux = vec4(select(col, 0.0, col != col), 0.0, 0.0, 0.0);
 
             allForces[idx] = af;
         }

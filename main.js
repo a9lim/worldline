@@ -168,6 +168,8 @@ class Simulation {
             energyDrift: document.getElementById('energyDrift'),
             fieldE: document.getElementById('fieldE'),
             radiatedE: document.getElementById('radiatedE'),
+            delayedE: document.getElementById('delayedE'),
+            delayedRow: document.getElementById('delayed-row'),
             expansionWork: document.getElementById('expansionWork'),
             expansionWorkRow: document.getElementById('expansion-work-row'),
             agentWork: document.getElementById('agentWork'),
@@ -181,6 +183,9 @@ class Simulation {
             orbitalAngMom: document.getElementById('orbitalAngMom'),
             spinAngMom: document.getElementById('spinAngMom'),
             angMomDrift: document.getElementById('angMomDrift'),
+            angMomRows: [...document.querySelectorAll('[data-angmom]')],
+            totalCharge: document.getElementById('totalCharge'),
+            chargeDrift: document.getElementById('chargeDrift'),
             forceSum: document.getElementById('force-sum'),
         };
 

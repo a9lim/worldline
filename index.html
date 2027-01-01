@@ -476,21 +476,24 @@
                         <div class="stat-row stat-sub"><span class="stat-label">Potential</span><span class="stat-value" id="potentialE">0</span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Field</span><span class="stat-value" id="fieldE">0</span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Radiated</span><span class="stat-value" id="radiatedE">0</span></div>
+                        <div class="stat-row stat-sub" id="delayed-row" hidden><span class="stat-label">Delayed fields</span><span class="stat-value" id="delayedE">0</span></div>
                         <div class="stat-row stat-sub" id="expansion-work-row" hidden><span class="stat-label">Redshift and expansion work</span><span class="stat-value" id="expansionWork">0</span></div>
                         <div class="stat-row stat-sub" id="agent-work-row" hidden><span class="stat-label">Work by prescribed motion</span><span class="stat-value" id="agentWork">0</span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Drift</span><span class="stat-value" id="energyDrift">+0.00%</span></div>
                     </section>
                     <section class="panel-section" aria-live="polite">
-                        <h2 class="group-label"><span><span>Momentum and angular momentum</span> <button class="info-trigger" data-info="conserved" aria-label="Conserved quantities info">?</button></span></h2>
+                        <h2 class="group-label"><span><span>Momentum, angular momentum and charge</span> <button class="info-trigger" data-info="conserved" aria-label="Conserved quantities info">?</button></span></h2>
                         <div class="stat-row"><span class="stat-label">Momentum |P|</span><span class="stat-value"><span id="momentum">0</span><svg class="spark" id="spark-momentum" width="64" height="14" aria-hidden="true"></svg></span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Bodies</span><span class="stat-value" id="particleMom">0</span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Field</span><span class="stat-value" id="fieldMom">0</span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Radiated</span><span class="stat-value" id="radiatedMom">0</span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Drift</span><span class="stat-value" id="momentumDrift">+0.00%</span></div>
-                        <div class="stat-row"><span class="stat-label">Angular momentum L</span><span class="stat-value"><span id="angularMomentum">0</span><svg class="spark" id="spark-angmom" width="64" height="14" aria-hidden="true"></svg></span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label">Orbital</span><span class="stat-value" id="orbitalAngMom">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label">Spin</span><span class="stat-value" id="spinAngMom">0</span></div>
-                        <div class="stat-row stat-sub"><span class="stat-label">Drift</span><span class="stat-value" id="angMomDrift">+0.00%</span></div>
+                        <div class="stat-row" data-angmom><span class="stat-label">Angular momentum L</span><span class="stat-value"><span id="angularMomentum">0</span><svg class="spark" id="spark-angmom" width="64" height="14" aria-hidden="true"></svg></span></div>
+                        <div class="stat-row stat-sub" data-angmom><span class="stat-label">Orbital</span><span class="stat-value" id="orbitalAngMom">0</span></div>
+                        <div class="stat-row stat-sub" data-angmom><span class="stat-label">Spin</span><span class="stat-value" id="spinAngMom">0</span></div>
+                        <div class="stat-row stat-sub" data-angmom><span class="stat-label">Drift</span><span class="stat-value" id="angMomDrift">+0.00%</span></div>
+                        <div class="stat-row"><span class="stat-label">Charge Q</span><span class="stat-value" id="totalCharge">0</span></div>
+                        <div class="stat-row stat-sub"><span class="stat-label">Change</span><span class="stat-value" id="chargeDrift">+0.000</span></div>
                         <div class="stat-row"><span class="stat-label"><span>Forces summed</span> <button class="info-trigger" data-info="barneshut" aria-label="Force summation info">?</button></span><span class="stat-value" id="force-sum">pairwise</span></div>
                     </section>
                     <section class="panel-section" id="selected-particle-section">

@@ -2129,6 +2129,71 @@ cases.push({
     },
 });
 
+// Two opposite charges ±q on a circle of radius r at speed v, exactly, in f64: the column's rate,
+// Darwin's power less Liénard–Wiechert's on each charge (pair-force.wgsl darwinPower, the field
+// from the partner's delayed state), and the two charges' own Larmor light, 2·(2/3)γ⁴q²a².
+function rotatingDipole(q, r, v) {
+    const w = v / r, a = v * v / r, g = 1 / Math.sqrt(1 - v * v);
+    const at = (ph) => ({ x: [r * Math.cos(ph), r * Math.sin(ph)], v: [-v * Math.sin(ph), v * Math.cos(ph)], a: [-a * Math.cos(ph), -a * Math.sin(ph)] });
+    const dot = (u, z) => u[0] * z[0] + u[1] * z[1];
+    const o = at(0);
+    let tr = -2 * r;
+    for (let i = 0; i < 80; i++) { const s = at(w * tr + Math.PI); tr = -Math.hypot(o.x[0] - s.x[0], o.x[1] - s.x[1]); }
+    const sr = at(w * tr + Math.PI), R = -tr, n = [(o.x[0] - sr.x[0]) / R, (o.x[1] - sr.x[1]) / R];
+    const k3 = 1 / (1 - dot(n, sr.v)) ** 3, nb = [n[0] - sr.v[0], n[1] - sr.v[1]], cz = nb[0] * sr.a[1] - nb[1] * sr.a[0];
+    const E = [0, 1].map((i) => -q * (nb[i] * (1 - v * v) * k3 / (R * R) + (i ? -n[0] : n[1]) * cz * k3 / R));
+    const pLW = q * dot(o.v, E);
+    const s = at(Math.PI), rr = [s.x[0] - o.x[0], s.x[1] - o.x[1]], rho = Math.hypot(...rr);
+    const K = 1 / rho, g3 = K ** 3, g5 = 3 * K ** 5, qq = -q * q, hq = qq / 2;
+    const A = dot(o.v, rr), B = dot(s.v, rr), C = dot(o.v, s.v), rd = [s.v[0] - o.v[0], s.v[1] - o.v[1]], e = dot(rr, rd);
+    const pD = -qq * g3 * A + hq * (g5 * A * A * B - g3 * dot(o.v, o.v) * B)
+             - hq * (-g3 * e * C + K * dot(o.v, s.a) - g5 * e * A * B + g3 * dot(o.v, rd) * B + g3 * A * (dot(s.a, rr) + dot(s.v, rd)));
+    return { column: 2 * (pD - pLW), photons: 2 * (2 / 3) * q * q * g ** 4 * a * a };
+}
+
+// A rotating dipole far smaller than its wavelength radiates (2/3)|Σ q a|²: each charge's own
+// Larmor light as photons, and their interference, 2·(2/3)q_a q_b a_a·a_b, as the work
+// Liénard–Wiechert's fields do beyond Darwin's, the delayed fields' column (pair-force.wgsl). At
+// v = 0.1 the pair's size is a fifth of a radian of its wave, and the exact rotating dipole's
+// interference falls 4.7% short of the compact limit; so both are compared with the exact values
+// (rotatingDipole) at the measured separation and speed, integrated over an orbit as it decays,
+// on a step of 1/64. The column's error is first order in the step (0.5% at 1/256, 6% at the
+// automatic step of this slow orbit).
+cases.push({
+    name: 'Delayed fields: a rotating dipole\u2019s light as photons and its interference through the column, against the exact dipole',
+    async run() {
+        const q = 0.3, m = 1, d = 4.5, v = Math.sqrt(q * q / (2 * m * d)), w = v / Math.sqrt(1 - v * v);
+        const gp = await makeSim({ on: ['coulombEnabled', 'radiationEnabled', 'relativityEnabled'], domainW: 128, domainH: 128 });
+        gp.addParticle({ x: 64 - d / 2, y: 64, vy: -w, mass: m, charge: q, bornAt: -Infinity });
+        gp.addParticle({ x: 64 + d / 2, y: 64, vy: w, mass: m, charge: -q, bornAt: -Infinity });
+        await run(gp, 20, 0.25, 16);   // past the light's first crossings of the straight past
+        const samples = [];
+        const sample = async (t) => {
+            const st = await statsNow(gp), [a, b] = await readParticles(gp);
+            const L = gp.ledger, sep = Math.hypot(b.x - a.x, b.y - a.y);
+            const speed = [a, b].map((p) => { const w2 = p.wx ** 2 + p.wy ** 2; return Math.sqrt(w2 / (1 + w2)); });
+            samples.push({ t, light: st.photonE + st.pionE + st.pendingRadiation + L.escapedE + L.escapedMatterE,
+                           column: L.delayedE, exact: rotatingDipole(q, sep / 2, (speed[0] + speed[1]) / 2) });
+        };
+        await sample(0);
+        const period = 2 * Math.PI * (d / 2) / v, dT = 2, T = dT * Math.round(period / dT);   // an orbit
+        for (let t = dT; t <= T; t += dT) { await run(gp, dT, 0.25, 16); await sample(t); }
+        const want = { photons: 0, column: 0 };
+        for (let k = 1; k < samples.length; k++) {
+            const p0 = samples[k - 1], p1 = samples[k], h = 0.5 * (p1.t - p0.t);
+            want.photons += h * (p0.exact.photons + p1.exact.photons);
+            want.column += h * (p0.exact.column + p1.exact.column);
+        }
+        const last = samples[samples.length - 1], first = samples[0];
+        const light = last.light - first.light, column = last.column - first.column;
+        const photonsErr = Math.abs(light / want.photons - 1), columnErr = Math.abs(column / want.column - 1);
+        return { expected: `photons ${fmt(want.photons, 4)}, column ${fmt(want.column, 4)} over an orbit`,
+                 measured: `photons ${fmt(light, 4)}, column ${fmt(column, 4)}`,
+                 metric: `photons ${fmt(photonsErr * 100, 2)}%, column ${fmt(columnErr * 100, 2)}%`,
+                 pass: photonsErr < 0.02 && columnErr < 0.04 };
+    },
+});
+
 // ── World lines ──
 
 // A free body's samples record what the integrator did (worldline.wgsl writeCentred): a charge

@@ -1,8 +1,8 @@
 // ─── The Measure tab's readouts ───
 // The ledger (energy, momentum and angular momentum, each with its drift over the run as a
-// sparkline) and the selected body: its glyph, its clock and speed, and the forces on it as
-// bars in their inks against the largest.
-import { DISPLAY_SCALE, EPSILON } from './config.js';
+// sparkline, and the charge with its change) and the selected body: its glyph, its clock and
+// speed, and the forces on it as bars in their inks against the largest.
+import { DISPLAY_SCALE, EPSILON, BOUND_LOOP } from './config.js';
 import { bodyGlyph, sparkline } from './marks.js';
 import { t } from './strings.js';
 
@@ -20,6 +20,7 @@ export default class StatsDisplay {
         this.initialEnergy = null;
         this.initialMomentum = null;
         this.initialAngMom = null;
+        this.initialCharge = null;
         this._sparks = [
             { el: document.getElementById('spark-energy'), values: [] },
             { el: document.getElementById('spark-momentum'), values: [] },
@@ -47,6 +48,7 @@ export default class StatsDisplay {
         this.initialEnergy = null;
         this.initialMomentum = null;
         this.initialAngMom = null;
+        this.initialCharge = null;
         for (const sp of this._sparks) { sp.values.length = 0; if (sp.el) sp.el.innerHTML = ''; }
     }
 
@@ -67,7 +69,10 @@ export default class StatsDisplay {
      * scalar field energy/momentum, particle-field interaction energy, the pools of quanta.
      * Radiated is the pools plus the escaped radiation the pool culls removed; under
      * expansion the ledger adds the energy the expansion took (redshift and the stretched
-     * potentials), and the momentum drift compares a·P, which expansion conserves.
+     * potentials), and the momentum drift compares a·P, which expansion conserves. The delayed
+     * fields' column is the energy Liénard–Wiechert's fields have taken beyond Darwin's
+     * (pair-force.wgsl). The momentum drift is the vector's change over its scale; angular
+     * momentum shows only where the domain has a centre to take it about (open or walled).
      */
     updateEnergyGPU(gpuStats, sim) {
         const e = gpuStats;
@@ -79,7 +84,7 @@ export default class StatsDisplay {
         const radiated = e.photonE + e.pionE + e.pendingRadiation + L.escapedE + L.escapedMatterE;
         this.radiated = radiated;   // for the caption
         this.photonE = e.photonE;   // for the key: light is on the scene
-        const total = e.totalMass + e.linearKE + e.spinKE + pe + allFieldE + radiated;
+        const total = e.totalMass + e.linearKE + e.spinKE + pe + allFieldE + radiated + L.delayedE;
         // Prescribed bodies' agents add energy and momentum from outside (prescribed.wgsl)
         const ledgerTotal = total + L.expansionWork - L.agentE;
 
@@ -90,13 +95,15 @@ export default class StatsDisplay {
         const totalPx = e.px + totalFieldPx + radPx;
         const totalPy = e.py + totalFieldPy + radPy;
         const pMag = Math.sqrt(totalPx * totalPx + totalPy * totalPy);
-        const pComoving = Math.hypot(totalPx * e.scaleA - L.agentPx, totalPy * e.scaleA - L.agentPy);
+        const pComoving = [totalPx * e.scaleA - L.agentPx, totalPy * e.scaleA - L.agentPy];
+        const charge = e.bodyCharge + e.poolCharge + L.escapedQ;
 
         // The baseline comes from a readback of the current state, not one in flight before it
         if (this.initialEnergy === null && e.aliveCount > 0 && e.current) {
             this.initialEnergy = ledgerTotal;
             this.initialMomentum = pComoving;
             this.initialAngMom = angMom;
+            this.initialCharge = charge;
         }
 
         // Relative to the run's energy scale: under expansion the energy that has flowed through
@@ -105,8 +112,10 @@ export default class StatsDisplay {
         const eDrift = this.initialEnergy !== null ? ((ledgerTotal - this.initialEnergy) / eScale * 100) : 0;
         // Relative to the system's momentum scale √(2M·KE) too: a system at rest (zero total
         // momentum) would otherwise divide float noise by nothing
-        const pScale = Math.max(Math.abs(this.initialMomentum ?? 0), pComoving, Math.sqrt(2 * e.totalMass * e.linearKE), 1e-6);
-        const pDrift = this.initialMomentum !== null ? ((pComoving - this.initialMomentum) / pScale * 100) : 0;
+        const p0 = this.initialMomentum;
+        const pScale = Math.max(p0 ? Math.hypot(p0[0], p0[1]) : 0, Math.hypot(pComoving[0], pComoving[1]),
+                                Math.sqrt(2 * e.totalMass * e.linearKE), 1e-6);
+        const pDrift = p0 ? Math.hypot(pComoving[0] - p0[0], pComoving[1] - p0[1]) / pScale * 100 : 0;
         // Once a prescribed body's agent has acted, its torque is booked about the origin, so the
         // drift compares L about the origin (L about the centre of mass plus R × P) less that,
         // from a baseline taken when the agent first acted
@@ -125,6 +134,9 @@ export default class StatsDisplay {
         _set(this.dom.energyDrift, fmtDrift(eDrift));
         _set(this.dom.fieldE, fmt(allFieldE));
         _set(this.dom.radiatedE, fmt(radiated));
+        const showDelayed = L.delayedE !== 0;
+        if (this.dom.delayedRow.hidden === showDelayed) this.dom.delayedRow.hidden = !showDelayed;
+        if (showDelayed) _set(this.dom.delayedE, fmt(L.delayedE));
         const showWork = L.expansionWork !== 0;
         if (this.dom.expansionWorkRow.hidden === showWork) this.dom.expansionWorkRow.hidden = !showWork;
         if (showWork) _set(this.dom.expansionWork, fmt(L.expansionWork));
@@ -140,6 +152,11 @@ export default class StatsDisplay {
         _set(this.dom.orbitalAngMom, fmt(e.orbitalAngMom));
         _set(this.dom.spinAngMom, fmt(e.spinAngMom));
         _set(this.dom.angMomDrift, fmtDrift(aDrift));
+        const showL = sim.boundaryMode !== BOUND_LOOP;
+        for (const row of this.dom.angMomRows) if (row.hidden === showL) row.hidden = !showL;
+        _set(this.dom.totalCharge, fmtRaw(charge));
+        const dq = this.initialCharge !== null ? charge - this.initialCharge : 0;
+        _set(this.dom.chargeDrift, (dq >= 0 ? '+' : '') + dq.toFixed(3));
         if (this.initialEnergy !== null) this._spark([eDrift, pDrift, aDrift]);
 
         // How the forces are summed (GPUPhysics._chooseForceSum: pairwise, or a tree past a count)

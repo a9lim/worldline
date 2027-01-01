@@ -1212,6 +1212,47 @@ clouds cost 8–20% of a substep at 1800 neutral bodies on the near tree.
   holeRadius, and across a capture, with one charge, two and under Yukawa, the ledger unmoved
   and Σ m w kept (§4, Capture at the photon sphere, as built).
 
+## 11. The delayed fields' column
+
+Under Relativity the bodies move in Liénard–Wiechert's fields, while the ledger books a pair of
+charges as Darwin's energy, U = qqK + ½qq[K v_a·v_b + g3 (v_a·r)(v_b·r)] (the energy function of
+L's pair term −qqK + ½qq[K v_a·v_b + g3 (v_a·r)(v_b·r)], which is bilinear in the velocities, so
+Σ v·∂L/∂v − L adds it with a plus sign). The column is the running energy of what Darwin leaves out:
+its rate is Σ_a (P_D,a − P_LW,a), with P_LW the delayed field's power on a, and the ledger's energy
+plus the column holds whatever the fields do.
+
+- **The identity** (synthesis). For any Lagrangian, E = Σ p·v − L changes along any path at
+  Σ v·(ṗ − ∂L/∂x). Split into the bodies' own part and the pair term, the pair term's share is
+  −Σ_a v_a·F_D,a with F_D,a = ∂L/∂x_a − d/dt ∂L/∂v_a evaluated on the actual path, its
+  accelerations included. So Σ_a v_a·F_D,a = −dU/dt whatever moves the bodies, and the column's
+  rate is exactly the fields' power beyond Darwin's.
+- **Derived here:** each ordered pair's P_D = v_o·F_D(o←s) in closed form, with r = x_s − x_o,
+  a = v_o·r, b = v_s·r, c = v_o·v_s, ṙ = v_s − v_o, e = r·ṙ, A the source's acceleration and the
+  kernel's K′ = −ρg3, g3′ = −ρg5:
+
+      P_D = −qq g3 a + ½qq[g5 a² b − g3 v_o² b]
+            − ½qq[−g3 e c + K v_o·A − g5 e a b + g3 (v_o·ṙ) b + g3 a (A·r + v_s·ṙ)]
+
+  The observer's own acceleration drops out (v_o·∂/∂v_o of a term linear in v_o is the term).
+  Checked: `dipole_column.py` evaluates v_o·(∂L/∂x_o − d/dt ∂L/∂v_o) symbolically on two kernels
+  at random points of two arbitrary paths and matches the closed form, and the pair's two powers
+  sum to −dU/dt, both to 10⁻¹⁶.
+- **What the column carries** (standard, then checked here). The delayed field expanded in the
+  delay is Darwin's to O(v²), and its next term is (2/3)Σ q ȧ, the same at every body: a charge's
+  own share is its radiation reaction, which the Larmor pass takes and emits as photons, and the
+  partners' shares do the work the column books. Over an orbit that work averages
+  −(2/3)·2q_a q_b⟨a_a·a_b⟩, the interference of the charges' light, so photons and column together
+  radiate (2/3)|Σ q a|² in the compact limit. Checked on the exact rotating dipole (±q at radius r,
+  speed v, the partner's field Liénard–Wiechert's from its delayed state, in 30-digit arithmetic):
+  the column over the photons is 0.9999 at v = 0.005, 0.988 at 0.05, 0.953 at 0.1 and 0.828 at 0.2,
+  the fall being the pair's size against its wave, (kd)² = (2v)².
+- **As built:** `pair-force.wgsl` `darwinPower`, with A the source's dv/dt from the kick's dw/dt
+  (its `Potentials.accel`) and the velocities the ones the ledger reads. A removed source has left
+  the ledger, so its field's whole work goes to the column. The oracle (the rotating dipole at
+  v = 0.1 over an orbit on a step of 1/64) finds the photons within 0.8% and the column within 2%
+  of the exact dipole; the column's error is first order in the step (0.5% at 1/256, about 6% at the
+  automatic step of that slow orbit), cause not isolated.
+
 ## The checks
 
 | Script | Establishes |
@@ -1237,6 +1278,7 @@ clouds cost 8–20% of a substep at 1800 neutral bodies on the near tree.
 | `derivations/tolman.py` | §9: a bound pair's pull on a distant body against its energy, without and with the term; gravity's charge in contact clusters, linear and resummed |
 | `derivations/whittaker.py` | §9: a heavy body's exact field in its own 1PN metric: its first order against C (seven digits), and the linear, C̃-only and exponentiated bonds against it at k = 0.15–0.75 |
 | `derivations/pair_force.py` | §9: the static pair force along r for equal and heavy–light pairs at g = 14 and 1, linear against exponentiated, its least ratio to the adopted H's |
+| `derivations/dipole_column.py` | §11: Darwin's power on the observer, Euler–Lagrange against the closed form, on two kernels; the pair's powers sum to −dU/dt along arbitrary paths; the exact rotating dipole's column over its photons from v = 0.005 to 0.2 |
 | `derivations/strong_grav.py` | §9: closure (second order in the step), drift below c and gravity's least charge through contact at g = 14 with the term, beside the adopted H |
 | `derivations/sizes.py`, `s2_probe.py`, `force_probe.py` | §9: the sizes at μ₀ = 0.15; the per-body forms' energy and force errors against the exact N-body term |
 | `derivations/triangle.py` | §10: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |
