@@ -1444,7 +1444,8 @@ coherence, the ring's endpoint error and the build's three traps; all are folded
       On the circular binaries every body's share has its own sign: 2.5% and 3.5% of its own
       rate at v = 0.05, 33% and 44% at v = 0.2, and 2.6 and 1.6 times below the gap. A body
       whose share runs negative carries a booked debt.
-    - I'd take (b). It departs from §11's shape, and the charges could follow it.
+    - (b) is the better fit: the pool then holds what the field radiates. It departs from §11's
+      shape, and the charges could follow it.
   - **Order:** the own reaction alone fixes the gap and the acceleration's source, and
     coherence needs the partners' fields.
   - **Pions through bodies:** under Relativity a charge lets Larmor light pass, since it has
