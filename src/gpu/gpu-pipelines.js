@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 300;
+const SHADER_VERSION = 307;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -206,11 +206,14 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     ]);
 
     // --- capture (Relativity with Gravity): a body past the metric's floor merges into its
-    //     largest source, after the drift ---
-    // Group 0: uniforms; group 1: particleState (rw) + particleAux (rw) + potentials + claims = 4 storage
+    //     largest source, after the drift (main); holes in contact, after the collisions'
+    //     detection (captureContact) ---
+    // Group 0: uniforms; group 1: particleState (rw) + particleAux (rw) + potentials + claims
+    // + forces (rw) + derived (rw); group 2: the collisions' pairs and their count = 8 storage
     const capture = await makePipeline('capture', 'capture.wgsl', [
-        ['uniform'], ['storage', 'storage', 'read-only-storage', 'storage'],
-    ]);
+        ['uniform'], ['storage', 'storage', 'read-only-storage', 'storage', 'storage', 'storage'],
+        ['read-only-storage', 'read-only-storage'],
+    ], ['captureContact']);
 
     return {
         cacheDerived, potentials, nearTree, pairForce, externalFields,

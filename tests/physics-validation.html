@@ -37,7 +37,7 @@ import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
     GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
-    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, DILATON_COUPLING, DILATON_MASS_FLOOR,
+    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, DILATON_COUPLING, DILATON_MASS_FLOOR, holeRadius,
 } from './src/config.js';
 import { WL_STRIDE, NEAR_LAYOUT, POTENTIALS_WORDS } from './src/gpu/gpu-constants.js';
 import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
@@ -837,6 +837,60 @@ cases.push({
                  measured: `captured at t ≈ ${tCap}; |ΔE| ${fmt(worst * 100, 3)}% of the binding; |ΔP| ${fmt(dP, 3)}; M ${fmt(mAfter, 5)} + spin ${fmt(after.spinKE, 3)} (E ${fmt(E0, 5)}), w ${fmt(wAfter, 3)}`,
                  metric: `${fmt(worst * 100, 3)}%`,
                  pass: tCap !== null && worst < 0.05 && dP < 1e-3 && wAfter < 0.01 && Math.abs(eAfter - E0) < 0.05 * bind };
+    },
+});
+
+// Holes meet at their photon spheres (docs/DERIVATIONS.md §4): a hole's radius is its isotropic
+// photon sphere, 1.866M uncharged and less with charge (shared-kernel.wgsl holeRadius), and under
+// Relativity with Gravity contact is capture (capture.wgsl captureContact), so the merged hole takes
+// the pair's canonical momentum and the mass that closes the ledger's energy in the others' field.
+// Two holes fall together from rest beside a third that watches: one charged; two with opposite
+// charges, whose q q K and Darwin's term go into the mass; and under Yukawa at the sim's coupling,
+// where every body's dressing moves with the merge (at g = 14 the closure holds to 0.3% of the
+// binding where the infall is resolved, but the default step leaves the ledger drifting 3% first). Across the capture the ledger's whole energy holds to a small
+// fraction of the binding and the momentum is kept; the merged hole takes the charge and its
+// photon sphere.
+cases.push({
+    name: 'Holes: contact at the photon spheres is capture, with the pair’s energy and momentum',
+    async run() {
+        const total = (st) => st.totalMass + st.linearKE + st.spinKE + st.pe + st.fieldEnergy;
+        const auxStride = 5;   // ParticleAux, 20 bytes
+        const runs = [];
+        for (const [label, q2, yuk] of [['one charge', 0, false], ['two charges', -0.4, false], ['Yukawa', 0, true]]) {
+            const on = ['gravityEnabled', 'relativityEnabled', 'blackHoleEnabled', 'coulombEnabled', ...(yuk ? ['yukawaEnabled'] : [])];
+            const gp = await makeSim({ on, params: { collisionMode: COL_MERGE, ...(yuk ? { yukawaMu: 0.1, yukawaCoupling: 1 } : {}) }, domainW: 96, domainH: 96 });
+            const bodies = [{ x: 40, y: 48, mass: 2, charge: 0.6 }, { x: 52, y: 48, mass: 1, charge: q2 },
+                            { x: 46, y: 70, mass: 0.5, charge: 0 }];
+            for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
+            gp.update(1e-3, 1);
+            const radii = new Float32Array(await readBuffer(gp, gp.buffers.particleAux, 3 * 20));
+            const rErr = Math.max(...bodies.map((b, i) => Math.abs(radii[i * auxStride] / holeRadius(b.mass, b.charge) - 1)));
+            const s0 = await statsNow(gp), E0 = total(s0), bind = Math.abs(E0 - s0.totalMass);
+            let worst = 0, tCap = null, pre = null, post = null, at = null;
+            for (let t = 0; t < 400 && !(tCap !== null && t > tCap + 8); t++) {
+                gp.update(0.25);
+                const st = await statsNow(gp);
+                const ps = await readParticles(gp);
+                if (tCap === null && ps.filter(p => p.alive).length < 3) { tCap = t; post = st; at = ps; }
+                else if (tCap === null) pre = st;
+                worst = Math.max(worst, Math.abs(total(st) - E0) / bind);
+            }
+            if (tCap === null) { runs.push({ label, fail: true, text: `${label}: no capture` }); continue; }
+            const jump = Math.abs(total(post) - total(pre)) / bind;
+            const mi = at.findIndex((p, i) => p.alive && i < 2);
+            const merged = at[mi];
+            const dP = Math.hypot(post.px - pre.px, post.py - pre.py);
+            const rGot = new Float32Array(await readBuffer(gp, gp.buffers.particleAux, 3 * 20))[mi * auxStride];
+            const rOff = Math.abs(rGot / holeRadius(merged.mass, merged.charge) - 1);
+            const qOff = Math.abs(merged.charge - (0.6 + q2));
+            runs.push({ label, jump, worst, dP, rErr, rOff, qOff,
+                        text: `${label}: at t ≈ ${fmt(tCap * 0.25, 3)}, jump ${fmt(jump * 100, 2)}% of the binding ${fmt(bind, 2)} (worst ${fmt(worst * 100, 2)}%), |ΔP| ${fmt(dP, 1)}, M ${fmt(merged.mass, 4)}` });
+        }
+        const ok = (r) => !r.fail && r.rErr < 1e-5 && r.rOff < 1e-5 && r.qOff < 1e-6 && r.jump < 0.005 && r.worst < 0.02 && r.dP < 1e-4;
+        return { expected: 'radii the photon spheres; at capture |ΔE| ≪ the binding and ΣP kept; the charge summed, the radius the merged hole’s',
+                 measured: runs.map(r => r.text).join('; '),
+                 metric: runs.filter(r => !r.fail).map(r => `${fmt(r.jump * 100, 2)}%`).join(', '),
+                 pass: runs.every(ok) };
     },
 });
 

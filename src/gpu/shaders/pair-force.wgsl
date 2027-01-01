@@ -432,9 +432,7 @@ fn accumulateLW(o: Observer, ret: DelayedState, L: Laws, accum: ptr<function, Fo
     let R = length(r);
     if (R <= EPSILON) { return; }
     // The source's radius at its delayed state, as cache-derived.wgsl gives it now
-    let bodyRadSq = pow(max(ret.mass, EPSILON), 2.0 / 3.0);
-    let J = INERTIA_K * ret.mass * ret.angw * bodyRadSq;
-    let h = o.radius + kernelRadius(ret.mass, ret.charge, J, hasToggle0(BLACK_HOLE_BIT));
+    let h = o.radius + kernelRadius(ret.mass, ret.charge, hasToggle0(BLACK_HOLE_BIT));
     let kr = kernel(R, h);
     let vr = ret.vel - o.vel;
     let rDotVr = dot(r, vr);
@@ -669,7 +667,7 @@ fn main(
             o.ri5 = d.bodyRSq * d.bodyRSq * sqrt(d.bodyRSq);
             o.radius = particleAux[idx].radius;
             o.yukMu = yukawaMuOf(p.mass, p.baseMass, uniforms.yukawaMu, laws.muOn);
-            o.dRdm = kernelRadiusSlope(p.mass, p.charge, d.angMomentum, hasToggle0(BLACK_HOLE_BIT));
+            o.dRdm = kernelRadiusSlope(p.mass, p.charge, hasToggle0(BLACK_HOLE_BIT));
             if (relOn) {
                 let pot = potentials[idx];
                 o.lambda = pot.lambda;

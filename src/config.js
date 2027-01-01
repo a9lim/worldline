@@ -201,11 +201,12 @@ export const VELOCITY_VECTOR_SCALE = 32;
 // ── Helpers ──
 
 /**
- * Kerr-Newman radius for sub-extremal parameters; super-extremal inputs clamp to M as a toy-model
- * effective radius. a = J/M with the one canonical spin J = I·angW.
+ * A hole's radius, its isotropic photon sphere (Reissner–Nordström, spin left out; the CPU copy of
+ * shared-kernel.wgsl holeRadius): 1.866M uncharged, down to M at |Q| = M, and M past extremality.
  */
-export function kerrNewmanRadius(M, radiusSq, angW, charge) {
-    const a = INERTIA_K * radiusSq * Math.abs(angW);
-    const disc = M * M - a * a - charge * charge;
-    return disc >= 0 ? M + Math.sqrt(Math.max(0, disc)) : M;
+export function holeRadius(M, charge) {
+    if (!(M > 0)) return 0;
+    const x = Math.min(Math.abs(charge) / M, 1);
+    const d = (3 + Math.sqrt(9 - 8 * x * x)) / 2 - 1;
+    return 0.5 * M * (d + Math.sqrt(Math.max(d * d - 1 + x * x, 0)));
 }

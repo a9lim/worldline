@@ -239,7 +239,7 @@ fn computeHeatmap(@builtin(global_invocation_id) gid: vec3<u32>,
                     select(0.0, p.angW, alive), select(0.0, p.mass, alive), p.charge,
                     alive, isPeriodic, hu.domainW, hu.domainH, hu.topologyMode, hu.scaleA, &hint);
                 if (!ret.valid) { continue; } // outside past light cone — particle not yet visible
-                let radius = select(kernelRadius(ret.mass, ret.charge, 0.0, hu.blackHole != 0u),
+                let radius = select(kernelRadius(ret.mass, ret.charge, hu.blackHole != 0u),
                                     particleAux[i].radius, alive);
                 accumulatePotential(ret.rel.x, ret.rel.y, ret.mass, ret.charge, radius,
                     lwKappa(ret), doG, doC, doY, hu.yukawaCoupling,
@@ -338,7 +338,7 @@ fn computeHeatmapTree(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let aggMass = getTotalMass(nIdx);
                 let aggCharge = getTotalCharge(nIdx);
                 accumulatePotential(dx, dy, aggMass, aggCharge,
-                    kernelRadius(aggMass, aggCharge, 0.0, hu.blackHole != 0u), 1.0,
+                    kernelRadius(aggMass, aggCharge, hu.blackHole != 0u), 1.0,
                     doG, doC, doY, yukCoupling, hu.yukawaMu, &gPhi, &ePhi, &yPhi);
             } else if (top + 4 <= i32(HM_MAX_STACK)) {
                 // Open node: push children

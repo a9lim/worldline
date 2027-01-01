@@ -239,18 +239,25 @@ export const REFERENCE_STRINGS = {
 
     'ref.blackhole.title': 'Black hole mode',
     'ref.blackhole.body': `
-<p>When enabled, every particle is treated as a Kerr-Newman black hole — a rotating, charged singularity surrounded by an event horizon. This is the most general stationary black hole solution in general relativity.</p>
+<p>When enabled, every particle is treated as a Kerr–Newman black hole — a rotating, charged singularity surrounded by an event horizon. This is the most general stationary black hole solution in general relativity.</p>
 
 <h3>The no-hair theorem</h3>
 <p>A black hole is completely characterized by just three numbers: mass $M$, angular momentum $J$, and charge $Q$. All other information about the matter that formed it is lost behind the horizon. This theorem is the namesake of this simulation.</p>
 
-<h3>Kerr-Newman horizon</h3>
-<p>The outer event horizon radius:</p>
+<h3>Kerr–Newman horizon</h3>
+<p>The outer event horizon radius, which sets the temperature, the discharge and the extremal limit below:</p>
 <p>$$r_+ = M + \\sqrt{M^2 - a^2 - Q^2}$$</p>
-<p>where $a = J/M$ is the spin parameter. The horizon exists only when $M^2 \\geq a^2 + Q^2$. In Worldline's toy dynamics, over-extremal inputs shed same-sign leptons in charge quanta until they fit the bound; the radius is clamped to the effective extremal value $r_+ = M$ as a numerical backstop while that correction occurs.</p>
+<p>where $a = J/M$ is the spin parameter. The horizon exists only when $M^2 \\geq a^2 + Q^2$. In Worldline's toy dynamics, over-extremal inputs shed same-sign leptons in charge quanta until they fit the bound.</p>
 
-<h3>Pseudo-potential and capture</h3>
-<p>Under Relativity, gravity near a hole is near-zone gravity like any body's, so a small body orbiting one follows its Reissner–Nordström geodesic, and the photon sphere, the marginally bound orbit and the innermost stable orbit fall where they belong (Kerr's spin-dependent orbits do not: spin acts only through gravitomagnetism). When a body touches a hole's horizon, just outside its photon sphere, the hole swallows it and takes the pair's four-momentum, charge and angular momentum. The four-momentum is the flat one of their momenta, which keeps the energy the fall gained but not the potential that paid for it, so a capture creates energy.</p>
+<h3>Radius: the photon sphere</h3>
+<p>A hole is drawn, and touched, at its photon sphere in the isotropic coordinates the dynamics uses. Its areal radius is $R = \\tfrac12\\left(3M + \\sqrt{9M^2 - 8Q^2}\\right)$, and in isotropic coordinates</p>
+<p>$$r = \\tfrac12\\left[(R - M) + \\sqrt{(R - M)^2 - M^2 + Q^2}\\right],$$</p>
+<p>$1.866M$ uncharged and down to $M$ at $|Q| = M$. A neutral body falling inward past it never turns back, so contact there is capture. Spin is left out: Kerr's photon orbits depend on their direction, and its metric isn't conformally flat, so spin acts through gravitomagnetism, superradiance and Hawking radiation instead.</p>
+
+<h3>Orbits and capture</h3>
+<p>Under Relativity, gravity near a hole is near-zone gravity like any body's, so a small body orbiting one follows its Reissner–Nordström geodesic, and the photon sphere, the marginally bound orbit and the innermost stable orbit fall where they belong (Kerr's spin-dependent orbits do not: spin acts only through gravitomagnetism). When two holes touch, they merge into one at the pair's centre of mass, with their momentum, charge and angular momentum, and the mass $M'$ at which the total energy $H$ is unchanged:</p>
+<p>$$H(\\ldots, M', \\mathbf P_a + \\mathbf P_b, \\ldots) = H(\\ldots, m_a, \\mathbf P_a, m_b, \\mathbf P_b, \\ldots).$$</p>
+<p>A mass sources every body's potential, so the closure prices every other body's response too. What the pair's binding cost becomes the merged hole's mass defect; a merger that would leave energy over gives it to the spin or books it as lost, as a real merger radiates.</p>
 
 <h3>Ergosphere</h3>
 <p>The region between the horizon $r_+$ and the static limit:</p>

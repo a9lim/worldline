@@ -122,7 +122,7 @@ const UI_STRINGS = {
     'info.topology.title': 'Topology',
     'info.topology.body': '<b>Torus</b> — normal wrapping. <b>Klein bottle</b> — y-wrap mirrors x (non-orientable). <b>RP²</b> — both axes flip (non-orientable).',
     'info.blackhole.title': 'Black hole',
-    'info.blackhole.body': 'Kerr–Newman-inspired radii (sub-extremal $r_+ = M+\\sqrt{M^2-a^2-Q^2}$), pseudo-potential plunge, horizon capture, ergospheres, Hawking radiation, Schwinger discharge, and extremal charge shedding. No hair: antimatter distinction is erased. Requires Relativity + Gravity.',
+    'info.blackhole.body': 'Every body is a charged, spinning hole at its photon sphere ($1.866M$ uncharged, down to $M$ at $|Q| = M$), where contact is capture at the mass that keeps the energy. Its Kerr–Newman horizon sets Hawking radiation, Schwinger discharge and extremal shedding. No hair: antimatter distinction is erased. Requires Relativity + Gravity.',
     'info.yukawa.title': 'Yukawa',
     'info.yukawa.body': 'Screened $e^{-\\mu r}/r$ potential — gravity-like at short range, vanishes exponentially beyond $1/\\mu$. Models massive-mediator forces.',
     'info.dilaton.title': 'Dilaton field',

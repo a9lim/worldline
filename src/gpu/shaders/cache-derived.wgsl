@@ -44,16 +44,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let magMom = MAG_MOMENT_K * q * angVel * bodyRSq;
     let angMom = INERTIA_K * m * aw * bodyRSq;
 
-    // Compute effective radius: body radius normally, Kerr-Newman-inspired radius in BH mode
+    // The contact radius: ∛m, or a hole's photon sphere (shared-kernel.wgsl holeRadius)
     let bhOn = hasToggle0(BLACK_HOLE_BIT);
     var activeR = bodyR;
     var activeRSq = bodyRSq;
     if (bhOn) {
-        // kerrNewmanRadius: sub-extremal r+ = M + sqrt(M² - a² - Q²);
-        // super-extremal inputs clamp to M as a toy effective radius.
-        let a = INERTIA_K * bodyRSq * abs(aw);   // a = J/M
-        let disc = m * m - a * a - q * q;
-        activeR = select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
+        activeR = holeRadius(m, q);
         activeRSq = activeR * activeR;
     }
 

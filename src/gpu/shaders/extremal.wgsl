@@ -116,8 +116,7 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Under the dilaton the charge is in the mass: the mass pass keeps this mass and takes
     // baseMass from the fields (field-forces.wgsl fieldMass)
     if ((u.toggles0 & DILATON_BIT) != 0u) { particles[pid].flags |= FLAG_REBASE; }
-    let newDisc = newMass * newMass - newA * newA - newCharge * newCharge;
-    let newRadius = select(newMass, newMass + sqrt(max(0.0, newDisc)), newDisc >= 0.0);
+    let newRadius = holeRadius(newMass, newCharge);
     var nd = d;
     nd.invMass = select(0.0, 1.0 / newMass, newMass > EPSILON);
     nd.radiusSq = newRadius * newRadius;

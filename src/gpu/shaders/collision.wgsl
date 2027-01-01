@@ -151,12 +151,6 @@ fn particleKE(ps: ParticleState) -> f32 {
     return wSq / (sqrt(1.0 + wSq) + 1.0) * ps.mass;
 }
 
-fn kerrNewmanRadiusLocal(m: f32, bodyRSq: f32, angW: f32, charge: f32) -> f32 {
-    let a = INERTIA_K * bodyRSq * abs(angW);   // a = J/M, J = I·angW
-    let disc = m * m - a * a - charge * charge;
-    return select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
-}
-
 @compute @workgroup_size(64)
 fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
     let pairIdx = gid.x;
@@ -177,6 +171,10 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Bodies pass through a prescribed one: it neither collides, merges nor is captured
     if (((ps1.flags | ps2.flags) & FLAG_PRESCRIBED) != 0u) { return; }
     if (ps1.mass <= EPSILON || ps2.mass <= EPSILON) { return; }
+    // Under Relativity with Gravity holes in contact are captured (capture.wgsl captureContact,
+    // after this pass), at the mass that closes the pair's energy in the others' field
+    let capNeed = GRAVITY_BIT | RELATIVITY_BIT | BLACK_HOLE_BIT;
+    if ((uniforms.toggles0 & capNeed) == capNeed) { return; }
 
     // Atomic claim: prevent concurrent merge of same particle by multiple pairs.
     let claim1 = atomicExchange(&collisionClaims[idx1], 1u);
@@ -273,7 +271,7 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
                 cap.velWY = newWy;
                 cap.angW = newAngW;
                 cap.flags = (cap.flags | FLAG_ALIVE) & (0xffffffffu ^ FLAG_ANTIMATTER);
-                capAux.radius = kerrNewmanRadiusLocal(newMass, newBodyRSq, newAngW, cap.charge);
+                capAux.radius = holeRadius(newMass, cap.charge);
 
                 vic.mass = 0.0;
                 vic.baseMass = 0.0;
@@ -413,7 +411,7 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
         newPs.flags = FLAG_ALIVE | FLAG_WL_BREAK | amFlag | select(0u, FLAG_REBASE, higgsOn);
 
         // Fresh aux for new particle (unique ID, clean death state)
-        keepAux.radius = select(newRadius, kerrNewmanRadiusLocal(totalMass, newRadius * newRadius, newAngW, newPs.charge), bhOn);
+        keepAux.radius = select(newRadius, holeRadius(totalMass, newPs.charge), bhOn);
         keepAux.particleId = 0x80000000u | (uniforms.frameCount * MAX_PARTICLES + keepIdx);
         keepAux.deathTime = 1e38; // sentinel > 1e30 threshold — alive
         keepAux.deathMass = 0.0;

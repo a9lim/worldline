@@ -262,17 +262,26 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
           it pulls as if μr|V| heavier; with it, −0.003 μr|V|. Its pass form carries three choices
           past O(Gg). Oracles: the GPU matches `near.js` to 2·10⁻⁵ past the floor, the binary
           with gravity is second order, a test body advances −16.6° an orbit, and the tree is
-          within 0.5% of pairwise. It costs 8–20% of a substep at 1800 bodies. Still open: merges
-          and capture pricing the Yukawa binding, the dressing and the clouds.
+          within 0.5% of pairwise. It costs 8–20% of a substep at 1800 bodies. Capture prices the
+          Yukawa binding, the dressing and the clouds since part 8; ordinary merges still don't.
    7. **The dilaton's action.** Landed 2026-12-31 on the exponential coupling −¼e^{gχ}F² (a9's
       choice): a charge's field energy q²(e^{−gχ} − 1) joins the Higgs's mass function, floored
       at 0.01·baseMass, and force, source and mass are its derivatives, as part 6's are; the clamp
       and the gradient grids went, and a charge-changing event rebases baseMass. It turned up the
       pairs' ∂V/∂m gated on the Higgs alone. Oracles: the mass in uniform fields to 0.02%, and the
       closure within 0.5% of the swing with contact, the Higgs and Relativity (DERIVATIONS §8).
-   8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
-      with energy closed at capture once (Paczyński–Wiita already went with part 4), which can
-      reuse the floor's global closure (`capture.wgsl`).
+   8. **Holes.** Landed 2026-12-31 on a9's choices: a hole's radius is its isotropic
+      Reissner–Nordström photon sphere, 1.866M uncharged down to M at extremal charge, spin left
+      to gravitomagnetism, superradiance and Hawking; under Relativity with Gravity two holes in
+      contact are captured through the floor's global closure, at the pair's centre of rest mass;
+      and the closure prices Yukawa (every body's dressing, first order through its Λ, Λv, Λ_Z),
+      so capture runs under Yukawa too. Balancing it against the ledger at contact turned up what
+      the floor's frozen bodies had hidden: the ledger's synced w, the pair's potentials where
+      the drift (with its 𝒟) left them, Coulomb's q q K and Darwin's term, and under strong
+      Yukawa the well's background and ζ's weights. Oracles: across a capture the ledger holds to
+      0.009% of the binding with one charge or two and 0.04% under Yukawa, Σ m w to 5·10⁻⁷
+      (DERIVATIONS §4, Capture at the photon sphere, as built). Open: ordinary merges under
+      Relativity with Gravity (no holes) still take the flat four-momentum.
    9. **Tips and the retune:** each law's info tip names its regime, and the underived
       combinations' tips the terms they lack; both openings are retuned, and their physics hashes
       move.

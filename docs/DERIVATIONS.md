@@ -262,8 +262,8 @@ at Q = M. The same argument holds there for neutral bodies. A like-charged body 
 by repulsion arbitrarily close to the horizon (an extremal pair rests at any separation), so for
 charged bodies capture at contact is a choice that cuts off real orbits. Give a hole its isotropic
 photon sphere as radius and contact becomes capture, with h_ab = R_a + R_b keeping K exactly 1/r
-everywhere outside it. The drawn disk changes little: 1.866M against today's r₊ = 2M for
-Schwarzschild. Lensing's capture disk is the impact parameter 3√3M (LITERATURE §6), which doesn't
+everywhere outside it. The drawn disk changes little: 1.866M against Kerr–Newman's r₊ = 2M for
+Schwarzschild, which it replaced (part 8, below). Lensing's capture disk is the impact parameter 3√3M (LITERATURE §6), which doesn't
 depend on coordinates, so it stays. At capture the merged body takes the pair's canonical energy and
 momentum, once.
 
@@ -392,6 +392,53 @@ momenta, so M′ is held to [½, 1] of the rest masses; deep in a crowd the clos
 there (the non-additivity above, plus a spin booked flat), and the merge waits rather than make
 energy. Where it has energy to spare at the rest masses, the spin takes it, and what remains is
 booked as lost, as a merger radiates.
+
+**Capture at the photon sphere, as built (part 8, 2026-12-31).** A hole's radius is the isotropic
+photon sphere, `holeRadius` in `shared-kernel.wgsl` (with `src/config.js` its CPU copy): r = M·f(x),
+x = |Q|/M, f(0) = (2 + √3)/2, f = 1 from x = 1 on. Its slope at fixed charge, f − x f′, is what the
+pair laws' ∂V/∂m reads in contact. Every writer of a hole's radius (cacheDerived, the merges,
+extremal shedding, Hawking, Schwinger, the spawn) takes it; Hawking and Schwinger keep r₊ for
+their own physics. The collisions' detection finds a contact, and under Relativity with Gravity
+resolveCollisions leaves the pair to `captureContact`, which runs the floor's closure with M′ up
+to the pair's flat energy Σ m√(1 + w²) and puts the merged hole at the pair's centre of rest mass.
+
+Balancing the closure against the ledger at contact, where bodies move fast, needed what frozen
+bodies past the floor had hidden:
+- The ledger's kinetic terms take each w synced by half its last kick, F·dt/2m, and at contact the
+  pair's mutual pull makes that v·F·dt/2 of energy, 1.1% of the binding of two holes meeting from
+  rest. The closure takes the synced w and P′; the merged hole stores the pair's raw momentum, and
+  its slot's force becomes the pair's net force, so the ledger's sync returns P′ and Σ m w is kept
+  exactly (it was off by F₃·dt/2).
+- The potentials passes carry each body half a step along its velocity in the metric for the
+  midpoint, but the drift adds the pairs' 𝒟. Under Yukawa's velocity coupling that is a share of
+  a fast pair's speed, so the pair's Φ and Y carried on to the drift's end (2·mid − start) missed
+  the ledger's at first order in the step. The pair's are summed afresh where the bodies are. The
+  others' enter only through differences, where the carried values do.
+- The pairs' terms are the ledger's (`pairTerms`): gravity's velocity terms on the inertias,
+  Coulomb's q q K with Darwin's velocity energy (missing from the floor's closure, which saw no
+  charged pairs), Yukawa's static and velocity terms, the clouds', and for the pair itself the
+  dipoles'.
+- Under Yukawa every body is priced dressed: inertia M = mF(Y), gravity's charge M^g, velocity
+  charge ν. A merge moves each other body's Y, Yv and Z with the pair's bare masses, priced to first
+  order through its weights Λ, Λv, Λ_Z; the merged body's own dressing is summed where it will be,
+  with the kept body's μ. At strong coupling the merge releases most of the pair's dressing (at
+  g = 14 gravity's charge goes from 0.44 to 2.28), and two first-order shortcuts mattered: the new
+  pair's shared-well background has to leave the pair's dressed charges out of o's Φ, and Λ's ζ,
+  o's gravity's charge priced in its neighbours' Φ by their λ, has to take the merged body's λ in
+  place of the pair's (`zetaShift`). Together they took the strong-coupling residual from +0.84% to
+  −0.28% of the binding.
+
+Checked numbers (the oracle page's contact case, two holes of mass 2 and 1 falling from 12 apart
+beside a third): across the capture the ledger moves 0.0087% of the binding with one charge,
+0.0095% with opposite charges 0.6 and −0.4, and 0.040% under Yukawa at g = 1, μ = 0.1; Σ m w to
+5·10⁻⁷; the merged hole's radius and charge exact. At g = 4 the closure holds to 0.15%; at g = 14
+to 0.3% where the infall is resolved, while the default step leaves the ledger itself drifting 3%
+before contact. The floor's oracle holds as it did (0.95%).
+
+Left out: the dipoles between the pair and the others (a far 1/r³, and the merged hole's spin is
+chosen after the mass); second order in the others' response, which grows with the dressing the
+merge releases; spin in the radius. Ordinary merges under Relativity with Gravity, without holes,
+still take the flat four-momentum and create the infall's energy.
 
 ## 5. The Higgs action
 
@@ -1160,7 +1207,10 @@ clouds cost 8–20% of a substep at 1800 neutral bodies on the near tree.
   accelerates at g q²∇χ/[(m + U(χ))(1 + gχ)²].
 - **8, holes:** a test body's ISCO at isotropic (5 + 2√6)M/2, and Schwarzschild's periapsis
   advance; Reissner–Nordström's ISCO from the cubic; capture at the photon sphere; MP to all
-  orders for extremal holes at rest; the merged hole's four-momentum equal to the pair's.
+  orders for extremal holes at rest; the merged hole's four-momentum equal to the pair's. As
+  built (the oracle page's contact case): every radius the photon sphere of `src/config.js`
+  holeRadius, and across a capture, with one charge, two and under Yukawa, the ledger unmoved
+  and Σ m w kept (§4, Capture at the photon sphere, as built).
 
 ## The checks
 

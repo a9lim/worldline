@@ -6,7 +6,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 ## Scope
 
 - Units c = G = ħ = 1. State is proper velocity w (linear) and angW (rotational), so nothing
-  outruns light; v = w/γ. A body's radius is ∛m (a hole's, its horizon r₊), the source of its
+  outruns light; v = w/γ. A body's radius is ∛m (a hole's, its photon sphere), the source of its
   moment of inertia I = `INERTIA_K`·m·R², its magnetic moment, its one canonical spin J = I·angW,
   and the half-width of the kernel its pair laws are softened by.
 - **The planar convention.** The scene is a slice of a 3+1 world, and each model names its
@@ -86,7 +86,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   substep at 1000–1500 bodies.
 - **Capture.** Under Relativity with Gravity a body past the floor is captured by the source that
   gives most of its Φ (`capture.wgsl`): the pair merges, the heavier keeping its slot, with the
-  whole canonical momentum and the mass, at most the pair's rest masses, at which H is unchanged.
+  whole canonical momentum and the mass, at most the pair's rest masses, at which H is unchanged;
+  two holes in contact take the same closure (Black holes).
   A new mass changes everyone's Φ, so the closure prices it over every body, each one's own h
   exactly and its other pairs to first order through its weights; deep in a shared well mass
   costs Φ(1/S − N/S²) more than its redshifted energy, about twenty times more at Φ ≈ 1.9, and a
@@ -94,9 +95,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   waits, and the body stays frozen, which H conserves; a merge that would leave less energy books
   the loss, as a merger radiates. The merged spin takes the angular momentum as far as the energy
   allows, and a merged hole, whose mass holds its rotation, takes it free up to a = 0.69M (an
-  equal-mass merger's remnant: at extremality r₊ turns vertical in a, and the smallest torque
-  swung the kernel's width). A light body falling through one of mass 5 is captured with the
-  energy within 1% of the binding throughout and Σ m w to 4·10⁻⁴.
+  equal-mass merger's remnant), short of extremality with its charge. A light body falling
+  through one of mass 5 is captured with the energy within 1% of the binding throughout and
+  Σ m w to 4·10⁻⁴.
 - **Velocity- and spin-dependent forces come with Relativity:** magnetism, gravitomagnetism and
   spin–orbit have no switches of their own (2026-12-30), since they are what Coulomb and Newton
   become in motion. Without Relativity the laws are at rest-frame order, and only the external B_z
@@ -235,17 +236,25 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 ## Black holes
 
-- The horizon is Kerr–Newman, r₊ = M + √(M² − a² − Q²) with a = J/M; super-extremal inputs clamp to
-  r₊ = M, an effective radius for stable evolution, not a naked-singularity model.
 - Gravity about a hole is near-zone gravity like any body's (Paczyński–Wiita went with part 4,
   2026-12-30), so a test body moves on its geodesic in isotropic coordinates: horizon at r = M/2,
   photon sphere (2 + √3)M/2 ≈ 1.866M, marginally bound 2.914M, ISCO 4.949M (areal 2M, 3M, 4M, 6M).
-  The hole's radius is still r₊, about 2M in these coordinates, so a body touches at r₊ + R, just
-  outside the photon sphere; roadmap step 4 part 8 moves capture onto it.
-- A merge takes the flat four-momentum m√(1 + w²) of the two canonical momenta. Near a hole w
-  grows as the body falls, so the merged mass keeps the infall's energy without the potential that
-  paid for it, and a capture creates energy until part 8 closes it once at capture. Capture past
-  the floor (Forces) closes it, but a hole's contact comes first.
+- A hole's radius is its photon sphere in these coordinates, r = [(R − M) + √((R − M)² − M² + Q²)]/2
+  at areal R = [3M + √(9M² − 8Q²)]/2 (`holeRadius`), from 1.866M uncharged to M at |Q| = M, and M
+  past extremality, which holes shed. A neutral body falling inward past it never turns back, so
+  contact is capture. Spin is left out: Kerr isn't conformally flat and its photon orbits depend
+  on their direction, so spin stays in gravitomagnetism, superradiance and Hawking (DERIVATIONS §4).
+  For like charges, which repulsion can turn back closer in, capture at contact is a choice.
+- **Capture at contact.** Under Relativity with Gravity two holes in contact merge through the
+  floor's closure (Forces, Capture; `capture.wgsl captureContact`) rather than the collisions'
+  merge: the merged hole takes the pair's canonical momentum and the mass, up to the pair's flat
+  energy, at which the ledger's H is unchanged, at the pair's centre of rest mass. The closure
+  prices every body as the ledger reads it: each w synced by half its last kick, the pair's
+  potentials summed where the drift left them, Coulomb's and Darwin's pair terms and the pair's
+  dipoles, and under Yukawa every body's dressing, the others' to first order through their
+  weights. Across a capture the ledger holds to 0.009% of the binding and Σ m w to 5·10⁻⁷; under
+  Yukawa at the sim's g = 1, 0.04%. Without Relativity, or without gravity, a hole's contact is the
+  collisions' merge, which takes the flat four-momentum m√(1 + w²) of the two canonical momenta.
 - **Hawking:** Kerr–Newman temperature and Stefan–Boltzmann power (Schwarzschild P = 1/(15360πM²)),
   none at extremality, on the hole's clock; below `MIN_MASS` the hole ends in two back-to-back
   photons.
@@ -451,10 +460,10 @@ drift there means nothing.
   M = mF, faster (w/√(F² + w²)).
 - **Yukawa's energy is outside two closures:** a merge (collision.wgsl) prices the pair's
   gravity but not its Yukawa binding, the dressing or the clouds, so a merge under Yukawa moves
-  the ledger by that pair's share, and capture (capture.wgsl), which has to close H and can't
-  price those, waits under Yukawa, so a body past the floor there stays frozen; and under
-  expansion the stretch's work leaves out the dressing's ΣΛ·dY and the clouds' pair terms
-  (Relativity and Yukawa).
+  the ledger by that pair's share; and under expansion the stretch's work leaves out the
+  dressing's ΣΛ·dY and the clouds' pair terms (Relativity and Yukawa). Capture prices them, the
+  others' dressing to first order, which holds to 0.15% of the binding at g = 4 and 0.3% at
+  g = 14 where the infall is resolved (the merge there releases most of the pair's dressing).
 - **A removed source's clouds** enter the live bodies' weights (their ∂H/∂M and ∂H/∂M^g) until
   its last light passes, though the ledger books no energy for them, like the rest of its one-way
   action (the gate's transients, above).

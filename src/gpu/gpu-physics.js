@@ -44,7 +44,7 @@ import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniform
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
 import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
-import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, YUKAWA_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
+import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, YUKAWA_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, holeRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
 import Cosmology, { SCHEDULE_KEYS, slabVolume } from '../cosmology.js';
 import { GPU_PARAMETER_SLOTS, relativitySectors } from '../physics-contract.js';
@@ -1024,7 +1024,9 @@ export default class GPUPhysics {
         // capture at the metric's floor: claims share the collisions' buffer, cleared before each
         this._bg_capture0 = bg('capture_g0', p2.capture.bindGroupLayouts[0], [this.uniformBuffer]);
         this._bg_capture1 = bg('capture_g1', p2.capture.bindGroupLayouts[1],
-            [b.particleState, b.particleAux, b.potentials, b.collisionClaims]);
+            [b.particleState, b.particleAux, b.potentials, b.collisionClaims, b.allForces, b.derived]);
+        this._bg_capture2 = bg('capture_g2', p2.capture.bindGroupLayouts[2],
+            [b.collisionPairBuffer, b.collisionPairCounter]);
 
         // pairForce: 4 bind groups (packed structs)
         this._bg_pairForce0 = bg('pairForce_g0', p2.pairForce.bindGroupLayouts[0],
@@ -1829,6 +1831,18 @@ export default class GPUPhysics {
             passResolve.dispatchWorkgroups(resolveWG);
             passResolve.end();
 
+            // Holes in contact under Relativity with Gravity: capture, which closes the pair's
+            // energy in the others' field (capture.wgsl captureContact; resolveCollisions leaves them)
+            if (this._blackHoleEnabled && this._relativityEnabled && this._gravityEnabled) {
+                const passContact = encoder.beginComputePass({ label: 'captureContact' });
+                passContact.setPipeline(this._phase2.capture.captureContact);
+                passContact.setBindGroup(0, this._bg_capture0);
+                passContact.setBindGroup(1, this._bg_capture1);
+                passContact.setBindGroup(2, this._bg_capture2);
+                passContact.dispatchWorkgroups(resolveWG);
+                passContact.end();
+            }
+
             if (this._mergePhotonPipeline && this._mergePhotonBindGroup) {
                 const passPhotons = encoder.beginComputePass({ label: 'mergePhotons' });
                 passPhotons.setPipeline(this._mergePhotonPipeline);
@@ -1993,7 +2007,7 @@ export default class GPUPhysics {
         // Write packed ParticleAux struct (20 bytes = 5 × f32/u32). The radius is the body's, or
         // in black-hole mode its horizon (cache-derived refreshes both every substep)
         const bodyR = Math.cbrt(m);
-        _addParticleAuxF32[0] = this._blackHoleEnabled ? kerrNewmanRadius(m, bodyR * bodyR, angw, _addParticleStateF32[5]) : bodyR;
+        _addParticleAuxF32[0] = this._blackHoleEnabled ? holeRadius(m, _addParticleStateF32[5]) : bodyR;
         _addParticleAuxU32[1] = idx;          // particleId
         _addParticleAuxF32[2] = 3.4028235e38;     // deathTime (not dead)
         _addParticleAuxF32[3] = 0;            // deathMass
@@ -3127,6 +3141,7 @@ export default class GPUPhysics {
             passCapture.setPipeline(this._phase2.capture.pipeline);
             passCapture.setBindGroup(0, this._bg_capture0);
             passCapture.setBindGroup(1, this._bg_capture1);
+            passCapture.setBindGroup(2, this._bg_capture2);
             passCapture.dispatchWorkgroups(workgroups);
             passCapture.end();
         }

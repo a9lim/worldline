@@ -219,7 +219,7 @@ fn loadSource(nodeIdx: u32) -> TileSource {
     t.vel = vec2(getTotalMomX(nodeIdx), getTotalMomY(nodeIdx)) / m;
     t.mass = m;
     t.charge = getTotalCharge(nodeIdx);
-    t.radius = kernelRadius(m, 0.0, 0.0, false);
+    t.radius = kernelRadius(m, 0.0, false);
     t.yukMu = -1.0;
     t.slot = NO_SLOT;
     return t;
@@ -312,7 +312,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
             o.ri5 = pBodyRadiusSq * pBodyRadiusSq * sqrt(pBodyRadiusSq);
             let higgs = (uniforms.toggles0 & HIGGS_BIT) != 0u;
             o.yukMu = yukawaMuOf(ps.mass, ps.baseMass, uniforms.yukawaMu, higgs);
-            o.dRdm = kernelRadiusSlope(ps.mass, ps.charge, pDerived.angMomentum, (uniforms.toggles0 & BLACK_HOLE_BIT) != 0u);
+            o.dRdm = kernelRadiusSlope(ps.mass, ps.charge, (uniforms.toggles0 & BLACK_HOLE_BIT) != 0u);
         }
     }
 

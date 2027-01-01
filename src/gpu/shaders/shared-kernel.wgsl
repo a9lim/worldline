@@ -209,23 +209,40 @@ fn kernelG3Dh(r: f32, h: f32, k: vec3<f32>) -> f32 {
     return -(3.0 * k.y - r * r * k.z) / h;
 }
 
-// A body's half of a pair's h: its radius ∛m, or a hole's Kerr–Newman horizon (cache-derived.wgsl;
-// super-extremal inputs clamp to M). A tree node takes the radius of its total mass.
-fn kernelRadius(m: f32, charge: f32, angMomentum: f32, bhOn: bool) -> f32 {
-    if (!bhOn) { return pow(max(m, 0.0), 1.0 / 3.0); }
-    if (m <= EPSILON) { return 0.0; }
-    let a = abs(angMomentum) / m;
-    let disc = m * m - a * a - charge * charge;
-    return select(m, m + sqrt(max(0.0, disc)), disc >= 0.0);
+// A hole's radius, its photon sphere in isotropic coordinates (Reissner–Nordström; docs/DERIVATIONS.md
+// §4, "Capture at the photon sphere"), at which contact becomes capture. Areal R = [3M + √(9M² − 8Q²)]/2,
+// isotropic r = [(R − M) + √((R − M)² − M² + Q²)]/2: 1.866M uncharged, down to M at |Q| = M, and M
+// past extremality, which holes shed (extremal.wgsl). Spin is left out: Kerr isn't conformally flat,
+// and its photon orbits depend on their direction. Returns r/M as a function of x = |Q|/M and its
+// slope in x.
+fn holeRadiusShape(x: f32) -> vec2<f32> {
+    if (x >= 1.0) { return vec2(1.0, 0.0); }
+    let x2 = x * x;
+    let s = sqrt(9.0 - 8.0 * x2);
+    let d = 0.5 * (3.0 + s) - 1.0;      // (R − M)/M
+    let t = sqrt(max(d * d - 1.0 + x2, 0.0));
+    let dd = -4.0 * x / s;
+    return vec2(0.5 * (d + t), 0.5 * (dd + (d * dd + x) / max(t, EPSILON)));
 }
 
-// kernelRadius's dR/dm at fixed spin and charge: R/3m for ∛m; for a horizon, a = J/m makes it
-// 1 + (m + a²/m)/√disc, and 1 where it clamps to M.
-fn kernelRadiusSlope(m: f32, charge: f32, angMomentum: f32, bhOn: bool) -> f32 {
+fn holeRadius(m: f32, charge: f32) -> f32 {
+    if (m <= EPSILON) { return 0.0; }
+    return m * holeRadiusShape(abs(charge) / m).x;
+}
+
+// A body's half of a pair's h: its radius ∛m, or a hole's photon sphere (cache-derived.wgsl). A tree
+// node takes the radius of its total mass.
+fn kernelRadius(m: f32, charge: f32, bhOn: bool) -> f32 {
+    if (!bhOn) { return pow(max(m, 0.0), 1.0 / 3.0); }
+    return holeRadius(m, charge);
+}
+
+// kernelRadius's dR/dm at fixed charge: R/3m for ∛m; for a hole, r = M·f(x), x = |Q|/M, so
+// f − x·f′ (1 past extremality).
+fn kernelRadiusSlope(m: f32, charge: f32, bhOn: bool) -> f32 {
     if (m <= EPSILON) { return 0.0; }
     if (!bhOn) { return pow(m, 1.0 / 3.0) / (3.0 * m); }
-    let a = abs(angMomentum) / m;
-    let disc = m * m - a * a - charge * charge;
-    if (disc <= EPSILON) { return 1.0; }
-    return 1.0 + (m + a * a / m) / sqrt(disc);
+    let x = abs(charge) / m;
+    let f = holeRadiusShape(x);
+    return f.x - x * f.y;
 }

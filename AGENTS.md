@@ -44,7 +44,7 @@ number and heading ("§4, As built"), so its sections keep their numbers.
 
 ```
 main.js                  Simulation: state, device lifecycle, fixed-timestep loop
-src/config.js            constants, modes, Kerr–Newman and Paczyński–Wiita helpers, the force-summation rule
+src/config.js            constants, modes, the hole radius, the force-summation rule
 src/physics-settings.js  the store (sim.settings) and applyConfig(), the one path the worlds and saves take
 src/physics-contract.js  toggle and parameter keys shared by saves and the GPU slot map
 src/ui.js                colophon, figure bar, the margin's tabs, LAWS (prerequisites), shortcuts
@@ -198,9 +198,9 @@ tools/                   benchmarks, screenshots, colour-vision checks
   CPU copy (with `metric.js` and `yukawa.js`): the two agree term for term, and
   `tests/yukawa.test.mjs` and `tests/metric.test.mjs` check the copy against finite differences
   of H, which is where a sign slip in a derivative shows (the GPU then agrees with a wrong
-  reference). `capture.wgsl` prices every term of H to close a merge's energy, so a
-  term added to H without it there makes a capture create or lose that term's energy (under
-  Yukawa it captures nothing, since it doesn't price the dressing or the clouds). A near-zone
+  reference). `capture.wgsl` prices every term of H to close a merge's energy, the way the ledger
+  reads it (`bodyAt`, `pairTerms`), so a term added to H or the ledger without it there makes a
+  capture create or lose that term's energy. A near-zone
   law also has a node form: `nodeSource` and `nodeTile` read the aggregates that `near-tree.wgsl`
   sums, so a law that reads a new property of its source needs that property summed there (and a
   word in `shared-near.wgsl`), or the tree silently feeds it zero.

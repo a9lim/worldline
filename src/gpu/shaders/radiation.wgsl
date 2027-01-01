@@ -316,9 +316,7 @@ fn hawkingRadiation(@builtin(global_invocation_id) gid: vec3u) {
     let newM = particles[i].mass;
     let newBodyRSq = pow(newM, 2.0 / 3.0);
     let newAngVel = particles[i].angW / sqrt(1.0 + particles[i].angW * particles[i].angW * newBodyRSq);
-    let newA = INERTIA_K * newBodyRSq * abs(newAngVel);
-    let newDisc = newM * newM - newA * newA - Q * Q;
-    let newRadius = select(newM, newM + sqrt(max(0.0, newDisc)), newDisc >= 0.0);
+    let newRadius = holeRadius(newM, Q);
 
     var drd = derived[i];
     drd.invMass = select(0.0, 1.0 / newM, newM > EPSILON);
@@ -585,9 +583,7 @@ fn schwingerDischarge(@builtin(global_invocation_id) gid: vec3u) {
     // Update derived state after charge + mass change
     let newBodyRSq = pow(M, 2.0 / 3.0);
     let newAngVel = angw / sqrt(1.0 + angw * angw * newBodyRSq);
-    let newA = INERTIA_K * newBodyRSq * abs(newAngVel);
-    let newDisc = M * M - newA * newA - particles[i].charge * particles[i].charge;
-    let newRadius = select(M, M + sqrt(max(0.0, newDisc)), newDisc >= 0.0);
+    let newRadius = holeRadius(M, particles[i].charge);
     var drd = derived[i];
     drd.invMass = select(0.0, 1.0 / M, M > EPSILON);
     drd.radiusSq = newRadius * newRadius;
