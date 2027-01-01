@@ -44,7 +44,7 @@ import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniform
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
 import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
-import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
+import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, YUKAWA_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, kerrNewmanRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
 import Cosmology, { SCHEDULE_KEYS, slabVolume } from '../cosmology.js';
 import { GPU_PARAMETER_SLOTS, relativitySectors } from '../physics-contract.js';
@@ -168,7 +168,7 @@ const _hitUniformF32 = new Float32Array(_hitUniformData);
 const _hitUniformU32 = new Uint32Array(_hitUniformData);
 
 // Pre-allocated requestStats uniform data (avoids per-call allocation)
-const _statsUniformData = new ArrayBuffer(48);
+const _statsUniformData = new ArrayBuffer(64);
 const _statsUniformF32 = new Float32Array(_statsUniformData);
 const _statsUniformU32 = new Uint32Array(_statsUniformData);
 const _statsUniformI32 = new Int32Array(_statsUniformData);
@@ -341,7 +341,7 @@ export default class GPUPhysics {
         this._gravitomagEnabled = false;
         this._spinOrbitEnabled = false;
         this._blackHoleEnabled = false;
-        this._yukawaCoupling = 14;
+        this._yukawaCoupling = YUKAWA_COUPLING;
         this._yukawaMu = 0.15;
         this._higgsMass = 0.5;
         this._dilatonMass = 0.05;
@@ -630,7 +630,7 @@ export default class GPUPhysics {
             this._statsGroup0Layout = computeStats.group0Layout;
             this._statsGroup1Layout = computeStats.group1Layout;
             this._statsUniformBuffer = this.device.createBuffer({
-                label: 'statsUniforms', size: 48,
+                label: 'statsUniforms', size: 64,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
             this._statsDummyBuffer = this.device.createBuffer({
@@ -2221,7 +2221,8 @@ export default class GPUPhysics {
         this._radiationEnabled = physics.radiationEnabled;
         this._yukawaEnabled = physics.yukawaEnabled;
         this._quantaInterEnabled = physics.quantaInterEnabled;
-        this._yukawaCoupling = physics.yukawaCoupling ?? 14;
+        // A constant (config.js); the oracle page sets its own to probe strong coupling
+        this._yukawaCoupling = physics.yukawaCoupling ?? YUKAWA_COUPLING;
 
         this._yukawaMu = physics.yukawaMu;
         this._higgsMass = physics.higgsMass ?? 0.5;
@@ -3828,7 +3829,7 @@ export default class GPUPhysics {
         if (!this._statsPipelines || !this._statsUniformBuffer) return false;
         if (this._statsPending) return false; // readback still in flight
 
-        // Write uniforms (StatsUniforms: 48 bytes = 12 u32/f32)
+        // Write uniforms (StatsUniforms: 64 bytes, 13 words and padding)
         _statsUniformU32[0] = this.aliveCount;
         _statsUniformI32[1] = selectedGpuIdx;
         _statsUniformU32[2] = this._toggles0;
@@ -3841,6 +3842,7 @@ export default class GPUPhysics {
         _statsUniformU32[9] = this.boundaryMode;
         _statsUniformU32[10] = this.topologyMode;
         _statsUniformF32[11] = this._lastSub;   // syncDt
+        _statsUniformF32[12] = this._yukawaCoupling;
         this.device.queue.writeBuffer(this._statsUniformBuffer, 0, _statsUniformData);
 
         // Rebuild field bind group if needed (field buffers may have been lazily allocated)

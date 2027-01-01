@@ -27,7 +27,7 @@
 //   STATS_PE_PART + 8g:     pe, peScale, darwinE, darwinPx, darwinPy
 //   STATS_FIELD_PART + 4g:  higgsE, dilatonE, fieldMomX, fieldMomY
 //
-// Constants from wgslConstants: INERTIA_K, YUKAWA_COUPLING,
+// Constants from wgslConstants: INERTIA_K,
 //   FLAG_ALIVE, FLAG_ANTIMATTER, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT,
 //   GRAVITOMAG_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, BLACK_HOLE_BIT, DILATON_COUPLING,
 //   OBSERVERS_PER_GROUP, STATS_*
@@ -45,6 +45,8 @@ struct StatsUniforms {
     boundaryMode: u32,   // BOUND_DESPAWN/BOUND_BOUNCE/BOUND_LOOP
     topologyMode: u32,   // TOPO_TORUS/TOPO_KLEIN/TOPO_RP2
     syncDt: f32,         // 48: the last substep's dt, 0 before the first
+    yukawaCoupling: f32, // the forces' g (uniforms.yukawaCoupling)
+    _pad0: f32, _pad1: f32, _pad2: f32,
 };
 
 // Struct definitions (ParticleState, ParticleDerived, AllForces) provided by shared-structs.wgsl.
@@ -458,7 +460,7 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
             let yukMu = 0.5 * (pi.yukMu + pj.yukMu);
             if (yukOn && yukMu * d < 6.0) {
                 let ky = kernelYukawa(kr, yukMu);
-                let gmm = YUKAWA_COUPLING * pi.mass * pj.mass;
+                let gmm = params.yukawaCoupling * pi.mass * pj.mass;
                 pe -= gmm * ky.x;
                 peScale += gmm * rawRSq * ky.y;
                 // Yukawa's Hamiltonian (Relativity without gravity, DERIVATIONS §9): the velocity
@@ -469,7 +471,7 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                     let d2g3y = rawRSq * ky.y;
                     let uu = pi.uX * pj.uX + pi.uY * pj.uY;
                     let nnU = (pi.uX * rx + pi.uY * ry) * (pj.uX * rx + pj.uY * ry);
-                    let hn = 0.5 * YUKAWA_COUPLING * pi.nu * pj.nu;
+                    let hn = 0.5 * params.yukawaCoupling * pi.nu * pj.nu;
                     let e2 = hn * (ky.x * uu - d2g3y * nnU);
                     pe -= e2;
                     peScale -= hn * (-d2g3y * uu - (2.0 * d2g3y - rawRSq * rawRSq * ky.z) * nnU) - 2.0 * e2;

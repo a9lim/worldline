@@ -14,7 +14,7 @@
 
 import {
     WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
-    GPU_SCALAR_GRID, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, PRESCRIBED_CAP,
+    GPU_SCALAR_GRID, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, PRESCRIBED_CAP, YUKAWA_COUPLING,
 } from '../config.js';
 import { WL_STRIDE, WL_META_STRIDE, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 
@@ -567,7 +567,7 @@ export function writeFrameUniforms(device, buffer, params) {
     f[6] = params.dt || 0;           // kickDt, rewritten per substep
     u[7] = params.toggles0 || 0;     // toggle bitfield 0
     u[8] = params.toggles1 || 0;     // toggle bitfield 1
-    f[9] = params.yukawaCoupling || 14;
+    f[9] = params.yukawaCoupling ?? YUKAWA_COUPLING;
     f[10] = params.yukawaMu || 0.15;
     f[11] = params.higgsMass || 0.5;
     f[12] = params.dilatonMass || 0.05;

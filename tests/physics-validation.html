@@ -37,7 +37,7 @@ import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
     GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
-    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, YUKAWA_COUPLING,
+    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR,
 } from './src/config.js';
 import { WL_STRIDE, NEAR_LAYOUT, POTENTIALS_WORDS } from './src/gpu/gpu-constants.js';
 import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
@@ -75,11 +75,14 @@ async function getDevice() {
 }
 
 /** A physics store: every toggle off, the parameters the cases assume, overrides on top. */
+// The oracles probe Yukawa at strong coupling, where the dressing passes its hinges, whatever the
+// sim's own g (config.js); every pass, the ledger included, reads the uniform this sets
+const G_ORACLE = 14;
 function physicsWith(on = [], params = {}) {
     const p = {
         yukawaMu: 0.15, higgsMass: 0.5, dilatonMass: 0.05, hubbleParam: 0.001, cosmoSchedule: 0, fieldDamping: 1,
         extGravity: 0, extGravityAngle: 0, extElectric: 0, extElectricAngle: 0, extBz: 0,
-        bounceFriction: 0.4, collisionMode: 0, yukawaCoupling: 14,
+        bounceFriction: 0.4, collisionMode: 0, yukawaCoupling: G_ORACLE,
     };
     for (const k of TOGGLE_KEYS) p[k] = false;
     for (const k of on) p[k] = true;
@@ -579,7 +582,7 @@ cases.push({
 cases.push({
     name: 'Yukawa under Relativity: the GPU’s force, drift, weights and ∂H/∂m are its Hamiltonian’s (src/yukawa.js)',
     async run() {
-        const opts = { g: 14, mu0: 0.15, higgs: true };
+        const opts = { g: G_ORACLE, mu0: 0.15, higgs: true };
         const sets = [
             [{ m: 0.15, x: [0, 0], w: [0.2, -0.1] }, { m: 0.17, x: [2.5, 0.4], w: [-0.15, 0.3] }],
             [{ m: 0.1, x: [0, 0], w: [0.4, 0.1] }, { m: 0.08, x: [2.4, 1.1], w: [-0.3, 0.2] }, { m: 0.09, x: [-0.6, 2.6], w: [0.1, -0.4] }],
@@ -640,7 +643,7 @@ cases.push({
 cases.push({
     name: 'Yukawa binary under Relativity: its Hamiltonian holds through periapsis, to second order in the step',
     async run() {
-        const g = 14, mu = 0.02, m = [0.1, 0.05], M = m[0] + m[1], ra = 24, e = 0.5;
+        const g = G_ORACLE, mu = 0.02, m = [0.1, 0.05], M = m[0] + m[1], ra = 24, e = 0.5;
         const a = ra / (1 + e), vRel = Math.sqrt(g * M * (1 - e) / (a * (1 + e))), T = 2 * Math.PI * Math.sqrt(a ** 3 / (g * M));
         const peakV = g * m[0] * m[1] * Math.exp(-mu * 8) / 8;
         const x0 = [[-ra * m[1] / M, 0], [ra * m[0] / M, 0]], v0 = [[0, -vRel * m[1] / M], [0, vRel * m[0] / M]];
@@ -727,7 +730,7 @@ cases.push({
 cases.push({
     name: 'Compact kernel: the pair laws equal the kernel inside and out, and T + V holds through passes',
     async run() {
-        const m = 0.5, q = 0.2, g = 14, mu = 0.15, h = 2 * bodyRadius(m);
+        const m = 0.5, q = 0.2, g = G_ORACLE, mu = 0.15, h = 2 * bodyRadius(m);
         let worst = 0;
         for (const r of [0.3 * h, 0.75 * h, 1.5 * h]) {
             const gp = await makeSim({ on: ['gravityEnabled', 'coulombEnabled', 'yukawaEnabled'], domainW: 64, domainH: 64 });
@@ -1291,7 +1294,7 @@ cases.push({
         const runs = [
             { label: 'orbit', on: ['higgsEnabled', 'yukawaEnabled'], frames: 160, bodies: (() => {
                 const m = 0.6, r = 8, mu = 0.15;
-                const F = YUKAWA_COUPLING * m * m * (1 + mu * r) * Math.exp(-mu * r) / (r * r), v = Math.sqrt(F * r / 2 / m);
+                const F = G_ORACLE * m * m * (1 + mu * r) * Math.exp(-mu * r) / (r * r), v = Math.sqrt(F * r / 2 / m);
                 return [{ x: 24 - r / 2, y: 24, vy: v, mass: m, angw: 0.3 }, { x: 24 + r / 2, y: 24, vy: -v, mass: m, angw: -0.3 }];
             })() },
             { label: 'contact', on: ['higgsEnabled', 'coulombEnabled'], frames: 60, bodies: [
@@ -1496,7 +1499,7 @@ cases.push({
 cases.push({
     name: 'Higgs: a uniform φ sets each mass, and Yukawa’s range follows it (μ = μ₀√(m/m₀))',
     async run() {
-        const phi0 = 0.36, mu0 = 0.15, g = 14, r = 6, bm = [0.8, 1.6];
+        const phi0 = 0.36, mu0 = 0.15, g = G_ORACLE, r = 6, bm = [0.8, 1.6];
         const gp = await makeSim({ on: ['higgsEnabled', 'yukawaEnabled'], domainW: 64, domainH: 64 });
         gp.addParticle({ x: 32, y: 32, mass: bm[0], bornAt: -Infinity });
         gp.addParticle({ x: 32 + r, y: 32, mass: bm[1], bornAt: -Infinity });

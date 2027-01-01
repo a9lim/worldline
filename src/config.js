@@ -128,7 +128,7 @@ export const MAX_REJECTION_SAMPLES = 32;     // emission-direction rejection sam
 export const ABERRATION_THRESHOLD = 1.001;   // min gamma for relativistic aberration
 
 // ── Yukawa ──
-export const YUKAWA_COUPLING = 14;           // g² coupling strength (fixed)
+export const YUKAWA_COUPLING = 1;            // g, Yukawa's coupling (fixed): Y ≈ 0.37 for a unit pair at contact
 export const DEFAULT_PION_MASS = 0.15;       // mediator mass (inverse range), ~m_π/m_N
 
 // ── Scalar Fields (Higgs & Dilaton) ──
