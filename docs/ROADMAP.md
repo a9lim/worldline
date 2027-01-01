@@ -292,20 +292,45 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
       uniform-field terms and γ², so a gyrating charge radiates Liénard's power (oracle, 2·10⁻⁶),
       and the lab opens at ±0.17 in B_z = 1, where the light cools the gyration over a minute on
       screen. The cosmos, a bodiless quench, needed nothing.
-5. **Radiation and the ledger's columns, each certified independently:** 2.5PN reaction for
-   isolated binaries (not every pair: the rotating equilateral triple loses nothing), with its
-   Schott column; the electromagnetic self-force by reduced-order Abraham–Lorentz–Dirac; charge
-   emission bounded by the area theorem; a charge ledger; vector momentum drift; angular momentum
-   shown only on open and walled domains. With them the photons' overlap with Liénard–Wiechert
-   (a9, 2026-12-30, in place of dropping the pools): under Relativity a photon a charge radiated
-   passes through other charges, since its emitter's 1/R field has already acted on them (a free
-   bit in the photon's flags can mark it), and that field's work on charges is its own column
-   against the photons' energy. Neutral bodies, holes
-   and every other photon (Hawking, merges, annihilation) absorb as now, and so does everything
-   without Relativity, where no 1/R field acts. Pions and leptons stay as they are: nothing else
-   carries Yukawa's radiation or the charge that discharge and evaporation shed.
-6. **The pools' transactional saturation:** a full pool defers an event or keeps a conserved
-   reservoir, and a decay never consumes its parent before its products are secured.
+5. **Radiation and the ledger's columns, each certified independently** (talked through with a9
+   2026-12-31). Every formula taken from print is checked against its live source into
+   LITERATURE.md.
+   - **The electromagnetic self-force** landed with step 4 part 9: Landau–Lifshitz's reduced
+     reaction on the whole Lorentz force, Liénard's power to 2·10⁻⁶. Field gradients along the path
+     still enter only through the pair forces' static jerk.
+   - **Gravitational radiation**, the sink off since the quadrupole toy went: open between the
+     2.5PN term on bound, isolated pairs (a smooth isolation weight from a third body's tidal pull
+     against the pair's own, so a crowd and the rotating equilateral triple, whose quadrupole is
+     constant, radiate nothing) and Burke–Thorne's potential on each compact cluster's quadrupole.
+     Its work is a column of its own, certified against Peters' da/dt for a circular binary, with
+     the Schott term inside an orbit. In these units two unit masses 10 apart inspiral in about
+     100.
+   - **The delayed fields' column** (a9, 2026-12-30 and 2026-12-31): under Relativity a photon a
+     charge radiated passes through other charges (a free bit in the photon's flags marks it),
+     since its emitter's 1/R field has already acted on them, and the work Liénard–Wiechert does
+     beyond Darwin's equal-time force is its own column. It carries the coherent cross terms, the
+     2·(2/3)q_a q_b a_a·a_b that the charges' own Larmor emission leaves out, and the ledger's gap
+     for charges in fast relative motion (step 4 part 7), and is certified on a compact
+     oscillating dipole: photons and column together radiate (2/3)|Σ q a|². Neutral bodies, holes
+     and every other photon (Hawking, merges, annihilation) absorb as now, and so does everything
+     without Relativity, where no 1/R field acts. Pions and leptons stay as they are: nothing else
+     carries Yukawa's radiation or the charge that discharge and evaporation shed.
+   - **Merges close their energy** (a9, 2026-12-31): under Relativity with Gravity every merge
+     takes capture's closure (`capture.wgsl`), not only holes in contact; what a merge can't keep,
+     the kinetic energy a Newtonian merge loses and the spare energy capture now books as lost,
+     leaves the merged body as a flash of photons.
+   - **Discharge bounded by the area theorem:** a hole pays each lepton's whole energy, at most
+     eΦ_H, so Schwinger discharge and extremal shedding stop creating the leptons' kinetic energy
+     (paying it unbounded once made the discharge run away).
+   - The pions' power certified against (1/3)gF²; a charge ledger (bodies, leptons, culled
+     charge); momentum drift as a vector; angular momentum shown only on open and walled domains.
+6. **The pools' booked reservoir** (a9, 2026-12-31, over deferring events): a product that finds
+   its pool full goes to a reservoir, booked in the ledger with its energy, momentum and charge,
+   and enters the pool as room appears, advanced along its path for the time it waited (a photon
+   along its light cone), so a decay or annihilation always consumes its parents and nothing it
+   makes is lost. The reservoir's records are bounded too, past which it keeps totals alone. The
+   per-body accumulators (Larmor, Yukawa's pions, Hawking) stay: they quantize emission rather
+   than wait for room. Its oracle fills each pool with live quanta and fires every event.
 
 ## Then: the causal sandbox (3.0)
 
