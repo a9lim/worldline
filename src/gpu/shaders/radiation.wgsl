@@ -326,7 +326,10 @@ fn hawkingRadiation(@builtin(global_invocation_id) gid: vec3u) {
 }
 
 // ─── Pion Emission (Scalar Larmor) ───
-// P = g² * F_yuk² / 3. Requires Yukawa + Radiation.
+// Yukawa's scalar charge is √g·m, so a body radiates P = (1/3)g|F′|², F′ the Yukawa force in its
+// rest frame (the oracle page checks it). Each body radiates alone: the coherent sum over a system,
+// whose dipole cancels when the charge is proportional to the mass, isn't taken (MODEL.md).
+// Requires Yukawa + Radiation.
 @compute @workgroup_size(64)
 fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;

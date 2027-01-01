@@ -142,8 +142,15 @@ tools/                   benchmarks, screenshots, colour-vision checks
   fixed order (CAS float accumulators were 40× slower and order-dependent); the lens list and the
   stats partials are prefix sums in slot order. Bitwise reproducibility of the whole step isn't
   pursued.
-- **The pools pack every frame** and every pass over the quanta is sized by live counts; a pool full of live
-  quanta still drops a multi-product event's products.
+- **The pools pack every frame** and every pass over the quanta is sized by live counts. A product
+  that finds its pool full waits in the pool's reserve (`QUANTUM_WAITING`, admitted by the pack
+  where the cull freed room), and past the reserve it escapes, booked in `PoolCount`'s totals
+  (`shared-emit-*.wgsl`), so an event always consumes its parents and drops nothing it makes.
+- **Merges close the ledger:** under Relativity every merge but annihilation goes through
+  `capture.wgsl`'s closure, Gravity or not, and without it `collision.wgsl` closes the pair's
+  energies and their bonds with the others (`newtonBond`); what the merged body can't keep leaves
+  as a flash (`MERGE_FLASH` records, `merge-photons.wgsl`). A body skips the delayed field of a
+  charge it absorbed (`ParticleAux.absorber`).
 - **One render pass a frame:** on a tiled GPU each pass loads and stores the whole canvas, which
   cost more than the layers did. Light and dark are pipeline pairs over the shared inks; the accent
   marks only the selected body, its world line and cone, and the lens probe's star.
@@ -185,12 +192,14 @@ tools/                   benchmarks, screenshots, colour-vision checks
   its markup), `src/strings.js`, `setToggles()` and `serialize()`.
 - JS uniform writers follow WGSL member order (a slip reads wrong values, with no error); event
   records are mirrored between shaders and the readback parsers (`MergeResult` also in
-  `MERGE_RESULT_SIZE`, `collision`, `merge-photons` and the field-excitation upload); the stats
+  `MERGE_RESULT_SIZE`, `collision`, `capture` and `merge-photons`; `ParticleAux` in
+  `PARTICLE_AUX_SIZE` and the host's staging arrays in `addParticle` and the deserializer); the stats
   layout is at the top of `compute-stats.wgsl`; the `Potentials` struct's size is
   `POTENTIALS_WORDS` (`gpu-constants.js`), which sizes the buffer, a new body's zeroing and the
   oracle page's reads, and a zeroed entry reads as undressed (Yukawa's Y = 0 is F = 1).
 - A force-law change touches `pair-force`, `forces-tree`, `compute-stats` (its energy) and
-  `heatmap.wgsl`, and `effective-potential.js`, and if its energy moves with a body's mass, its
+  `heatmap.wgsl`, and `effective-potential.js`, and `collision.wgsl`'s `newtonBond` (a Newtonian
+  merge closes the bond energies it reads there), and if its energy moves with a body's mass, its
   ∂V/∂m in the pair pass's D. The near zone under Relativity lives in `shared-metric.wgsl`,
   `potentials.wgsl` and `pair-force.wgsl`: Yukawa's Y and Yv, the clouds' Z, gravity's Φ on the
   masses they dress (M^g, the inertia being M), the weights λ, κ, Λ, Λv and Λ_Z, the shared
@@ -206,7 +215,10 @@ tools/                   benchmarks, screenshots, colour-vision checks
   word in `shared-near.wgsl`), or the tree silently feeds it zero.
 - WGSL: merges guard with `mass <= EPSILON` because pairs race; NaN guards precede global writes;
   premultiplied alpha; one buffer never fills two writable bindings of a dispatch; a dispatch can't
-  read its indirect size from a buffer it writes.
+  read its indirect size from a buffer it writes. The device asks for ten storage buffers a stage
+  (`maxStorageBuffersPerShaderStage`, clamped to the adapter's), and `collision.wgsl` and
+  `capture.wgsl` use all ten, so a new buffer there means folding one in (why a Newtonian merge
+  leaves the merged body's derived state to the next substep).
 - Saves are `version: 2` (bodies with τ, θ and any curve; no fields, quanta or world lines). The
   storage keys `geon-theme`, `nohair-quicksave` and `nohair-state.json` keep the sim's
   old names, because renaming them orphans visitors' state.

@@ -134,7 +134,7 @@ const UI_STRINGS = {
     'info.external.title': 'External fields',
     'info.external.body': '<b>Gravity</b> — uniform $\\mathbf{F}=m\\mathbf{g}$. <b>Electric</b> — uniform $\\mathbf{F}=q\\mathbf{E}$. <b>Magnetic $B_z$</b> — cyclotron motion via Boris rotation.',
     'info.fieldExcitation.title': 'Scalar field dynamics',
-    'info.fieldExcitation.body': 'The fields\' damping, at $2m_H$ for the Higgs and $g\\,m_\\chi$ for the dilaton, drains their waves, and the ledger doesn\'t book what it takes. Merges deposit the kinetic energy they lose into the fields as wave packets. With Gravity the fields\' energy pulls the bodies and the bodies\' mass bends the fields\' metric, from one energy; a field\'s own gravity doesn\'t enter its motion.',
+    'info.fieldExcitation.body': 'The fields\' damping, at $2m_H$ for the Higgs and $g\\,m_\\chi$ for the dilaton, drains their waves, and the ledger doesn\'t book what it takes. With Gravity the fields\' energy pulls the bodies and the bodies\' mass bends the fields\' metric, from one energy; a field\'s own gravity doesn\'t enter its motion.',
     'info.quantainter.title': 'Quanta interact',
     'info.quantainter.body': 'Gravity between quanta and Coulomb between pions, by Barnes–Hut tree walks, with π⁺π⁻ annihilation into photon pairs. Requires Gravity or Coulomb. Not booked: gravity between quanta has no energy in the ledger, and quanta don\'t pull the bodies.',
 

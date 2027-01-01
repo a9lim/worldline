@@ -31,7 +31,7 @@ Every pair law is exact from contact outward, where two bodies' radii R = ∛m t
 
 Under Relativity, Yukawa is a Hamiltonian: a body's inertia shrinks in the potential it sits in, exactly as for a test body where the field is weak and smoothly where it isn't, and the pairs' velocity terms ride on charges that fade where Yukawa is strong, so no body outruns light. With gravity on as well, gravity pulls on each body's dressed mass, and the Yukawa field's own energy gravitates too, so a bound pair weighs what its energy says. Electromagnetism needs no Darwin term, because under Relativity it already acts through each charge's full field. **Radiation** and **Black holes** are described below. **Quanta interact** lets photons, pions and leptons gravitate, and lets charged pions interact electrically. A quantum cluster whose energy exceeds half its extent collapses into a body (a kugelblitz, by the hoop conjecture). **Expanding**, on the World tab and in the cosmos only, is not a force: it makes the domain an expanding universe. The World tab adds uniform gravity, electric field and B_z on top, the first two as arrows dragged to their strength and direction.
 
-Collisions pass through, merge or bounce. A merge adds rest masses and conserves momentum and angular momentum. The kinetic energy it loses goes into the scalar fields if one is on, and otherwise leaves the books. Matter meeting antimatter in Merge mode annihilates into two photons.
+Collisions pass through, merge or bounce. A merge conserves charge and momentum and closes the energy: the merged body keeps at most its parents' rest masses, its spin takes what the angular momentum and the energy allow, and the rest leaves it as a flash of eight photons, isotropic in its frame. A pair bound deeper than it moves merges lighter, with no flash. Without Relativity the closure counts the pair's kinetic, spin and bond energies and their bonds with every other body; under it a merge takes the closure of a capture (below), which prices every body's response and hands Darwin's field momentum to the merged body. Across a merge the total holds to 0.001–0.07% of the pair's kinetic energy. Matter meeting antimatter in Merge mode annihilates into two photons.
 
 ## Integration and resolution
 
@@ -51,7 +51,7 @@ Charges act through their Liénard–Wiechert fields. A fast charge's field flat
 - The beaming factor κ = 1 − n̂·β is floored at 1/κ³ ≤ 100, which suppresses the forward field of a source approaching faster than about 0.785c.
 - Between samples the record is one curve: its velocity is the cubic through both ends' velocities and accelerations, its position that velocity's integral, held below c. Each sample's acceleration is the whole change the integrator made to the body's velocity over its substep, spin–orbit and radiation reaction included.
 - Magnetic dipoles keep static fields.
-- The field carries no energy or momentum in transit, so particle momentum is not conserved, and two charges' mutual radiation leaves without photons.
+- The work the fields do beyond Darwin's equal-time force is booked as its own line, Delayed fields, which carries two charges' mutual radiation, the cross terms their own Larmor photons leave out: a rotating dipole's photons and column come within 0.8% and 2% of its exact power. A photon a charge radiated passes through the other charges, whose fields have already felt it. The fields' momentum in transit isn't booked, so the momentum drifts a little where charges touch.
 
 Gravity, Yukawa and the dipole forces act from their sources' present positions, as near-zone laws. That is signal delay expanded rather than dropped: in general relativity a delayed pull aims at where its source is now, up to its acceleration (Carlip, 2000), and what remains is radiation. Past 1536 bodies on an open domain these laws are summed through a Barnes–Hut tree for the neutral bodies whose creation's light has crossed the domain; a charge acts from its world line, which a cell of the tree doesn't have, and a newer body only where its light has reached, so both are summed pairwise.
 
@@ -79,28 +79,28 @@ With Radiation on, three kinds of radiation carry energy away:
 
 - Accelerating charges radiate by Larmor's formula (Liénard's at speed), with Landau and Lifshitz's reaction force on the whole Lorentz force, magnetic included, so a charge gyrating in a uniform field loses exactly the synchrotron power.
 - Quadrupole radiation, gravitational and electric, is withdrawn while its radiation reaction is rebuilt.
-- Bodies under Yukawa emit pions by the scalar analogue of Larmor's formula.
+- Bodies under Yukawa emit pions by the scalar analogue of Larmor's formula, (1/3)g|F′|² for the Yukawa force in the body's rest frame. Each body radiates alone: with the charge proportional to the mass, an isolated system's scalar dipole is its centre of mass, as for gravity, so its coherent emission would start at the quadrupole, and the per-body sum overstates it.
 
 The energy leaves in quanta of 0.02. Photons are a surrogate. The rates are the 3D formulas, and each quantum then travels in the plane at c, in a direction drawn from the in-plane slice of the angular pattern (sin²θ about the acceleration, beamed forward at high γ). They carry the energy and beaming of 3D emission, but they are not planar electrodynamics. Gravitational quanta are drawn in madder, electromagnetic ones in ochre.
 
 Reaction is strong at these charges. An electron of mass 0.1 and charge −1 has τ = 2q²/3m = 6.7, comparable to a pass, and can radiate more than its kinetic energy.
 
-Neutral pions decay into two photons (rest-frame half-life 32), and charged ones into a lepton and a photon (64). Bodies absorb photons and pions with their full four-momentum, across a periodic seam too. Photons bend by twice the Newtonian deflection, pions by (1 + v²), and photons never convert into pairs. The pools hold 16384 photons and 4096 each of pions and leptons. Photons are culled at lab age 256 and leptons at 512. The cull bounds memory, is not a lifetime, and can destroy a bound structure. Culled energy is booked as escaped radiation.
+Neutral pions decay into two photons (rest-frame half-life 32), and charged ones into a lepton and a photon (64). Bodies absorb photons and pions with their full four-momentum, across a periodic seam too. Photons bend by twice the Newtonian deflection, pions by (1 + v²), and photons never convert into pairs. The pools hold 16384 photons and 4096 each of pions and leptons. Photons are culled at lab age 256 and leptons at 512. The cull bounds memory, is not a lifetime, and can destroy a bound structure. Culled energy is booked as escaped radiation. A product that finds its pool full waits in a reserve, drifting straight, until the cull makes room, and past the reserve it escapes with its energy, momentum and charge booked, so every event consumes its parents and loses nothing it makes.
 
 ## Black holes
 
-Black-hole mode makes every body a Kerr–Newman hole, with horizon r₊ = M + √(M² − a² − Q²) and a = J/M, which sets its temperature, discharge and extremal limit. Its radius is its photon sphere in the isotropic coordinates the dynamics uses: r = [(R − M) + √((R − M)² − M² + Q²)]/2 at the areal R = [3M + √(9M² − 8Q²)]/2, 1.866M uncharged and down to M at |Q| = M. A neutral body falling inward past it never turns back, so contact is capture. Spin is left out of the radius, since Kerr's photon orbits depend on their direction, and for like charges, which repulsion can turn back closer in, capture at contact is a choice. Merge mode, which black-hole mode forces, merges two holes in contact. Under Relativity with gravity the merged hole sits at the pair's centre of mass with their momentum and the mass at which the total energy is unchanged, every other body's response included, so a capture neither makes nor loses energy (to 0.01% of the pair's binding, 0.04% under Yukawa). Otherwise holes merge as bodies do, with their rest masses summed, and one whose centre crosses another's radius within a step takes the invariant mass of the pair's four-momentum, which keeps the energy the fall gained but not the potential that paid for it. Holes carry no antimatter flag (no hair), and the equatorial ergosphere, at M + √(M² − Q²), is drawn dashed.
+Black-hole mode makes every body a Kerr–Newman hole, with horizon r₊ = M + √(M² − a² − Q²) and a = J/M, which sets its temperature, discharge and extremal limit. Its radius is its photon sphere in the isotropic coordinates the dynamics uses: r = [(R − M) + √((R − M)² − M² + Q²)]/2 at the areal R = [3M + √(9M² − 8Q²)]/2, 1.866M uncharged and down to M at |Q| = M. A neutral body falling inward past it never turns back, so contact is capture. Spin is left out of the radius, since Kerr's photon orbits depend on their direction, and for like charges, which repulsion can turn back closer in, capture at contact is a choice. Merge mode, which black-hole mode forces along with Relativity and gravity, merges two holes in contact: the merged hole sits at the pair's centre of mass with their momentum and the mass at which the total energy is unchanged, every other body's response included, so a capture neither makes nor loses energy (to 0.01% of the pair's binding, 0.04% under Yukawa). Holes carry no antimatter flag (no hair), and the equatorial ergosphere, at M + √(M² − Q²), is drawn dashed.
 
 Gravity near a hole is near-zone gravity like any body's, so a small body orbiting one moves on its Reissner–Nordström geodesic, with the photon sphere, marginally bound orbit and innermost stable orbit where they belong. Spin enters only through gravitomagnetism, so Kerr's spin-dependent orbits are not reproduced.
 
 - **Hawking radiation** uses the Kerr–Newman temperature T = κ/2π and the Stefan–Boltzmann power σT⁴A (σ = π²/60), with none at extremality. Photons leave isotropically in the hole's rest frame, with recoil. Below mass 0.05 a hole sheds its charge as leptons and ends in two back-to-back photons carrying its four-momentum.
-- **Schwinger discharge** runs at a rate ∝ exp(−πE_c/E), with E = |Q|/(r₊² + a²) the horizon field. Each event emits one same-sign lepton and costs the hole one charge quantum and the lepton's rest mass, 0.01. The lepton's kinetic energy is not charged to the hole, since charging it makes the discharge run away, so each event creates that energy.
-- **Extremal shedding**: a hole charged past √(M² − a²) sheds same-sign leptons, one quantum each, at a rest-frame speed of 1/√3, with recoil. Their kinetic energy is also unpaid. If the lepton pool is full, the charge is clamped as a backstop.
+- **Schwinger discharge** runs at a rate ∝ exp(−πE_c/E), with E = |Q|/(r₊² + a²) the horizon field. Each event emits one same-sign lepton, and the hole pays its whole energy as far as the area theorem allows: dM ≥ Φ_H dQ with Φ_H = |Q|r₊/(r₊² + a²), so a quantum takes at most eΦ_H. The emission sits at that bound, which keeps the horizon's area: the hole's rest mass drops by eΦ_H, the lepton takes its two-body share and the remnant recoils. (Paying the lepton's energy with no bound once made the discharge run away.)
+- **Extremal shedding**: a hole charged past √(M² − a²) sheds same-sign leptons, one quantum each, at a rest-frame speed of 1/√3, paid from the hole's four-momentum, until the lightened hole holds what is left. Discharge and shedding both keep energy, momentum and charge.
 - **Superradiance** (with Dilaton): while Ω_H exceeds the dilaton mass m_χ, the hole pumps energy into the field at a rate ∝ α²(Ω_H − m_χ)(1 + χ²), with α = Mm_χ. It loses dM = dE and dJ = dE/m_χ, spinning down to Ω_H = m_χ. The real rate scales as α⁸, too slow to watch, so α² is a deliberate speed-up. It runs on dt/γ, valid only for slow holes.
 
 ## Charge
 
-Charge comes in quanta of 0.1. Charges are rounded on creation, and emission, absorption, decay, discharge and shedding each move whole quanta. Charge leaves the system only with a removed body, a culled lepton, or the extremal backstop.
+Charge comes in quanta of 0.1. Charges are rounded on creation, and emission, absorption, decay, discharge and shedding each move whole quanta. Charge leaves the bodies and pools only with a removed body or a culled or escaped lepton. The Measure tab's Charge line counts what the quanta carried away with the rest, and its Change line shows the total holding.
 
 ## Scalar fields
 
@@ -174,20 +174,17 @@ The World tab opens one of two worlds, keys 1 and 2. Each opens already running,
 
 ## Energy and what the drift means
 
-The Measure tab sums rest mass and kinetic, spin, potential, field and radiated energy. Without Relativity each potential term is T + V. Under it, charges book the Darwin energy, Yukawa its Hamiltonian, and gravity its Hamiltonian, each body's energy in the others' metric plus the pairs' velocity terms (with Yukawa, on the dressed masses). Radiated energy counts the pools, energy not yet emitted, and escaped radiation.
+The Measure tab sums rest mass and kinetic, spin, potential, field and radiated energy. Without Relativity each potential term is T + V. Under it, charges book the Darwin energy, Yukawa its Hamiltonian, and gravity its Hamiltonian, each body's energy in the others' metric plus the pairs' velocity terms (with Yukawa, on the dressed masses). Radiated energy counts the pools and their reserves, energy not yet emitted, and escaped radiation; under Relativity the Delayed fields line books the work the charges' fields do in transit.
 
 So the drift is not just numerical error. Newtonian gravity, Coulomb and near-zone gravity, summed pairwise, conserve energy to integrator error, apart from tidal dissipation. Otherwise the drift also carries terms that aren't booked:
 
 - a new body's pull while its light crosses the others, which acts one way;
 - a crowd frozen past the metric's floor, whose momenta keep growing at almost no cost in energy, and the captures there, which lose a little energy that no radiation carries;
-- electric-field energy in transit, and mutual radiation without photons;
 - the Liénard–Wiechert softening's mismatch with the Darwin energy inside contact;
 - spin energy that tidal torques add or remove, which a crowd of overlapping bodies makes large;
-- merger losses with no scalar field on;
-- the kinetic energy of Schwinger and shedding leptons;
+- a Newtonian merge's magnetic and gravitomagnetic dipole bonds with the other bodies;
 - field damping, grid viscosity, and the work of the quench and heat bath;
 - the expansion ledger's first-order, lagging terms;
-- black-hole captures, which keep the infall's kinetic energy without its potential;
 - the Barnes–Hut approximation.
 
 ## Topology, scope and technical details

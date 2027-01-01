@@ -87,13 +87,15 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - **Capture.** Under Relativity with Gravity a body past the floor is captured by the source that
   gives most of its Φ (`capture.wgsl`): the pair merges, the heavier keeping its slot, with the
   whole canonical momentum and the mass, at most the pair's rest masses, at which H is unchanged;
-  two holes in contact take the same closure (Black holes).
+  every merge under Relativity but annihilation takes the same closure, with Gravity or without
+  (gravity's terms then gated on it), holes in contact (Black holes) and bodies in contact
+  (Radiation and quanta, Merges) alike.
   A new mass changes everyone's Φ, so the closure prices it over every body, each one's own h
   exactly and its other pairs to first order through its weights; deep in a shared well mass
   costs Φ(1/S − N/S²) more than its redshifted energy, about twenty times more at Φ ≈ 1.9, and a
   closure that priced it locally made energy at every merge. Where no mass closes H the merge
-  waits, and the body stays frozen, which H conserves; a merge that would leave less energy books
-  the loss, as a merger radiates. The merged spin takes the angular momentum as far as the energy
+  waits, and the body stays frozen, which H conserves; what the merged body can't keep at its
+  parents' rest masses leaves it as a flash (Merges). The merged spin takes the angular momentum as far as the energy
   allows, and a merged hole, whose mass holds its rotation, takes it free up to a = 0.69M (an
   equal-mass merger's remnant), short of extremality with its charge. A light body falling
   through one of mass 5 is captured with the energy within 1% of the binding throughout and
@@ -224,10 +226,28 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   charge to 2·10⁻⁶, with and without Relativity). Field gradients along the
   path enter only through the static-form jerk. It leaves as photons of `PHOTON_QUANTUM` (0.02) emitted in the rest frame and
   boosted with recoil. Photons stay in the plane as a labelled surrogate for 3D emission.
-- **Pions** carry Yukawa radiation away (energy taken from the body as it accrues) and decay on
-  their own clocks (half-lives 32 neutral, 64 charged); **leptons** come from Schwinger discharge,
+- **Pions** carry Yukawa radiation away at scalar Larmor's (1/3)g|F′|², F′ the Yukawa force in the
+  body's rest frame (Yukawa's scalar charge is √g·m; the oracle page checks it to 10⁻⁷), the energy
+  taken from the body as it accrues, and decay on their own clocks (half-lives 32 neutral, 64 charged); **leptons** come from Schwinger discharge,
   extremal shedding, evaporation remnants and charged-pion decay. Photon → pair conversion is
   deliberately absent.
+- **Merges** close the ledger (a9, 2026-12-31). Under Relativity every merge but annihilation
+  takes capture's closure (Forces, Capture), and Darwin's field momentum between the pair and the
+  other charges moves into the merged body; without it `collision.wgsl` closes the pair's kinetic,
+  spin and bond energies, their dipoles' included, and their bonds with every other body. Either
+  way an ordinary body keeps at most its parents' rest masses, its spin takes what the angular
+  momentum and the energy allow, and the rest leaves as a flash: eight photons (two below eight
+  quanta) on a ring isotropic in the merged body's frame, carrying the momentum the closure leaves
+  (`merge-photons.wgsl`). A pair bound deeper than it moves merges lighter, with no flash. A body
+  doesn't feel the delayed field of a charge it absorbed (`ParticleAux.absorber`, four merges
+  deep), which the others feel until its light has passed. Across a merge the ledger holds to
+  0.001–0.07% of the pair's kinetic energy in each regime. The merges' wave packets into the
+  fields, which stood in for the lost energy, are gone.
+- **The pools' reserves:** a product that finds its pool full waits in a reserve past the cap,
+  drifting straight and ageing, until the pack admits it where the cull freed room; past the
+  reserve it escapes, its energy, momentum, charge and rest mass booked, so an event always
+  consumes its parents and loses nothing it makes. The per-body accumulators (Larmor, Yukawa's
+  pions, Hawking) quantize emission and don't wait.
 - **Absorption** adds the quantum's whole four-momentum, so the target's invariant mass changes with
   its proper velocity. Opposite pions within 2 annihilate into two photons; a cluster of quanta whose
   energy exceeds half its extent (the hoop conjecture) collapses into a body, a kugelblitz.
@@ -248,24 +268,26 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   contact is capture. Spin is left out: Kerr isn't conformally flat and its photon orbits depend
   on their direction, so spin stays in gravitomagnetism, superradiance and Hawking (DERIVATIONS §4).
   For like charges, which repulsion can turn back closer in, capture at contact is a choice.
-- **Capture at contact.** Under Relativity with Gravity two holes in contact merge through the
-  floor's closure (Forces, Capture; `capture.wgsl captureContact`) rather than the collisions'
-  merge: the merged hole takes the pair's canonical momentum and the mass, up to the pair's flat
+- **Capture at contact.** Two holes in contact merge through the floor's closure (Forces, Capture;
+  `capture.wgsl captureContact`), as every merge under Relativity does: the merged hole takes the pair's canonical momentum and the mass, up to the pair's flat
   energy, at which the ledger's H is unchanged, at the pair's centre of rest mass. The closure
   prices every body as the ledger reads it: each w synced by half its last kick, the pair's
   potentials summed where the drift left them, Coulomb's and Darwin's pair terms and the pair's
   dipoles, and under Yukawa every body's dressing, the others' to first order through their
   weights. Across a capture the ledger holds to 0.009% of the binding and Σ m w to 5·10⁻⁷; under
-  Yukawa at the sim's g = 1, 0.04%. Without Relativity, or without gravity, holes in contact merge
-  as bodies do (below), and one whose centre has crossed the other's radius within a step is
-  swallowed with the invariant mass of the flat four-momenta m√(1 + w²).
+  Yukawa at the sim's g = 1, 0.04%. Holes need Relativity and Gravity (`LAWS`), so no other
+  merge reaches them.
 - **Hawking:** Kerr–Newman temperature and Stefan–Boltzmann power (Schwarzschild P = 1/(15360πM²)),
-  none at extremality, on the hole's clock; below `MIN_MASS` the hole ends in two back-to-back
-  photons.
-- **Schwinger** discharge emits same-sign leptons in the hole's rest frame, each costing one charge
-  quantum and `ELECTRON_MASS` but not the lepton's kinetic energy (paying that too made the
-  discharge run away). **Extremal censorship** sheds whole quanta, with recoil, until the hole is
-  under its limit.
+  none at extremality, on the hole's clock; below `MIN_MASS` the hole ends in its rest frame, its
+  charge as leptons at rest and the rest as two back-to-back photons, its four-momentum exactly.
+- **Schwinger** discharge emits a same-sign lepton at a time in the hole's rest frame, and the hole
+  pays its whole energy, as far as the area theorem allows: dM ≥ Φ_H dQ, Φ_H = |Q|r₊/(r₊² + a²),
+  and the emission sits at the bound, which keeps the horizon's area. So the rest mass drops by
+  exactly eΦ_H, the lepton takes the two-body share and the remnant recoils. (Paying the lepton's
+  kinetic energy unbounded once made the discharge run away.) **Extremal censorship** sheds whole
+  quanta, each lepton leaving at 1/√3 in the hole's frame and paid from its four-momentum, until
+  the lightened hole holds its charge. On the oracle page both close energy, momentum and charge to
+  4·10⁻⁴ of what they shed, and the discharge's mass drop is eΦ_H to 3·10⁻⁶.
 - **Superradiance** runs at α² instead of the real α⁸, which is too steep to see; the hole loses
   dM = dE and dJ = dE/m_χ, so it saturates at Ω_H ≤ m_χ. A hole's mass is its whole energy, so no
   separate spin energy is booked.
@@ -433,11 +455,16 @@ m w²/(G_F + F) as kinetic and the static and velocity-charge pair terms as pote
 Gravity the Hamiltonian itself: each body's h − m less Newton's −½M^gΦ as kinetic (M^g = m
 without Yukawa), Newton's pair energy, the pairs' velocity terms and with Yukawa the clouds' pair
 terms as potential, all at the momenta synced to the positions), the
-fields' slab energy, and radiated energy (the pools, pending accumulators, and what the pool culls
-remove). Not booked: the external fields' work, damping, the bath and the quench, contact friction,
-walls and despawns, gravity between quanta, photon lensing's recoil, and charge (there is no charge
-ledger). On a torus angular momentum isn't conserved (minimum-image forces aren't central), so its
-drift there means nothing.
+fields' slab energy, radiated energy (the pools and their reserves, pending accumulators, what the
+pool culls remove and what escapes past a full reserve), and under Relativity the delayed fields'
+column: the work Liénard–Wiechert's fields do on the charges beyond Darwin's equal-time force,
+which carries the coherent cross terms of the charges' emission (DERIVATIONS §11; a rotating
+dipole's photons and column come within 0.8% and 2% of the exact dipole). Momentum books Darwin's
+field momentum, the quanta's and what escaped, and the charge is its own account: the bodies', the
+pion pool's and what left it. Not booked: the external fields' work, damping, the bath and the
+quench, contact friction, walls and despawns, gravity between quanta and photon lensing's recoil.
+On a torus angular momentum isn't conserved (minimum-image forces aren't central), so the Measure
+tab shows it only on open and walled domains.
 
 ## Known faults
 
@@ -462,12 +489,21 @@ drift there means nothing.
 - **A spawn stores w = γv** of the velocity asked for, the flat reading, so near a mass a body
   launches slower than the drag asked, and in a Yukawa well, where its inertia is dressed to
   M = mF, faster (w/√(F² + w²)).
-- **Merges close no energy:** an ordinary merge (`collision.wgsl`) keeps the rest masses and the
-  momentum, so the pair's binding leaves the ledger and the kinetic energy it loses goes to the
-  fields as wave packets, or nowhere with no field on. Only capture, a hole's contact or a body
-  past the floor under Relativity with Gravity, closes H. It prices Yukawa too, the others'
-  dressing to first order, which holds to 0.15% of the binding at g = 4 and 0.3% at g = 14 where
-  the infall is resolved (the merge there releases most of the pair's dressing).
+- **What a merge leaves open:** without Relativity the others' magnetic and gravitomagnetic dipole
+  bonds with the pair aren't priced, and the merged body's derived state waits for the next
+  substep (`collision.wgsl` has used its ten storage bindings), so the ledger reads a parent's spin
+  for that substep. Under Relativity the delayed fields at contact move the momentum a few 10⁻⁴ of
+  P a substep, which nothing books, and capture prices Yukawa's dressing of the other bodies to
+  first order (0.15% of the binding at g = 4, 0.3% at g = 14, where the merge releases most of the
+  pair's dressing). The tidal torque's spin-up of a grazing pair (Forces) enters as drift before
+  contact.
+- **The pions radiate body by body.** With the scalar charge proportional to the mass, a system's
+  dipole Σ√g·m·a is √g times its total force, zero when it is isolated, so its coherent scalar
+  emission starts at the quadrupole, v² smaller, where a Yukawa pair's per-body powers radiate
+  (2/3)gF². And the field is massive: nothing below ω = μ propagates, so an orbit slower than that
+  radiates only through harmonics past μ; the accumulator's threshold, a pion's rest energy, stands
+  in for that gap without reading the motion's frequency. The delayed fields' column does for
+  charges what nothing yet does here.
 - **Yukawa's energy under expansion:** the stretch's work leaves out the dressing's ΣΛ·dY and the
   clouds' pair terms (Relativity and Yukawa).
 - **A removed source's clouds** enter the live bodies' weights (their ∂H/∂M and ∂H/∂M^g) until
@@ -483,7 +519,6 @@ drift there means nothing.
   the kernel's enclosed fraction at γκR is exact for uniform motion.
 - An encounter that stiffens faster than its linear lookahead, a pair accelerating hard during
   the readback's lag, is integrated at the level chosen before it until the rate arrives.
-- A pool full of live quanta drops a multi-product event's products.
 - **The Higgs's ledger** closes to 0.1% of what the field moves for a Yukawa orbit, an opposite-charge
   pass through contact, a binary under gravity and spinning bodies under Relativity, at second order
   in the step away from contact and gravity. What stays open:

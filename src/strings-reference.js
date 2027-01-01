@@ -214,6 +214,7 @@ export const REFERENCE_STRINGS = {
 <p>The reaction on the emitter is Landau and Lifshitz's reduced form of the Abraham–Lorentz–Dirac force, which has no runaway solutions. With $\\mathbf{F}$ the whole Lorentz force, the magnetic $q\\,\\mathbf{v}\\times\\mathbf{B}$ included, and $\\tau = 2q^2/(3m)$:</p>
 <p>$$\\mathbf{F}_{\\text{rad}} = \\tau\\left[\\frac{\\dot{\\mathbf{F}}}{\\gamma^3} + \\frac{q}{m}\\,\\mathbf{F}\\times\\mathbf{B} - \\frac{\\gamma^2}{m}\\left(F^2 - (\\mathbf{F}\\cdot\\mathbf{v})^2\\right)\\mathbf{v}\\right]$$</p>
 <p>In uniform fields the last two terms are exact, and a charge gyrating in $B$ radiates $\\tfrac23 (q^4B^2/m^2)\\,\\gamma^2v^2$, synchrotron radiation. $\\dot{\\mathbf{F}}$ is the rate of change of the pair forces as they stand, not of the fields along the path. Emitted photons follow a dipole angular distribution with relativistic aberration beaming.</p>
+<p>Under Relativity the other charges have already felt a photon's field, its emitter's $1/R$ field acting on them as it passed, so the photon passes through them. The work the delayed fields do beyond Darwin's equal-time force is its own line, <b>Delayed fields</b>, which carries the charges' coherent emission: the cross terms $\\tfrac43 q_a q_b\\,\\mathbf{a}_a\\cdot\\mathbf{a}_b$ that each charge's own Larmor power leaves out.</p>
 
 <h3>Why no gravitational dipole?</h3>
 <p>The gravitational dipole moment $\\sum m_i\\mathbf{x}_i$ is the center of mass, which moves at constant velocity by momentum conservation. No time-varying dipole means no dipole radiation — gravitational waves require at least the quadrupole, making them intrinsically weaker than electromagnetic waves.</p>
@@ -257,7 +258,7 @@ export const REFERENCE_STRINGS = {
 <h3>Orbits and capture</h3>
 <p>Under Relativity, gravity near a hole is near-zone gravity like any body's, so a small body orbiting one follows its Reissner–Nordström geodesic, and the photon sphere, the marginally bound orbit and the innermost stable orbit fall where they belong (Kerr's spin-dependent orbits do not: spin acts only through gravitomagnetism). When two holes touch, they merge into one at the pair's centre of mass, with their momentum, charge and angular momentum, and the mass $M'$ at which the total energy $H$ is unchanged:</p>
 <p>$$H(\\ldots, M', \\mathbf P_a + \\mathbf P_b, \\ldots) = H(\\ldots, m_a, \\mathbf P_a, m_b, \\mathbf P_b, \\ldots).$$</p>
-<p>A mass sources every body's potential, so the closure prices every other body's response too. What the pair's binding cost becomes the merged hole's mass defect; a merger that would leave energy over gives it to the spin or books it as lost, as a real merger radiates.</p>
+<p>A mass sources every body's potential, so the closure prices every other body's response too. What the pair's binding cost becomes the merged hole's mass defect; a merger that would leave energy over gives it to the spin as far as the angular momentum allows, and the rest leaves as a flash of photons, as a real merger radiates.</p>
 
 <h3>Ergosphere</h3>
 <p>The region between the horizon $r_+$ and the static limit:</p>
@@ -272,15 +273,15 @@ export const REFERENCE_STRINGS = {
 <p>Smaller black holes are hotter and radiate faster, creating a runaway: mass decreases $\\to$ temperature rises $\\to$ radiation intensifies $\\to$ evaporation. The final instant produces a burst of photons.</p>
 
 <h3>Extremal limit</h3>
-<p>When $M^2 = a^2 + Q^2$, the inner and outer horizons merge, surface gravity vanishes, and the temperature drops to zero — the black hole stops radiating. Extremal black holes are the most compact objects possible for their mass and charge, saturating the cosmic censorship bound. If a toy state crosses the bound, Worldline emits same-sign leptons in $e$ units until the discrete charge state returns within the allowed region, with a hard clamp protecting the remaining floating-point edge cases.</p>
+<p>When $M^2 = a^2 + Q^2$, the inner and outer horizons merge, surface gravity vanishes, and the temperature drops to zero — the black hole stops radiating. Extremal black holes are the most compact objects possible for their mass and charge, saturating the cosmic censorship bound. If a state crosses the bound, the hole sheds same-sign leptons, one charge quantum $e$ each, leaving at $1/\\sqrt{3}$ in its frame and paid from its four-momentum, until the lightened hole can hold what is left.</p>
 
 <h3>Schwinger discharge</h3>
 <p>A sufficiently charged black hole generates an electric field strong enough to rip electron-positron pairs from the vacuum — the <b>Schwinger effect</b>. The rate per unit time for a Kerr-Newman black hole:</p>
 <p>$$\\Gamma = \\frac{e^2 Q^2}{\\pi^2 \\Sigma}\\,\\exp\\!\\left(-\\frac{\\pi\\, E_{\\text{cr}}\\,\\Sigma}{|Q|}\\right), \\qquad \\Sigma = r_+^2 + a^2$$</p>
 <p>where $e$ is the elementary charge, $E_{\\text{cr}} = m_e^2/e$ is the critical Schwinger field, and $\\Sigma$ is the Kerr-Newman horizon area factor that encodes spin corrections. The exponential suppression means the rate is negligible until $E \\approx E_{\\text{cr}}$ (threshold at $0.5\\,E_{\\text{cr}}$).</p>
-<p>The escaping lepton carries kinetic energy derived from the horizon electrostatic potential:</p>
-<p>$$\\text{KE} = e\\,\\Phi_H - m_e, \\qquad \\Phi_H = \\frac{|Q|\\,r_+}{r_+^2 + a^2}$$</p>
-<p>Each discharge event reduces the black hole's charge by one elementary unit and its mass by $m_e$. The same-sign lepton escapes; the opposite-sign partner falls back in. Over many events, this drives a charged black hole toward neutrality. This rate-based discharge is separate from the extremal-bound shedding above, which only activates for already overcharged toy states.</p>
+<p>The hole pays the escaping lepton's whole energy, and the area theorem bounds it: $dM \\ge \\Phi_H\\,dQ$, so a quantum takes at most</p>
+<p>$$x = e\\,\\Phi_H, \\qquad \\Phi_H = \\frac{|Q|\\,r_+}{r_+^2 + a^2},$$</p>
+<p>the horizon's electrostatic potential. The emission sits at the bound, which keeps the horizon's area: the rest mass drops by exactly $x$, the lepton takes the two-body share $E = x - (x^2 - m_e^2)/2M$ in the hole's frame, and the remnant recoils, so energy, momentum and charge close. The same-sign lepton escapes; the opposite-sign partner falls back in. Over many events, this drives a charged black hole toward neutrality. This rate-based discharge is separate from the extremal-bound shedding above, which only activates for already overcharged toy states.</p>
 `,
 
     'ref.kugelblitz.title': 'Kugelblitz collapse',
@@ -489,13 +490,13 @@ export const REFERENCE_STRINGS = {
 <p>where $\\delta$ is the overlap depth and $K$ is the stiffness. The 3/2 exponent comes from the elastic deformation of spheres — it produces a stiffer response at deeper overlaps, preventing excessive penetration. Tangential friction transfers angular momentum between spinning particles during contact.</p>
 
 <h3>Merge (inelastic collision)</h3>
-<p>Overlapping particles combine into a single particle, conserving:</p>
+<p>Overlapping particles combine into a single particle, conserving charge and momentum and closing the energy:</p>
 <ul>
-<li><b>Mass</b>: $m = m_1 + m_2$</li>
-<li><b>Charge</b>: $q = q_1 + q_2$</li>
-<li><b>Momentum</b>: $m\\mathbf{w} = m_1\\mathbf{w}_1 + m_2\\mathbf{w}_2$</li>
-<li><b>Angular momentum</b>: $I\\omega = I_1\\omega_1 + I_2\\omega_2 + \\text{orbital}$</li>
+<li><b>Mass</b>: at most the parents' rest masses, $m \\le m_1 + m_2$, and less for a pair bound deeper than it moves</li>
+<li><b>Spin</b>: the pair's angular momentum about its centre, as far as the energy allows</li>
+<li><b>Flash</b>: what the merged body can't keep leaves it as eight photons on a ring, isotropic in its frame</li>
 </ul>
+<p>Without Relativity the closure counts the pair's kinetic, spin and bond energies and their bonds with every other body. Under it a merge takes the closure of a capture (black-hole mode): the total energy $H$ is unchanged with every other body's response priced in, and the Darwin field momentum between the pair and the other charges moves into the merged body.</p>
 
 <h3>Antimatter annihilation</h3>
 <p>When a matter and antimatter particle merge, the lesser mass is annihilated from both, converting rest mass energy $E = 2m_{\\text{annihilated}}$ into a burst of photons.</p>
@@ -578,7 +579,7 @@ export const REFERENCE_STRINGS = {
 <p>All charges are quantized in units of the <b>charge quantum</b> $e$ (default 0.1). Particle charges are rounded to the nearest multiple of $e$ on creation. Every charge-transfer process — pion emission, Schwinger discharge, extremal black-hole shedding — conserves charge in discrete $\\pm e$ increments.</p>
 
 <h3>Consequences</h3>
-<p>Quantization means a black hole cannot shed an arbitrary fraction of its charge. Schwinger discharge removes exactly $e$ per event, so a BH with charge $Q$ requires $|Q|/e$ discharge events to reach neutrality. Extremal censorship sheds enough same-sign lepton quanta to restore $M^2 \\geq a^2 + Q^2$, with the final clamp only acting as a numerical backstop. Pion emission similarly transfers $\\pm e$ or $0$ (neutral pion). This discreteness prevents continuous charge drift and makes conservation exact up to floating-point precision.</p>
+<p>Quantization means a black hole cannot shed an arbitrary fraction of its charge. Schwinger discharge removes exactly $e$ per event, so a BH with charge $Q$ requires $|Q|/e$ discharge events to reach neutrality. Extremal censorship sheds enough same-sign lepton quanta to restore $M^2 \\geq a^2 + Q^2$, each paid from the hole's four-momentum. Pion emission similarly transfers $\\pm e$ or $0$ (neutral pion). This discreteness prevents continuous charge drift and makes conservation exact up to floating-point precision.</p>
 
 <h3>Annihilation</h3>
 <p>Opposite-charge pions ($\\pi^+\\pi^-$) annihilate into photon pairs when they collide. Neutral pions are identified by $|q| < \\epsilon$ rather than exact zero, accommodating floating-point rounding.</p>
@@ -593,19 +594,21 @@ export const REFERENCE_STRINGS = {
 <li><b>Angular KE</b>: the bodies' rotational kinetic energy</li>
 <li><b>Potential</b>: the gravitational, Coulomb, magnetic and gravitomagnetic dipole, and Yukawa potentials; with Relativity, also the pairs' velocity terms of gravity and Yukawa</li>
 <li><b>Field</b>: the scalar fields' energy and, with Relativity and Coulomb on, the Darwin interaction energy $\\frac{q_1q_2}{2r}\\big[\\mathbf{v}_1\\cdot\\mathbf{v}_2 + (\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big]$</li>
-<li><b>Radiated</b>: the photon, pion and lepton pools, radiation the bodies have lost but not yet emitted, and radiation that has left the pools</li>
+<li><b>Radiated</b>: the photon, pion and lepton pools and their reserves, radiation the bodies have lost but not yet emitted, and radiation that has left the pools or escaped past a full reserve</li>
+<li><b>Delayed fields</b> (Relativity and Coulomb): the work the charges' Liénard–Wiechert fields do beyond Darwin's equal-time force, which carries their coherent radiation</li>
 </ul>
 
 <h3>What is conserved</h3>
 <p>Each term is the conserved energy of its force as applied: for a Lagrangian $L$, $E = \\sum_i \\mathbf{v}_i\\cdot\\partial L/\\partial\\mathbf{v}_i - L$. A term of second order in the velocities enters with the sign it has in $L$, a static one with the opposite sign.</p>
 <ul>
 <li><b>Without Relativity</b>: only the external $B_z$ acts magnetically, and it does no work, so kinetic plus potential energy is conserved up to the integrator's error.</li>
-<li><b>Liénard–Wiechert</b> (Relativity on): the field reduces to Darwin's at $O(v^2)$, so the Darwin energy keeps the total. At $O(v^3)$ a pair of charges loses $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ per unit time to its mutual radiation, which no line receives.</li>
+<li><b>Liénard–Wiechert</b> (Relativity on): the field reduces to Darwin's at $O(v^2)$, so the Darwin energy keeps the total. At $O(v^3)$ a pair of charges loses $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ per unit time to its mutual radiation, which the Delayed fields line receives.</li>
 <li><b>Near-zone gravity</b> (Relativity and Gravity): the energy is the Hamiltonian's, which holds for any number of bodies up to the integrator's error, a larger one past a horizon's floor.</li>
 <li><b>Signal delay</b>: charges act from their delayed states; gravity, Yukawa and the dipole forces from present positions once a source's light has arrived, so a new body's pull, and its energy, enter as its light passes.</li>
 <li><b>Radiation</b>: energy leaves the bodies for the Radiated line</li>
 <li><b>Barnes-Hut</b>: approximate force evaluation breaks exact symmetry — small drift</li>
-<li><b>Dilaton</b>: external oscillating field injects and extracts energy — no conservation expected</li>
+<li><b>Merges</b>: the merged body keeps what its mass and spin can hold and the rest leaves as a flash, so a merge keeps the total</li>
+<li><b>Scalar fields</b>: the Higgs and the dilaton are in the total; their damping, the grid's viscosity, the bath and the quench are not</li>
 <li><b>Expansion</b>: the energy the expansion takes is the Redshift and expansion work line, which the drift includes</li>
 </ul>
 <p>The Drift line is the change in the total, expansion work included, as a percentage of the run's energy scale.</p>
@@ -619,6 +622,7 @@ export const REFERENCE_STRINGS = {
 <p>A particle accelerating under the Yukawa force radiates pions with power:</p>
 <p>$$P = \\frac{1}{3}\\,g\\, m^2 a^2 = \\frac{1}{3}\\,g\\, F_{\\text{Yuk}}^2$$</p>
 <p>The scalar charge is $Q = \\sqrt{g}\\,m$ (since the Yukawa coupling is proportional to mass), so $Q^2 a^2 = g\\, m^2 (F/m)^2 = g\\, F^2$. The factor of $\\frac{1}{3}$ comes from integrating the $\\cos^2\\theta$ angular pattern of spin-0 radiation over the sphere — compared to $\\frac{2}{3}$ for the $\\sin^2\\theta$ dipole pattern of spin-1 (EM) Larmor radiation. The ratio $1:2$ reflects the single polarization state of a scalar vs. two for a photon.</p>
+<p>Each body radiates alone. With the charge proportional to the mass, an isolated system's scalar dipole $\\sum_i \\sqrt{g}\\,m_i\\mathbf{x}_i$ is its centre of mass, as for gravity (see Radiation), so its coherent emission would start at the quadrupole, and the per-body sum overstates it. A massive field also carries nothing slower than $\\omega = \\mu$, which the emission waits out only as an energy threshold, a pion's rest mass.</p>
 
 <h3>Pion mass</h3>
 <p>The pion rest mass equals the Yukawa range parameter $\\mu$:</p>
@@ -645,22 +649,15 @@ export const REFERENCE_STRINGS = {
 
     'ref.fieldExcitation.title': 'Scalar field dynamics',
     'ref.fieldExcitation.body': `
-<p>When particles merge, kinetic energy lost in the inelastic collision excites the active scalar fields (Higgs and/or Dilaton). These excitations propagate as wave packets — the simulation's analog of <b>Higgs bosons</b> and <b>dilaton particles</b>.</p>
-
-<h3>Mechanism</h3>
-<p>The kinetic energy before and after an inelastic merge determines the excitation energy:</p>
-<p>$$\\Delta E = \\text{KE}_{\\text{before}} - \\text{KE}_{\\text{after}}$$</p>
-<p>This energy is deposited as a Gaussian bump in the field's time derivative $\\dot{\\phi}$ (or $\\dot{a}$):</p>
-<p>$$\\dot{\\phi}(\\mathbf{x}) \\mathrel{+}= A \\exp\\!\\left(-\\frac{|\\mathbf{x} - \\mathbf{x}_0|^2}{2\\sigma^2}\\right)$$</p>
-<p>where $A = 0.5\\sqrt{\\Delta E}$ and $\\sigma = 2$ grid cells. The existing Klein-Gordon wave equation then propagates the excitation naturally.</p>
+<p>The Higgs and dilaton fields are waves on a grid, and their excitations propagate as wave packets, the simulation's analog of <b>Higgs bosons</b> and <b>dilaton particles</b>. The bodies source them through their masses, which both fields set, so a moving or merging body, or the quench, sets them ringing.</p>
 
 <h3>Higgs boson analog</h3>
-<p>When the Higgs field is active, merge energy creates oscillations around the vacuum expectation value $\\langle\\phi\\rangle = 1$. These ripples are the 2D analog of the Higgs boson — excitations of the field that gives particles their mass. The Mexican hat potential:</p>
+<p>When the Higgs field is active, its excitations oscillate about the vacuum expectation value $\\langle\\phi\\rangle = 1$. These ripples are the 2D analog of the Higgs boson — excitations of the field that gives particles their mass. The Mexican hat potential:</p>
 <p>$$V(\\phi) = -\\frac{1}{2}\\mu^2\\phi^2 + \\frac{1}{4}\\lambda\\phi^4$$</p>
 <p>determines the oscillation frequency: $\\omega = m_H = \\mu\\sqrt{2}$.</p>
 
 <h3>Dilaton particle analog</h3>
-<p>When the Dilaton field is active, merge energy creates oscillations around the vacuum $\\langle \\chi \\rangle = 0$. These propagating wave packets are the simulation's analog of dilaton particles, the quanta of the dilaton field. The quadratic potential:</p>
+<p>When the Dilaton field is active, its excitations oscillate about the vacuum $\\langle \\chi \\rangle = 0$. These propagating wave packets are the simulation's analog of dilaton particles, the quanta of the dilaton field. The quadratic potential:</p>
 <p>$$V(\\chi) = \\frac{1}{2}m_\\chi^2 \\chi^2$$</p>
 <p>gives simple harmonic oscillation at frequency $\\omega = m_\\chi$.</p>
 
@@ -692,13 +689,13 @@ export const REFERENCE_STRINGS = {
     'ref.conserved.body': `
 <h3>Linear momentum</h3>
 <p>$$\\mathbf{P} = \\sum_i m_i\\mathbf{w}_i + \\mathbf{P}_{\\text{field}} + \\mathbf{P}_{\\text{radiated}}$$</p>
-<p>Conserved by Noether's theorem from translational symmetry of space. Particle momentum uses proper velocity $\\mathbf{w}$ (which reduces to $m\\mathbf{v}$ when relativity is off). Field and radiated contributions are tracked separately.</p>
+<p>Conserved by Noether's theorem from translational symmetry of space. Particle momentum uses proper velocity $\\mathbf{w}$ (which reduces to $m\\mathbf{v}$ when relativity is off). The field's share is Darwin's, the momentum the charges' fields hold at $O(v^2)$ under Relativity, and the radiated share is the quanta's and what has escaped.</p>
 
 <h3>Angular momentum</h3>
 <p>$$J = \\underbrace{\\sum_i\\mathbf{r}_i \\times m_i\\mathbf{w}_i}_{\\text{orbital}} + \\underbrace{\\sum_i I_i W_i}_{\\text{spin}}$$</p>
-<p>Conserved from rotational symmetry of space. Computed about the center of mass. Tidal locking and spin–orbit coupling change the spins. The tidal torque has no orbital reaction yet, so while tides act the total drifts.</p>
+<p>Conserved from rotational symmetry of space. Computed about the center of mass. Tidal locking and spin–orbit coupling change the spins. The tidal torque has no orbital reaction yet, so while tides act the total drifts. On a torus the forces take minimum images and aren't central, so angular momentum isn't conserved there, and the Measure tab shows it only on open and walled domains.</p>
 
 <h3>When conservation breaks</h3>
-<p>Velocity-dependent forces (magnetic, gravitomagnetic) carry momentum in electromagnetic and gravitomagnetic fields that the simulation doesn't fully track, producing small drift. This is a fundamental limitation of the particle-only approach — a full field theory would restore exact conservation. The drift percentage quantifies this effect.</p>
+<p>The Darwin field momentum holds the charges' share at $O(v^2)$. Beyond it, under Relativity, the delayed fields' momentum in transit isn't booked (a few parts in $10^4$ of the total a substep where charges touch), Barnes–Hut's approximate forces aren't exactly reciprocal, and the tidal torque has no orbital reaction. The drift lines show what these leave.</p>
 `,
 };

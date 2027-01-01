@@ -293,12 +293,13 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
       and the lab opens at ±0.17 in B_z = 1, where the light cools the gyration over a minute on
       screen. The cosmos, a bodiless quench, needed nothing.
 5. **Radiation and the ledger's columns, each certified independently** (talked through with a9
-   2026-12-31). Every formula taken from print is checked against its live source into
-   LITERATURE.md.
+   2026-12-31), landed 2026-12-31 but for gravitational radiation, which a9 left out for now. Every
+   formula taken from print is checked against its live source into LITERATURE.md.
    - **The electromagnetic self-force** landed with step 4 part 9: Landau–Lifshitz's reduced
      reaction on the whole Lorentz force, Liénard's power to 2·10⁻⁶. Field gradients along the path
      still enter only through the pair forces' static jerk.
-   - **Gravitational radiation**, the sink off since the quadrupole toy went: open between the
+   - **Gravitational radiation** (left out for now, a9 2026-12-31), the sink off since the
+     quadrupole toy went: open between the
      2.5PN term on bound, isolated pairs (a smooth isolation weight from a third body's tidal pull
      against the pair's own, so a crowd and the rotating equilateral triple, whose quadrupole is
      constant, radiate nothing) and Burke–Thorne's potential on each compact cluster's quadrupole.
@@ -311,18 +312,23 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
      beyond Darwin's equal-time force is its own column. It carries the coherent cross terms, the
      2·(2/3)q_a q_b a_a·a_b that the charges' own Larmor emission leaves out, and the ledger's gap
      for charges in fast relative motion (step 4 part 7), and is certified on a compact
-     oscillating dipole: photons and column together radiate (2/3)|Σ q a|². Neutral bodies, holes
+     oscillating dipole: photons and column together radiate (2/3)|Σ q a|² (landed: on the exact
+     rotating dipole, photons 0.8% and column 2%; DERIVATIONS §11). Neutral bodies, holes
      and every other photon (Hawking, merges, annihilation) absorb as now, and so does everything
      without Relativity, where no 1/R field acts. Pions and leptons stay as they are: nothing else
      carries Yukawa's radiation or the charge that discharge and evaporation shed.
    - **Merges close their energy** (a9, 2026-12-31): under Relativity with Gravity every merge
      takes capture's closure (`capture.wgsl`), not only holes in contact; what a merge can't keep,
      the kinetic energy a Newtonian merge loses and the spare energy capture now books as lost,
-     leaves the merged body as a flash of photons.
+     leaves the merged body as a flash of photons. Landed with every merge under Relativity in
+     capture, Gravity or not, and Newtonian merges closed in `collision.wgsl`: 0.001–0.07% of the
+     pair's kinetic energy across a merge; the wave packets into the fields are gone.
    - **Discharge bounded by the area theorem:** a hole pays each lepton's whole energy, at most
      eΦ_H, so Schwinger discharge and extremal shedding stop creating the leptons' kinetic energy
-     (paying it unbounded once made the discharge run away).
-   - The pions' power certified against (1/3)gF²; a charge ledger (bodies, leptons, culled
+     (paying it unbounded once made the discharge run away). Landed: the mass drop is eΦ_H to
+     3·10⁻⁶ and both close E, P and q to 4·10⁻⁴ of what they shed.
+   - The pions' power certified against (1/3)gF² (to 10⁻⁷, in the rest frame under Relativity; the
+     per-body sum leaves out the coherent cancellation, MODEL.md's known faults); a charge ledger (bodies, leptons, culled
      charge); momentum drift as a vector; angular momentum shown only on open and walled domains.
 6. **The pools' booked reservoir** (a9, 2026-12-31, over deferring events): a product that finds
    its pool full goes to a reservoir, booked in the ledger with its energy, momentum and charge,
@@ -330,7 +336,8 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
    along its light cone), so a decay or annihilation always consumes its parents and nothing it
    makes is lost. The reservoir's records are bounded too, past which it keeps totals alone. The
    per-body accumulators (Larmor, Yukawa's pions, Hawking) stay: they quantize emission rather
-   than wait for room. Its oracle fills each pool with live quanta and fires every event.
+   than wait for room. Its oracle fills each pool with live quanta and fires every event. Landed
+   2026-12-31.
 
 ## Then: the causal sandbox (3.0)
 
