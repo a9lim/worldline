@@ -63,7 +63,7 @@ export const STATS_LAYOUT = (() => {
 })();
 
 /** f32 words of a body's Potentials (shared-structs.wgsl): the potentials buffer's stride. */
-export const POTENTIALS_WORDS = 18;
+export const POTENTIALS_WORDS = 20;
 
 /**
  * The near zone's tree buffer (near-tree.wgsl, read by potentials.wgsl and pair-force.wgsl), in

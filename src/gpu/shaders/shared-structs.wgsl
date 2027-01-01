@@ -37,7 +37,7 @@ struct ParticleDerived {
 // What potentials.wgsl leaves each body under Relativity, for the forces, the kick, the drift,
 // the clocks and the ledger (shared-metric.wgsl; 48 bytes). A removed body keeps its last.
 struct Potentials {
-    phi: f32,             // Φ = Σ m K over the sources whose light has arrived (0 without gravity)
+    phi: f32,             // Φ = Σ M K over the sources whose light has arrived (0 without gravity)
     psi: f32,             // Ψ = Σ q K (0 without gravity or Coulomb)
     lambda: f32,          // the static force's weights −∂h/∂Φ, −∂h/∂Ψ
     kappa: f32,
@@ -47,13 +47,16 @@ struct Potentials {
     psiMid: f32,
     lenseThirring: f32,   // Σ −J g3, the spin's frame dragging of a spoke (clocks.wgsl)
     pairsLambda: f32,     // the pairs' share of λ (pairWeights − ξ), for capture's closure
-    // Yukawa's dressing (Relativity, Yukawa and no gravity; 0 otherwise, which is undressed):
+    // Yukawa's dressing under Relativity, M = m F(Y) and ν = m G(Yv) (0 without Yukawa, which is
+    // undressed; src/near.js):
     yukY: f32,            // Y = g Σ m K_Y and the gate's Yv at the force's time (the ledger's: now)
     yukYv: f32,
     yukLam: f32,          // the static force's weights Λ = ∂H/∂Y and Λv = ∂H/∂Yv
     yukLamV: f32,
-    yukYMid: f32,         // Y at the drift's midpoint, the drift's dressing
-    yukSlope: f32,        // the dressing's share of ∂h/∂m, F·∂H/∂M + G·∂H/∂ν (field-forces.wgsl)
+    yukYMid: f32,         // Y and Yv at the drift's midpoint, the drift's dressing
+    massSlope: f32,       // ∂h/∂m less 1, F·∂H/∂M + G·∂H/∂ν, the Higgs's (field-forces.wgsl)
+    yukYvMid: f32,
+    _pad: f32,
 };
 
 // All force/torque/bField accumulators in one struct (160 bytes per particle).

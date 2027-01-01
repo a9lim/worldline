@@ -35,6 +35,11 @@
 // One thread a body. Claims are atomic, as for collisions: a body is captured or captures once a
 // substep, and a claim that loses waits for the next, so a crowd collapses over a few substeps.
 // Simultaneous captures each close H with the others as they were, an error of second order.
+//
+// Under Yukawa nothing is captured: gravity there reads the dressed masses M = m F(Y), and closing H
+// would mean pricing every body's dressing as the merge moves each Y, which this closure doesn't.
+// A body past the floor waits frozen, which H conserves (MODEL.md, Known faults). The dressing
+// drains the wells that would get it there (a crowd within Yukawa's range holds Φ near μR/4).
 
 @group(0) @binding(0) var<uniform> uniforms: SimUniforms;
 
@@ -157,13 +162,13 @@ fn closure(M: f32) -> vec2<f32> {
         let here = vec2(pot.phiMid, pot.psiMid);
 
         // Its own h, exactly; its other pairs' terms through its weights, to first order
-        g += metricEnergy(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed)
-           - metricEnergy(po.mass, po.charge, wo, here.x, here.y, cDressed);
-        let lamNew = metricWeights(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed);
+        g += metricEnergy(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed, 1.0)
+           - metricEnergy(po.mass, po.charge, wo, here.x, here.y, cDressed, 1.0);
+        let lamNew = metricWeights(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed, 1.0);
         // (the pairs' share of κ is κ less its one-body part at today's momentum, which the
         // weights took half a kick earlier: close enough where Ψ is small, as it is past the floor)
         var rest = vec2(pot.pairsLambda, 0.0);
-        if (cDressed) { rest.y = pot.kappa - metricWeights(po.mass, po.charge, wo, pot.phi, pot.psi, true).y; }
+        if (cDressed) { rest.y = pot.kappa - metricWeights(po.mass, po.charge, wo, pot.phi, pot.psi, true, 1.0).y; }
         g -= rest.x * dPhi + rest.y * dPsi;
         gM -= (lamNew.x + rest.x) * kN.x;
 
@@ -189,7 +194,7 @@ fn closure(M: f32) -> vec2<f32> {
     // The merged body's h in the others' field at K, its radius's change included
     let phiK = cPhiO + dPhiK;
     let psiK = select(0.0, cPsiO + dPsiK, cDressed);
-    g += metricEnergy(M, cQ, w, phiK, psiK, cDressed);
+    g += metricEnergy(M, cQ, w, phiK, psiK, cDressed, 1.0);
     gM += cSnO.y / (S * G) - 1.0 + 0.5 * phiK;
     return vec2(g, gM);
 }
@@ -234,7 +239,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     let a = gid.x;
     if (a >= uniforms.aliveCount) { return; }
     let need = GRAVITY_BIT | RELATIVITY_BIT;
-    if ((uniforms.toggles0 & need) != need) { return; }
+    if ((uniforms.toggles0 & need) != need || (uniforms.toggles0 & YUKAWA_BIT) != 0u) { return; }
     let pa = particleState[a];
     if (!capturable(pa)) { return; }
     let potA = potentials[a];
@@ -307,8 +312,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
 
     // The pair's own terms in H: their energies less rest mass, their pair's terms, their spins
     let chi = wellChi(cK.mass, cK.charge, cD.mass, cD.charge, cPotK, cPotD, kr.x, cDressed);
-    cOwn = metricEnergy(cK.mass, cK.charge, wK, cPotK.x, cPotK.y, cDressed)
-         + metricEnergy(cD.mass, cD.charge, wD, cPotD.x, cPotD.y, cDressed)
+    cOwn = metricEnergy(cK.mass, cK.charge, wK, cPotK.x, cPotK.y, cDressed, 1.0)
+         + metricEnergy(cD.mass, cD.charge, wD, cPotD.x, cPotD.y, cDressed, 1.0)
          - pairVelocityLagrangian(ro, cVD, cVK, cK.mass * cD.mass, kr) + chi.x * kr.x
          + spinEnergy(cK.mass, cK.angW, cHoles) + spinEnergy(cD.mass, cD.angW, cHoles);
 

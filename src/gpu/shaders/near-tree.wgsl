@@ -10,23 +10,28 @@
 //                     at the force's time (mass, centre, spins, magnetic moment, charge, radius)
 //   lists             GROUP bodies consecutive in sorted order a workgroup: the walk, a node
 //                     taken whole when it is far from the group's box, into the group's list
-//   reducePotentials  after potentials.wgsl's main entry: Σm u, the mean Φ and Ψ
-//   reduceWeights     after its weights entry: Σλ, Σκ
-//   reduceMidpoint    after the kick: Σm, the centre carried half the substep and Σm v at the
-//                     drift's midpoint, as potentials.wgsl's carried() and its midpoint read them
-// The passes that sum (potentials.wgsl's main, weights and midpoint entries, pair-force.wgsl)
+//   reduceDress       with Yukawa, after potentials.wgsl's dress entry: ΣM, the dressed masses
+//                     M = m F(Y) gravity reads (src/near.js)
+//   reducePotentials  after its main entry: ΣM u, the M-weighted mean Φ and Ψ, Σν u
+//   reduceWeights     after its weights entry: Σλ, Σκ, ΣΛ, ΣΛv
+//   reduceZeta        after its zeta entry, which finishes Λ: ΣΛ
+//   reduceMidpoint    after the kick: Σm, the centre carried half the substep, and ΣM v, Σν v at
+//                     the drift's midpoint, as potentials.wgsl's carried() and its midpoint read them
+//   reduceMidDress    with Yukawa, after its midDress entry: ΣM, ΣM v, Σν v at the midpoint's dressing
+// The passes that sum (potentials.wgsl's entries but the ledger's, pair-force.wgsl)
 // take the group's list and then the pairwise list as their sources, a node as one source of its
 // aggregates. One list serves the substep: by the midpoint the bodies have moved half a substep
 // from the boxes it was judged on. The lists, the pairwise list and every sum are filled in a fixed
 // order, so they are the same every run. The tree runs only on open domains (no ghosts, no images).
 //
 // What a node carries exactly: every term linear in a source's mass, charge, weights, momentum or
-// spin (Newton, λ and κ's terms, the velocity terms and D, linear in m u, gravitomagnetism). At monopole order about the centre of mass: the dipole of all that is weighted other
-// than by mass (λ, κ, the spins), O(θ) of terms already of 1PN size; the shared well's coefficients
-// at the node's mean Φ and Ψ; scalar Breit's terms quadratic in the source's velocity at the mean
-// velocity; and the terms quadratic in one source's mass (the well's share of its own background,
-// Breit's order-reduced terms, the tidal torque) from the node's mean body, M m̄ for Σm², exact
-// when the bodies are alike.
+// spin (Newton, λ and κ's terms, the velocity terms and D, linear in M u, gravitomagnetism,
+// Yukawa's Y, Ξ and D^Y). At monopole order about the centre of mass: the dipole of all that is
+// weighted other than by the bare mass (the dressed mass, λ, κ, Λ, the spins), O(θ) of terms
+// already of 1PN size or of the dressing's variation across the node; the shared well's
+// coefficients at the node's mean Φ and Ψ; and the terms quadratic in one source's mass (the
+// well's share of its own background, the tidal torque) from the node's mean body, M m̄ for Σm²,
+// exact when the bodies are alike.
 
 const NONE: i32 = -1;
 const GROUP: u32 = NEAR_GROUP;     // bodies per walk
@@ -43,6 +48,9 @@ const AT_FORCE: u32 = 0u;
 const AT_POTENTIALS: u32 = 1u;
 const AT_WEIGHTS: u32 = 2u;
 const AT_MIDPOINT: u32 = 3u;
+const AT_DRESS: u32 = 4u;
+const AT_ZETA: u32 = 5u;
+const AT_MIDDRESS: u32 = 6u;
 
 @group(0) @binding(0) var<uniform> uniforms: SimUniforms;
 @group(1) @binding(0) var<storage, read_write> particles: array<ParticleState>;
@@ -147,15 +155,19 @@ fn leafSums(j: u32, at: u32) -> array<f32, RED_WORDS> {
         v[5] = 1.0;
         v[6] = d.magMoment;
         v[7] = p.charge;
+        v[8] = m;              // ΣM undressed, which reduceDress replaces under Yukawa
         v[9] = particleAux[j].radius;
+    } else if (at == AT_DRESS) {
+        v[0] = m * potDressF(potentials[j]);
     } else if (at == AT_POTENTIALS) {
         let d = derived[j];
         let pot = potentials[j];
+        let M = m * potDressF(pot);
         let nu = m * yukawaDressG(pot.yukYv).x;
-        v[0] = m * d.velX;
-        v[1] = m * d.velY;
-        v[2] = m * pot.phi;
-        v[3] = m * pot.psi;
+        v[0] = M * d.velX;
+        v[1] = M * d.velY;
+        v[2] = M * pot.phi;
+        v[3] = M * pot.psi;
         v[4] = nu * d.velX;
         v[5] = nu * d.velY;
     } else if (at == AT_WEIGHTS) {
@@ -164,22 +176,35 @@ fn leafSums(j: u32, at: u32) -> array<f32, RED_WORDS> {
         v[1] = pot.kappa;
         v[2] = pot.yukLam;
         v[3] = pot.yukLamV;
+    } else if (at == AT_ZETA) {
+        v[0] = potentials[j].yukLam;
     } else {
         // potentials.wgsl's carried() and the midpoint's source velocity: the kicked w in the
-        // force time's field and dressing, a prescribed body's flat
+        // force time's field and dressing, a prescribed body's flat; its masses at the midpoint's
+        // dressing (reduceMidpoint's, before midDress writes it, are replaced by reduceMidDress)
         let pot = potentials[j];
         let w = vec2(p.velWX, p.velWY);
         let vf = metricVelF(w, metricSN(pot.phi, pot.psi), potDressF(pot));
         let pv = select(vf, flatVel(w), (p.flags & FLAG_PRESCRIBED) != 0u);
-        let x = vec2(p.posX, p.posY) + vf * (0.5 * uniforms.dt);
-        let nu = m * yukawaDressG(pot.yukYv).x;
-        v[0] = m;
-        v[1] = m * x.x;
-        v[2] = m * x.y;
-        v[3] = m * pv.x;
-        v[4] = m * pv.y;
-        v[5] = nu * pv.x;
-        v[6] = nu * pv.y;
+        let M = m * yukawaDressF(pot.yukYMid).x;
+        let nu = m * yukawaDressG(pot.yukYvMid).x;
+        if (at == AT_MIDDRESS) {
+            v[0] = M;
+            v[1] = M * pv.x;
+            v[2] = M * pv.y;
+            v[3] = nu * pv.x;
+            v[4] = nu * pv.y;
+        } else {
+            let x = vec2(p.posX, p.posY) + vf * (0.5 * uniforms.dt);
+            v[0] = m;
+            v[1] = m * x.x;
+            v[2] = m * x.y;
+            v[3] = M * pv.x;
+            v[4] = M * pv.y;
+            v[5] = nu * pv.x;
+            v[6] = nu * pv.y;
+            v[7] = M;
+        }
     }
     return v;
 }
@@ -238,9 +263,20 @@ fn reduceNode(i: u32, t: u32, at: u32) {
         stAgg(i, AG_N, r[5]);
         stAgg(i, AG_MU, r[6]);
         stAgg(i, AG_Q, r[7]);
+        stAgg(i, AG_MD, r[8]);
         stAgg(i, AG_R, r[9]);
+    } else if (at == AT_DRESS) {
+        stAgg(i, AG_MD, r[0]);
+    } else if (at == AT_ZETA) {
+        stAgg(i, AG_YLAM, r[0]);
+    } else if (at == AT_MIDDRESS) {
+        stAgg(i, AG_MD, r[0]);
+        stAgg(i, AG_PX, r[1]);
+        stAgg(i, AG_PY, r[2]);
+        stAgg(i, AG_NUVX, r[3]);
+        stAgg(i, AG_NUVY, r[4]);
     } else if (at == AT_POTENTIALS) {
-        let M = nearAgg(i, AG_M);
+        let M = nearAgg(i, AG_MD);
         let invM = select(0.0, 1.0 / M, M > 0.0);
         stAgg(i, AG_PX, r[0]);
         stAgg(i, AG_PY, r[1]);
@@ -264,6 +300,7 @@ fn reduceNode(i: u32, t: u32, at: u32) {
         stAgg(i, AG_PY, r[4]);
         stAgg(i, AG_NUVX, r[5]);
         stAgg(i, AG_NUVY, r[6]);
+        stAgg(i, AG_MD, r[7]);
     }
 }
 
@@ -285,6 +322,21 @@ fn reduceWeights(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
 @compute @workgroup_size(RED_WG)
 fn reduceMidpoint(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
     reduceNode(wid.x, lid.x, AT_MIDPOINT);
+}
+
+@compute @workgroup_size(RED_WG)
+fn reduceDress(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+    reduceNode(wid.x, lid.x, AT_DRESS);
+}
+
+@compute @workgroup_size(RED_WG)
+fn reduceZeta(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+    reduceNode(wid.x, lid.x, AT_ZETA);
+}
+
+@compute @workgroup_size(RED_WG)
+fn reduceMidDress(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+    reduceNode(wid.x, lid.x, AT_MIDDRESS);
 }
 
 /**

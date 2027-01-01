@@ -74,7 +74,7 @@ struct StatsUniforms {
 // [4]  orbAngMom     [5]  spinAngMom   [6]  comX         [7]  comY
 // [8]  totalMass     [9]  aliveCount   [10] pe           [11] darwinFieldE
 // [12] darwinFieldPx [13] darwinFieldPy [14] higgsFieldE [15] dilatonFieldE
-//      (pe holds the pairs' velocity energies too: gravity's, scalar Breit; gravity's
+//      (pe holds the pairs' velocity energies too: gravity's, Yukawa's; gravity's
 //       momentum is in [2-3], w being canonical under Relativity)
 // [16] higgsPfiE     [17] dilatonPfiE    [18] fieldMomX    [19] fieldMomY
 // [20-25] pools of quanta (quanta-ledger.wgsl): photon E, px, py; pion and lepton E, px, py
@@ -189,7 +189,6 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
     let i = wid.x * BODY_WG + lid;
     let relOn = toggle(RELATIVITY_BIT);
     let holes = toggle(BLACK_HOLE_BIT);
-    let yukH = toggle(YUKAWA_BIT) && !toggle(GRAVITY_BIT);   // Yukawa's dressing (potentials.wgsl)
     let higgsOn = toggle(HIGGS_BIT);
     let dilatonOn = toggle(DILATON_BIT);
     let FGRID = params.fieldGridRes;
@@ -213,21 +212,15 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
             var fSync = forces[i].totalForce;
             if ((p.flags & FLAG_PRESCRIBED) != 0u) { fSync = vec2(0.0); }
             let w = vec2(p.velWX, p.velWY) + fSync * (0.5 * params.syncDt / m);
-            if (relOn && yukH) {
-                // Yukawa's dressed body, h − m = m(G_F − F) = m w²/(G_F + F), G_F = √(F² + w²),
-                // at the ledger's Y (statsPE books the static −g m m K_Y and the velocity charges')
-                let F = potDressF(potentials[i]);
-                let w2 = dot(w, w);
-                kin.x = m * w2 / (sqrt(F * F + w2) + F);
-                let srSq = p.angW * p.angW * d.bodyRSq;
-                let gammaRot = sqrt(1.0 + srSq);
-                kin.y = INERTIA_K * m * srSq / (gammaRot + 1.0);
-            } else if (relOn) {
-                // The body's energy in the others' field, h − m (shared-metric.wgsl), less the
-                // −½mΦ of Newton's pair energy, which statsPE books: what remains is the kinetic
-                // energy and the metric's terms beyond Newton (½mΦ² at rest, the dressing)
+            if (relOn) {
+                // The body's energy in the others' field, h − m (shared-metric.wgsl) at the ledger's
+                // Yukawa dressing F (1 without it), less the −½MΦ of Newton's pair energy between
+                // the dressed masses, which statsPE books: what remains is the kinetic energy and
+                // the metric's terms beyond Newton (½MΦ² at rest, the charge's dressing); statsPE
+                // also books Yukawa's static −g m m K_Y and its velocity charges'
                 let pot = potentials[i];
-                kin.x = metricEnergy(m, p.charge, w, pot.phi, pot.psi, toggle(COULOMB_BIT)) + 0.5 * m * pot.phi;
+                let F = potDressF(pot);
+                kin.x = metricEnergy(m, p.charge, w, pot.phi, pot.psi, toggle(COULOMB_BIT), F) + 0.5 * m * F * pot.phi;
                 let srSq = p.angW * p.angW * d.bodyRSq;
                 let gammaRot = sqrt(1.0 + srSq);
                 kin.y = INERTIA_K * m * srSq / (gammaRot + 1.0);
@@ -285,6 +278,7 @@ const PE_TILE: u32 = 128u;   // at most PE_WG
 
 struct PEBody {
     posX: f32, posY: f32, mass: f32, charge: f32,
+    dmass: f32,               // the dressed mass m F(Y) at the ledger's Y, gravity's (m without Yukawa)
     velX: f32, velY: f32, angVel: f32, angMomentum: f32,
     magMoment: f32, radius: f32,
     uX: f32, uY: f32,         // the synced w's velocity in the metric, the gravity pairs' (shared-metric.wgsl),
@@ -316,6 +310,7 @@ fn loadPEBody(i: u32, n: u32) -> PEBody {
     let u = select(metricVelF(w, metricSN(pot.phi, pot.psi), potDressF(pot)), flatVel(w), (p.flags & FLAG_PRESCRIBED) != 0u);
     b.uX = u.x;               b.uY = u.y;
     b.phi = pot.phi;          b.psi = pot.psi;
+    b.dmass = select(p.mass, p.mass * potDressF(pot), toggle(RELATIVITY_BIT));   // the potentials run under Relativity
     b.yukMu = yukawaMuOf(p.mass, p.baseMass, params.yukawaMu, toggle(HIGGS_BIT));
     b.nu = p.mass * yukawaDressG(pot.yukYv).x;
     b.alive = 1u;
@@ -380,8 +375,8 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
 
             // Gravity PE (under Relativity the bodies' energies hold what the metric adds)
             if (gravOn) {
-                pe -= pi.mass * pj.mass * K;
-                peScale += pi.mass * pj.mass * d2g3;
+                pe -= pi.dmass * pj.dmass * K;
+                peScale += pi.dmass * pj.dmass * d2g3;
             }
 
             // Coulomb PE
@@ -412,8 +407,6 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
             // the energy is T + V alone. Each takes K and −dK′ (DERIVATIONS §2: boost
             // consistency puts −rK′ where 1/r multiplies (n·v)(n·v)), and each v² factor stretches
             // as a⁻², hence the −2·e2.
-            let viSq = pi.velX * pi.velX + pi.velY * pi.velY;
-            let vjSq = pj.velX * pj.velX + pj.velY * pj.velY;
             let viDotVj = pi.velX * pj.velX + pi.velY * pj.velY;
             let viDotN = pi.velX * rx + pi.velY * ry;
             let vjDotN = pj.velX * rx + pj.velY * ry;
@@ -441,16 +434,16 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
             // Hamiltonian subtracts m₁m₂[−(7/2)K v₁·v₂ − ½(−dK′)(n̂·v₁)(n̂·v₂)], EIH's on the kernel at
             // the bodies' velocities in the metric; Σ m w, w canonical, books the momentum whole
             if (pairsOn) {
-                let mm = pi.mass * pj.mass;
+                let mm = pi.dmass * pj.dmass;
                 let uu = pi.uX * pj.uX + pi.uY * pj.uY;
                 let nnU = (pi.uX * rx + pi.uY * ry) * (pj.uX * rx + pj.uY * ry);
                 let e2 = mm * (PAIR_ALPHA * K * uu - PAIR_BETA * d2g3 * nnU);
                 pe -= e2;
                 peScale -= mm * (-PAIR_ALPHA * d2g3 * uu - PAIR_BETA * dsNN * nnU) - 2.0 * e2;
                 // The shared well's χK; a stretch scales K and, outside contact, the background
-                // Φ̄ = ½[(Φ_a − m_b K) + (Φ_b − m_a K)] alike
-                let chi = wellChi(pi.mass, pi.charge, pj.mass, pj.charge, vec2(pi.phi, pi.psi), vec2(pj.phi, pj.psi), K, coulOn);
-                let phiBar = 0.5 * (pi.phi + pj.phi - (pi.mass + pj.mass) * K);
+                // Φ̄ = ½[(Φ_a − M_b K) + (Φ_b − M_a K)] alike
+                let chi = wellChi(pi.dmass, pi.charge, pj.dmass, pj.charge, vec2(pi.phi, pi.psi), vec2(pj.phi, pj.psi), K, coulOn);
+                let phiBar = 0.5 * (pi.phi + pj.phi - (pi.dmass + pj.dmass) * K);
                 let psiBar = select(0.0, 0.5 * (pi.psi + pj.psi - (pi.charge + pj.charge) * K), coulOn);
                 pe += chi.x * K;
                 peScale -= chi.x * d2g3 + K * (chi.y * phiBar + chi.z * psiBar);
@@ -463,11 +456,11 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                 let gmm = params.yukawaCoupling * pi.mass * pj.mass;
                 pe -= gmm * ky.x;
                 peScale += gmm * rawRSq * ky.y;
-                // Yukawa's Hamiltonian (Relativity without gravity, DERIVATIONS §9): the velocity
-                // charges' −½gν₁ν₂[K_Y u₁·u₂ − d²g3_Y (n̂·u₁)(n̂·u₂)] at the dressed velocities. A
-                // stretch also moves Y, so H through the dressing, Σ Λ·dY; that share is left out
-                // (expansion with Relativity and Yukawa but no gravity)
-                if (relOn && !gravOn) {
+                // Yukawa's Hamiltonian under Relativity (DERIVATIONS §9): the velocity charges'
+                // −½gν₁ν₂[K_Y u₁·u₂ − d²g3_Y (n̂·u₁)(n̂·u₂)] at the velocities in the metric and
+                // the dressing. A stretch also moves Y, so H through the dressing, Σ Λ·dY; that
+                // share is left out (expansion with Relativity and Yukawa)
+                if (relOn) {
                     let d2g3y = rawRSq * ky.y;
                     let uu = pi.uX * pj.uX + pi.uY * pj.uY;
                     let nnU = (pi.uX * rx + pi.uY * ry) * (pj.uX * rx + pj.uY * ry);
@@ -475,15 +468,6 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                     let e2 = hn * (ky.x * uu - d2g3y * nnU);
                     pe -= e2;
                     peScale -= hn * (-d2g3y * uu - (2.0 * d2g3y - rawRSq * rawRSq * ky.z) * nnU) - 2.0 * e2;
-                }
-                // Scalar Breit (Yukawa + Relativity with gravity), from shared-breit.wgsl's
-                // Lagrangian on the kernel, L = g m₁m₂[K_Y(1 − ½v₁² − ½v₂² + ½v₁·v₂) + ½dK_Y′(n̂·v₁)(n̂·v₂)]
-                if (relOn && gravOn) {
-                    let d2g3y = rawRSq * ky.y;
-                    let vvTerm = -viSq - vjSq + viDotVj;
-                    let e2 = 0.5 * gmm * (ky.x * vvTerm - d2g3y * nn);
-                    pe += e2;
-                    peScale += 0.5 * gmm * (-d2g3y * vvTerm - (2.0 * d2g3y - rawRSq * rawRSq * ky.z) * nn) - 2.0 * e2;
                 }
             }
         }

@@ -118,19 +118,17 @@ fn pqsValueGrad(fieldArr: ptr<storage, array<f32>, read_write>,
 }
 
 /**
- * ∂E/∂m of the body itself at fixed momentum and spin: the lapse (1/γ in flat space) and ½Φ of
- * the metric's h under Relativity (shared-metric.wgsl), or with Yukawa's dressing (without
- * gravity) 1 + F·∂H/∂M + G·∂H/∂ν, which potentials.wgsl's weights hold; 1 − ½v² without it; and
- * the spin's energy at fixed J (none for a hole, whose mass is its whole energy).
+ * ∂E/∂m of the body itself at fixed momentum and spin: under Relativity 1 + F·∂H/∂M + G·∂H/∂ν,
+ * which potentials.wgsl's passes sum (the body's own h, its pairs' factor M and velocity channel,
+ * the wells' own mass factor, and the others' Φ; src/near.js), 1 − ½v² without it; and the
+ * spin's energy at fixed J (none for a hole, whose mass is its whole energy).
  */
 fn bodyMassSlope(p: ParticleState, pot: Potentials) -> f32 {
     let w = vec2(p.velWX, p.velWY);
     let relOn = uniforms.relativityEnabled != 0u;
     var slope: f32;
-    if (relOn && uniforms.yukawaEnabled != 0u && uniforms.gravityEnabled == 0u) {
-        slope = 1.0 + pot.yukSlope;
-    } else if (relOn) {
-        slope = metricLapse(w, metricSN(pot.phi, pot.psi)) + 0.5 * pot.phi;
+    if (relOn) {
+        slope = 1.0 + pot.massSlope;
     } else {
         slope = 1.0 - 0.5 * dot(w, w);
     }

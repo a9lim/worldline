@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 295;
+const SHADER_VERSION = 296;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -33,12 +33,11 @@ async function _ensureSharedCache() {
             fetchShader('shared-rng.wgsl'),
             fetchShader('shared-relativity.wgsl'),
             fetchShader('shared-worldline.wgsl'),
-            fetchShader('shared-breit.wgsl'),
             fetchShader('shared-kernel.wgsl'),
             fetchShader('shared-metric.wgsl'),
             fetchShader('shared-near.wgsl'),
-        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric, near]) => {
-            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, breit, kernel, metric, near };
+        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, kernel, metric, near]) => {
+            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, kernel, metric, near };
             return _sharedCache;
         });
     }
@@ -67,10 +66,10 @@ export async function getSharedPrefix(wgslConstants) {
     return _cachedPrefix;
 }
 
-/** World-line readers and scalar Breit, for the force shaders */
+/** World-line readers, for the force shaders */
 async function getForceIncludes() {
     const c = await _ensureSharedCache();
-    return c.worldLine + '\n' + c.breit;
+    return c.worldLine;
 }
 
 /** Prefix for tree-walk shaders: standard prefix + read-only node accessors */
@@ -127,10 +126,11 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
 
     // --- potentials (Relativity: Φ, Ψ, the weights and the predicted velocity, before the forces) ---
     // Group 0: uniforms; group 1: particleState + derived + particleAux + potentials + wlMeta + the
-    // near zone's tree; .ledger the entry that refreshes Φ and Ψ for the stats
+    // near zone's tree; .dress, .midDress and .ledgerDress Yukawa's Y, .zeta ∂H/∂M through the
+    // others' Φ, .ledger the entry that refreshes Φ and Ψ for the stats
     const potentials = await makePipeline('potentials', 'potentials.wgsl', [
         ['uniform'], ['storage', 'storage', 'storage', 'storage', 'storage', 'storage'],
-    ], ['ledger', 'midpoint', 'weights'], shared.near);
+    ], ['ledger', 'midpoint', 'weights', 'dress', 'midDress', 'ledgerDress', 'zeta'], shared.near);
 
     // --- the near zone's tree (Relativity, open domains, above the tree's count) ---
     // Group 0: uniforms; group 1: particleState + derived + particleAux + potentials + wlMeta;
@@ -138,7 +138,8 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     const nearTree = await makePipeline('nearTree', 'near-tree.wgsl', [
         ['uniform'], ['storage', 'storage', 'storage', 'storage', 'storage'],
         ['storage', 'storage', 'storage', 'storage', 'storage'],
-    ], ['classify', 'reduceForce', 'reducePotentials', 'reduceWeights', 'reduceMidpoint', 'lists'],
+    ], ['classify', 'reduceForce', 'reducePotentials', 'reduceWeights', 'reduceMidpoint', 'lists',
+        'reduceDress', 'reduceZeta', 'reduceMidDress'],
     shared.treeNodes + '\n' + shared.near, []);
 
     // --- pairForce (4 bind groups) ---
@@ -147,8 +148,7 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     // Group 2: allForces (rw) + potentials (rw) + the near zone's tree = 3 storage
     // Group 3: wlData (rw) + wlMeta (rw) + wlHints (rw) = 3 storage
     // Total: 9 storage buffers per stage
-    // Prepend the world-line readers (delayedState), the scalar Breit pair forces and the near
-    // buffer's layout
+    // Prepend the world-line readers (delayedState) and the near buffer's layout
     const pairForceCode = commonWGSL + '\n' + forceIncludes + '\n' + shared.near + '\n'
         + await fetchShader('pair-force.wgsl');
     const pairForce = await (async () => {
@@ -277,7 +277,7 @@ export async function createTreeBuildPipelines(device, wgslConstants = '', items
 export async function createTreeForcePipeline(device, wgslConstants = '') {
     const treePrefix = await getTreePrefix(wgslConstants);
     const treeForceWGSL = await fetchShader('forces-tree.wgsl');
-    // Prepend: treePrefix (structs+topology+nodeAccessors) → world lines + Breit → forces-tree
+    // Prepend: treePrefix (structs+topology+nodeAccessors) → world lines → forces-tree
     const code = treePrefix + '\n' + await getForceIncludes() + '\n' + treeForceWGSL;
     const module = device.createShaderModule({ label: 'treeForce', code });
 
@@ -1289,7 +1289,7 @@ export async function createFieldExcitationPipeline(device, wgslConstants = '') 
 export async function createHeatmapPipelines(device, wgslConstants = '') {
     const treePrefix = await getTreePrefix(wgslConstants);
     const heatmapWGSL = await fetchShader('heatmap.wgsl');
-    // Prepend: treePrefix (structs+topology+rng+treeNodes) → world lines + Breit → heatmap
+    // Prepend: treePrefix (structs+topology+rng+treeNodes) → world lines → heatmap
     const code = treePrefix + '\n' + await getForceIncludes() + '\n' + heatmapWGSL;
     const module = device.createShaderModule({ label: 'heatmap', code });
 

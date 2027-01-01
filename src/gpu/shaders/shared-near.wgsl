@@ -15,15 +15,15 @@ const NEAR_TREE: u32 = 1u;      // alive, of mass, established, neutral where Co
 const NEAR_PAIRWISE: u32 = 2u;  // every other source: summed pairwise, from its own state
 
 // An internal node's aggregates (f32 words), over its tree sources
-const AG_M: u32 = 0u;     // Σm (rewritten at the midpoint)
+const AG_M: u32 = 0u;     // Σm, the bare masses Yukawa's Y reads (rewritten at the midpoint)
 const AG_CX: u32 = 1u;    // the centre of mass (at the midpoint, carried half the substep)
 const AG_CY: u32 = 2u;
 const AG_J: u32 = 3u;     // ΣJ, the spins' angular momenta
 const AG_YMU: u32 = 4u;   // Σm μ, Yukawa's range mass-weighted (yukawaMuOf), so a node has its mean
 const AG_N: u32 = 5u;     // how many
-const AG_PX: u32 = 6u;    // Σm u at the force's time; at the midpoint, of the kicked momenta
+const AG_PX: u32 = 6u;    // ΣM u at the force's time; at the midpoint, of the kicked momenta
 const AG_PY: u32 = 7u;
-const AG_PHI: u32 = 8u;   // the mass-weighted means of Φ and Ψ at the force's time
+const AG_PHI: u32 = 8u;   // the M-weighted means of Φ and Ψ at the force's time
 const AG_PSI: u32 = 9u;
 const AG_LAM: u32 = 10u;  // Σλ, Σκ: the static force's weights
 const AG_KAP: u32 = 11u;
@@ -35,6 +35,7 @@ const AG_NUVX: u32 = 15u; // Σν v at the force's time; at the midpoint, of the
 const AG_NUVY: u32 = 16u;
 const AG_YLAM: u32 = 17u; // ΣΛ, ΣΛv: the static force's weights
 const AG_YLAMV: u32 = 18u;
+const AG_MD: u32 = 19u;   // ΣM, the dressed masses gravity reads (Σm without Yukawa; at the midpoint, its dressing)
 
 fn nearAgg(node: u32, w: u32) -> f32 { return bitcast<f32>(near[NEAR_AGG_AT + node * NEAR_AGG + w]); }
 

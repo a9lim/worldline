@@ -1873,6 +1873,16 @@ export default class GPUPhysics {
      * one workgroup, the lists a workgroup a group of bodies, the reductions a workgroup per
      * internal node, sized on the GPU by the tree build's plan (its reduceNodes record).
      */
+    /** One of potentials.wgsl's entries, OBSERVERS_PER_GROUP bodies a workgroup. */
+    _potPass(encoder, label, pipeline) {
+        const p = encoder.beginComputePass({ label });
+        p.setPipeline(pipeline);
+        p.setBindGroup(0, this._bg_potentials0);
+        p.setBindGroup(1, this._bg_potentials1);
+        p.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
+        p.end();
+    }
+
     _nearStage(encoder, entry) {
         const p = encoder.beginComputePass({ label: 'near:' + entry });
         p.setPipeline(this._phase2.nearTree[entry]);
@@ -3204,23 +3214,22 @@ export default class GPUPhysics {
             this._nearStage(encoder, 'lists');
         }
 
-        // Pass 0d: the potentials, under Relativity (potentials.wgsl): each body's Φ and Ψ (and
-        // Yukawa's Y), the static force's weights, and the velocity at the force's time, into
-        // derived.vel; then, with gravity or Yukawa, the pairs' share of the weights, from those
-        // velocities. The near zone's tree takes each one's sums for its nodes after it
+        // Pass 0d: the potentials, under Relativity (potentials.wgsl): with Yukawa each body's Y
+        // and Yv, the dressing of the masses gravity reads; Φ and Ψ, the static force's weights,
+        // and the velocity at the force's time, into derived.vel; then, with gravity or Yukawa,
+        // the pairs' share of the weights and of ∂H/∂M, from those velocities; and with gravity
+        // and a mass that moves it (Yukawa's dressing, the Higgs), ∂H/∂M through the others' Φ.
+        // The near zone's tree takes each one's sums for its nodes after it
         if (this._relativityEnabled) {
-            const potPass = (label, pipeline) => {
-                const p = encoder.beginComputePass({ label });
-                p.setPipeline(pipeline);
-                p.setBindGroup(0, this._bg_potentials0);
-                p.setBindGroup(1, this._bg_potentials1);
-                p.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
-                p.end();
-            };
-            potPass('potentials', p2.potentials.pipeline);
+            const yuk = this._yukawaEnabled, grav = this._gravityEnabled;
+            if (yuk) this._potPass(encoder, 'potentialsDress', p2.potentials.dress);
+            if (nearTree && yuk) this._nearStage(encoder, 'reduceDress');
+            this._potPass(encoder, 'potentials', p2.potentials.pipeline);
             if (nearTree) this._nearStage(encoder, 'reducePotentials');
-            if (this._gravityEnabled || this._yukawaEnabled) potPass('potentialsWeights', p2.potentials.weights);
+            if (grav || yuk) this._potPass(encoder, 'potentialsWeights', p2.potentials.weights);
             if (nearTree) this._nearStage(encoder, 'reduceWeights');
+            if (grav && (yuk || this._higgsEnabled)) this._potPass(encoder, 'potentialsZeta', p2.potentials.zeta);
+            if (nearTree && grav && yuk) this._nearStage(encoder, 'reduceZeta');
         }
 
         // Pass 1: resetForces (DMA clear is faster than compute dispatch for zeroing)
@@ -3303,17 +3312,15 @@ export default class GPUPhysics {
         // Pass 11: radiation reaction (Larmor, Hawking, pion emission) — BEFORE drift
         this._dispatchRadiation(encoder, plan);
 
-        // Pass 11b: the drift's midpoint under Relativity (potentials.wgsl's midpoint entry), from
-        // the momenta as kicked: Φ, Ψ and the pairs' share D, which the drift, the world lines and
-        // the clocks read
+        // Pass 11b: the drift's midpoint under Relativity (potentials.wgsl's midDress and midpoint
+        // entries), from the momenta as kicked: Yukawa's dressing there, then Φ, Ψ and the pairs'
+        // share 𝒟, which the drift, the world lines and the clocks read
         if (this._relativityEnabled) {
+            const yuk = this._yukawaEnabled;
             if (nearTree) this._nearStage(encoder, 'reduceMidpoint');
-            const passMid = encoder.beginComputePass({ label: 'potentialsMidpoint' });
-            passMid.setPipeline(p2.potentials.midpoint);
-            passMid.setBindGroup(0, this._bg_potentials0);
-            passMid.setBindGroup(1, this._bg_potentials1);
-            passMid.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
-            passMid.end();
+            if (yuk) this._potPass(encoder, 'potentialsMidDress', p2.potentials.midDress);
+            if (nearTree && yuk) this._nearStage(encoder, 'reduceMidDress');
+            this._potPass(encoder, 'potentialsMidpoint', p2.potentials.midpoint);
         }
 
         // Pass 12: borisDrift
@@ -3869,13 +3876,10 @@ export default class GPUPhysics {
             p.end();
         };
         if (n > 0 && this._relativityEnabled) {
-            // Φ and Ψ where the bodies are now (potentials.wgsl's ledger entry), for their energies
-            const p = encoder.beginComputePass({ label: 'ledgerPotentials' });
-            p.setPipeline(this._phase2.potentials.ledger);
-            p.setBindGroup(0, this._bg_potentials0);
-            p.setBindGroup(1, this._bg_potentials1);
-            p.dispatchWorkgroups(Math.ceil(n / OBSERVERS_PER_GROUP));
-            p.end();
+            // Yukawa's dressing, then Φ and Ψ, where the bodies are now (potentials.wgsl's
+            // ledgerDress and ledger entries), for their energies
+            if (this._yukawaEnabled) this._potPass(encoder, 'ledgerDress', this._phase2.potentials.ledgerDress);
+            this._potPass(encoder, 'ledgerPotentials', this._phase2.potentials.ledger);
         }
         if (n > 0) {
             // KE, momentum, mass moments, angular momentum, the particle-field interaction,

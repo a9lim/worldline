@@ -1,6 +1,7 @@
 // ─── Near-zone gravity under Relativity ───
 // The resummed Lagrangian (docs/DERIVATIONS.md §4): each body moves as a test body in isotropic
-// Reissner–Nordström set by the others' potentials Φ = Σ m K and Ψ = Σ q K, with
+// Reissner–Nordström set by the others' potentials Φ = Σ m K and Ψ = Σ q K (with Yukawa, Φ = Σ M K
+// on the masses it dresses, M = m F(Y), and F dresses the body's own inertia: src/near.js), with
 //   S = (1 + Φ/2)² − Ψ²/4,   N = 1 − (Φ² − Ψ²)/4,   √A = N/S,   B = S².
 // A body's term is −m√(A − Bv²) + qΨ(1 − 1/S) − ½mΦ (the charge's dressing; Coulomb itself is
 // Liénard–Wiechert's), and the pairs add EIH's velocity terms m_a m_b vₐᵀM v_b on the kernel,
@@ -82,11 +83,6 @@ fn potDressF(pot: Potentials) -> f32 {
     return yukawaDressF(pot.yukY).x;
 }
 
-/** A test body's lapse dτ/dt = √(A − Bv²) at v = metricVel(w). */
-fn metricLapse(w: vec2<f32>, sn: vec2<f32>) -> f32 {
-    return sn.y / (sn.x * metricG(w, sn));
-}
-
 /** The lapse √(A − Bv²) at a coordinate velocity v. */
 fn lapseAt(v: vec2<f32>, sn: vec2<f32>) -> f32 {
     let a = sn.y / sn.x;
@@ -129,11 +125,12 @@ fn velocityFactor(w: vec2<f32>, phi: f32, psi: f32, F: f32) -> vec4<f32> {
 }
 
 /**
- * The pairs' share of a body's static weights (λ, κ): ∂/∂Φ and ∂/∂Ψ of Σ_c m_a m_c vₐᵀM v_c at
- * fixed P, m_a(w·D)·(∂f/∂Φ, ∂f/∂Ψ).
+ * The pairs' share of a body's static weights (λ, κ): ∂/∂Φ and ∂/∂Ψ of the pairs' velocity terms
+ * at fixed P, m_a(w·D)·(∂f/∂Φ, ∂f/∂Ψ), D = 𝒟/m every velocity term's (gravity's F D^G and Yukawa's
+ * G D^Y), at the dressing F.
  */
-fn pairWeights(m: f32, w: vec2<f32>, phi: f32, psi: f32, D: vec2<f32>) -> vec2<f32> {
-    let vf = velocityFactor(w, phi, psi, 1.0);
+fn pairWeights(m: f32, w: vec2<f32>, phi: f32, psi: f32, D: vec2<f32>, F: f32) -> vec2<f32> {
+    let vf = velocityFactor(w, phi, psi, F);
     return m * dot(w, D) * vf.yz;
 }
 
@@ -157,18 +154,19 @@ fn driftVelocity(w: vec2<f32>, pot: Potentials) -> vec2<f32> {
 }
 
 /**
- * (λ, κ) = (−∂h/∂Φ, −∂h/∂Ψ) at fixed p: the weights of the static force
- * Σ_c g3·r·[λ_a m_c + κ_a q_c + λ_c m_a + κ_c q_a]. In empty space (½m, 0), so the sum starts as Newton.
+ * (λ, κ) = (−∂h/∂Φ, −∂h/∂Ψ) at fixed p, h = m[(N/S)G − F + 1 + ½FΦ] + qΨ(1/S − 1) with
+ * G = √(F² + w²/S²): the weights of the static force Σ_c g3·r·[λ_a M_c + κ_a q_c + λ_c M_a + κ_c q_a].
+ * In empty space (½mF, 0), so the sum starts as Newton between the dressed masses.
  */
-fn metricWeights(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool) -> vec2<f32> {
+fn metricWeights(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool, F: f32) -> vec2<f32> {
     let snd = metricSNd(phi, psi);
     let S = snd.x;
     let N = snd.y;
     let w2 = dot(w, w);
     let iS2 = 1.0 / (S * S);
-    let G = sqrt(1.0 + w2 * iS2);
+    let G = sqrt(F * F + w2 * iS2);
     // ∂[(N/S)G]/∂S and /∂N, through the floor
-    let fS = -N * iS2 * (1.0 + 2.0 * w2 * iS2) / G * snd.z;
+    let fS = -N * iS2 * (F * F + 2.0 * w2 * iS2) / G * snd.z;
     let fN = G / S * snd.w;
     let fPhi = fN * (-0.5 * phi) + fS * (1.0 + 0.5 * phi);
     let fPsi = fN * (0.5 * psi) - fS * (0.5 * psi);
@@ -178,16 +176,16 @@ fn metricWeights(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool
         cPhi = -q * psi * snd.z * (1.0 + 0.5 * phi) * iS2;
         cPsi = q * (1.0 / S - 1.0) + 0.5 * q * psi * psi * snd.z * iS2;
     }
-    return vec2(-(m * fPhi + cPhi + 0.5 * m), -(m * fPsi + cPsi));
+    return vec2(-(m * fPhi + cPhi + 0.5 * m * F), -(m * fPsi + cPsi));
 }
 
-/** A body's energy h less its rest mass. */
-fn metricEnergy(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool) -> f32 {
+/** A body's energy h less its rest mass, at the dressing F (metricWeights' h). */
+fn metricEnergy(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool, F: f32) -> f32 {
     let sn = metricSN(phi, psi);
-    let G = metricG(w, sn);
-    // m(N/S)G − m, with the cancellation done by hand: (N/S)G − 1 = (N − S)/S·G + (G − 1)
+    let G = metricGF(w, sn, F);
+    // m[(N/S)G − F], with the cancellation done by hand: (N − S)/S·G + (G − F), G − F = (w²/S²)/(G + F)
     let w2s = dot(w, w) / (sn.x * sn.x);
-    var e = m * ((sn.y - sn.x) / sn.x * G + w2s / (G + 1.0)) + 0.5 * m * phi;
+    var e = m * ((sn.y - sn.x) / sn.x * G + w2s / (G + F)) + 0.5 * m * F * phi;
     if (dressed) { e += q * psi * (1.0 / sn.x - 1.0); }
     return e;
 }

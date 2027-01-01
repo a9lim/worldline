@@ -8,8 +8,9 @@ import { kernel, bodyRadius } from '../src/kernel.js';
 import {
     bodyMetric, metricVel, metricW, metricLapse, bodyEnergy, lambdaKappa,
     pairVelocityLagrangian, pairPositionForce, pairD, pairWeights, driftVel, staticPairForce, canonicalW,
-    wellCoefficients, wellChi, wellBackground, wellPairForce, ledgerEnergy, massSlopes,
+    wellCoefficients, wellChi, wellBackground, wellPairForce,
 } from '../src/metric.js';
+import { ledgerEnergy, massSlopes } from '../src/near.js';
 
 // Relative to the scale given (or |b|), so a small quantity is held to its own size
 const close = (a, b, tol, what, scale = Math.abs(b)) => assert.ok(Math.abs(a - b) <= tol * scale, `${what}: ${a} vs ${b}`);
@@ -167,10 +168,10 @@ test('the mass’s slope is the booked energy’s ∂E/∂m at fixed momenta and
     ]];
     for (const [n, B] of sets.entries()) {
         for (const coulomb of [true, false]) {
-            const S = massSlopes(B, coulomb);
+            const S = massSlopes(B, { coulomb });
             B.forEach((b, a) => {
                 const e = 1e-6 * b.m;
-                const at = (dm) => ledgerEnergy(B.map((c, i) => (i === a ? { ...c, m: c.m + dm } : c)), coulomb);
+                const at = (dm) => ledgerEnergy(B.map((c, i) => (i === a ? { ...c, m: c.m + dm } : c)), { coulomb });
                 const want = (at(e) - at(-e)) / (2 * e);
                 close(S[a].own + S[a].pairs, want, 1e-8, `∂E/∂m of body ${a} of set ${n}${coulomb ? '' : ' without Coulomb'}`, 1);
             });
