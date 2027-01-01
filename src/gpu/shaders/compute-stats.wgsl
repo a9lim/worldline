@@ -84,8 +84,7 @@ struct StatsUniforms {
 // [28] the bodies' charge, [29] the pion pool's (its reserve included)
 // [96-103] cosmoAccum since the last readback: [96] expansion work; [97] escaped energy that
 //          redshifts (photons, leptons' kinetic), [98-100] its comoving a·(E, px, py) with all
-//          escaped momentum; [101] escaped leptons' rest mass, [102] their charge; [103] the
-//          delayed fields' column (quanta-ledger.wgsl sumDelayedWork)
+//          escaped momentum; [101] escaped leptons' rest mass, [102] their charge; [103] free
 // [104-107] the prescribed bodies' agents (prescribed.wgsl)
 // [108-110] photons that found their pool and its reserve full (PoolCount.esc): E, px, py;
 // [111-115] pions and leptons likewise: kinetic energy, px, py, charge, rest mass

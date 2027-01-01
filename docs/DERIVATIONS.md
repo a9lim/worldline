@@ -1252,6 +1252,16 @@ plus the column holds whatever the fields do.
   v = 0.1 over an orbit on a step of 1/64) finds the photons within 0.8% and the column within 2%
   of the exact dipole; the column's error is first order in the step (0.5% at 1/256, about 6% at the
   automatic step of that slow orbit), cause not isolated.
+- **Since step 7** (a9, 2026-12-31: §12's choice (b), for the charges too) the column is no
+  separate account: each observer's P_D − P_LW goes into its own light accumulator
+  (`quanta-ledger.wgsl` `addDelayedWork`), so the photons carry the coherent total, within 1.4% on
+  the same oracle. For two bodies the shares are q_a m_a|a_a|²(x_a − x_b) and its partner's, with
+  x = q/m (up to (2/3) and the partners' recoil m_a a_a = −m_b a_b), so like charges of different q/m
+  split the pair's emission into a positive and a negative share: at x = 0.3 and 0.1 the one
+  is +0.06, the other −0.02 and the pair 0.04. Left where it is, a debt never emits while its
+  creditor emits its whole share, and the pool would hold 1.5 times the pair's light. So a body
+  owing more than half a photon hands the debt to the nearest body in credit (`settleFind`,
+  `settleApply`, in slot order).
 
 ## 12. Yukawa's delayed field and its column
 

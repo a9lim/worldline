@@ -168,8 +168,6 @@ class Simulation {
             energyDrift: document.getElementById('energyDrift'),
             fieldE: document.getElementById('fieldE'),
             radiatedE: document.getElementById('radiatedE'),
-            delayedE: document.getElementById('delayedE'),
-            delayedRow: document.getElementById('delayed-row'),
             expansionWork: document.getElementById('expansionWork'),
             expansionWorkRow: document.getElementById('expansion-work-row'),
             agentWork: document.getElementById('agentWork'),

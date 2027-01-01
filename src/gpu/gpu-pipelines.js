@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 316;
+const SHADER_VERSION = 318;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -1807,7 +1807,9 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         layout: ledgerLayout,
         cull: device.createComputePipeline({ label: 'cullQuanta', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'cullQuanta' } }),
         stats: device.createComputePipeline({ label: 'statsQuanta', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'statsQuanta' } }),
-        delayed: device.createComputePipeline({ label: 'sumDelayedWork', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'sumDelayedWork' } }),
+        delayed: device.createComputePipeline({ label: 'addDelayedWork', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'addDelayedWork' } }),
+        settleFind: device.createComputePipeline({ label: 'settleFind', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'settleFind' } }),
+        settleApply: device.createComputePipeline({ label: 'settleApply', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'settleApply' } }),
     };
 
     // The scalar fields' share (field-ledger.wgsl): uniforms, 4 field arrays, cosmoAccum

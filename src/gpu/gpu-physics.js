@@ -135,11 +135,9 @@ const _ledgerAU32 = new Uint32Array(_ledgerAData.buffer);
 // relativistic law; escapedMatterE: culled leptons' rest mass; escapedP: all their momentum,
 // which falls as 1/a at any speed; escapedQ: their charge; products that found a pool and its
 // reserve full escape at once into the same accounts), the four-momentum the agents driving
-// prescribed bodies have added (prescribed.wgsl), and delayedE, the delayed fields' column: the
-// energy Liénard–Wiechert's fields have taken from the charges beyond Darwin's equal-time force
-// (pair-force.wgsl)
+// prescribed bodies have added (prescribed.wgsl)
 const EMPTY_LEDGER = Object.freeze({ escapedE: 0, escapedPx: 0, escapedPy: 0, escapedMatterE: 0, expansionWork: 0,
-                                     agentE: 0, agentPx: 0, agentPy: 0, agentL: 0, escapedQ: 0, delayedE: 0 });
+                                     agentE: 0, agentPx: 0, agentPy: 0, agentL: 0, escapedQ: 0 });
 const _curveData = new Float32Array(CURVE_FLOATS);
 const _gripData = new Float32Array(2);
 const _prescribedListData = new Uint32Array(PRESCRIBED_CAP + 1);
@@ -1497,6 +1495,26 @@ export default class GPUPhysics {
             passPion.end();
         }
 
+        // Debts between the accumulators, under Relativity, where a body's share of its system's
+        // coherent emission can run negative (quanta-ledger.wgsl settleFind, settleApply)
+        if (this._relativityEnabled && (plan.larmorRadiation || plan.pionEmission) && this._ledgerPipelines) {
+            const wraps = this.boundaryMode === BOUND_LOOP;
+            _ledgerAU32[1] = this.aliveCount;
+            _ledgerAData[2] = wraps ? this.domainW : 0;
+            _ledgerAData[3] = wraps ? this.domainH : 0;
+            this.device.queue.writeBuffer(this._ledgerAUniform, 0, _ledgerAData);
+            const find = encoder.beginComputePass({ label: 'settleFind' });
+            find.setPipeline(this._ledgerPipelines.settleFind);
+            find.setBindGroup(0, this._ledgerBindGroup);
+            find.dispatchWorkgroups(workgroups);
+            find.end();
+            const apply = encoder.beginComputePass({ label: 'settleApply' });
+            apply.setPipeline(this._ledgerPipelines.settleApply);
+            apply.setBindGroup(0, this._ledgerBindGroup);
+            apply.dispatchWorkgroups(1);
+            apply.end();
+        }
+
         // Schwinger discharge (requires Black Hole + Coulomb)
         if (plan.schwingerDischarge) {
             const passSchwinger = encoder.beginComputePass({ label: 'schwingerDischarge' });
@@ -2440,7 +2458,6 @@ export default class GPUPhysics {
             l.escapedPy += d[100] / aAt;
             l.escapedMatterE += d[101] + d[115];
             l.escapedQ += d[102] + d[114];
-            l.delayedE += d[103];
             // What escaped a full pool and reserve: at this readback's a (it left since the last)
             l.escapedE += d[108] + d[111];
             l.escapedPx += d[109] + d[112];
@@ -3255,14 +3272,15 @@ export default class GPUPhysics {
             pass5.setBindGroup(3, this._bg_pairForce3);
             pass5.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
             pass5.end();
-            // The delayed fields' power the pair pass left on each body, into their column
+            // The energy the delayed fields took from each body beyond Darwin's, into its light's
+            // accumulator (quanta-ledger.wgsl addDelayedWork)
             if (this._relativityEnabled && this._coulombEnabled && this._ledgerPipelines) {
                 _ledgerAU32[1] = this.aliveCount;
                 this.device.queue.writeBuffer(this._ledgerAUniform, 0, _ledgerAData);
-                const pd = encoder.beginComputePass({ label: 'sumDelayedWork' });
+                const pd = encoder.beginComputePass({ label: 'addDelayedWork' });
                 pd.setPipeline(this._ledgerPipelines.delayed);
                 pd.setBindGroup(0, this._ledgerBindGroup);
-                pd.dispatchWorkgroups(1);
+                pd.dispatchWorkgroups(Math.ceil(this.aliveCount / 64));
                 pd.end();
             }
         }

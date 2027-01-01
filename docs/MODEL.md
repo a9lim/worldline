@@ -455,11 +455,14 @@ m w²/(G_F + F) as kinetic and the static and velocity-charge pair terms as pote
 Gravity the Hamiltonian itself: each body's h − m less Newton's −½M^gΦ as kinetic (M^g = m
 without Yukawa), Newton's pair energy, the pairs' velocity terms and with Yukawa the clouds' pair
 terms as potential, all at the momenta synced to the positions), the
-fields' slab energy, radiated energy (the pools and their reserves, pending accumulators, what the
-pool culls remove and what escapes past a full reserve), and under Relativity the delayed fields'
-column: the work Liénard–Wiechert's fields do on the charges beyond Darwin's equal-time force,
-which carries the coherent cross terms of the charges' emission (DERIVATIONS §11; a rotating
-dipole's photons and column come within 0.8% and 2% of the exact dipole). Momentum books Darwin's
+fields' slab energy, and radiated energy (the pools and their reserves, pending accumulators, what
+the pool culls remove and what escapes past a full reserve). Under Relativity each charge's light
+accumulator also takes the work Liénard–Wiechert's fields do on it beyond Darwin's equal-time
+force, so its photons carry its share of the charges' coherent emission, the cross terms its own
+Larmor power leaves out (DERIVATIONS §11; a rotating dipole's photons come within 1.4% of the exact
+dipole). A share can run negative for good (two like charges of different q/m), and a body owing
+more than half a photon hands the debt to the nearest body in credit (`quanta-ledger.wgsl`
+`settleFind`, `settleApply`), so the pool holds what the system radiated. Momentum books Darwin's
 field momentum, the quanta's and what escaped, and the charge is its own account: the bodies', the
 pion pool's and what left it. Not booked: the external fields' work, damping, the bath and the
 quench, contact friction, walls and despawns, gravity between quanta and photon lensing's recoil.

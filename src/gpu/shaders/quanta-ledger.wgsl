@@ -18,9 +18,21 @@
 //                     pion and lepton E = m√(1 + w²), px, py), stats[27], the radiation the
 //                     bodies have lost but not yet emitted (RadiationState accumulators), and
 //                     stats[29], the pion pool's charge
-//   sumDelayedWork  — each substep under Relativity with Coulomb, one workgroup: the delayed
-//                     fields' power on the bodies that the pair pass left in AllForces.aux.x,
-//                     summed into cosmoAccum[7], the delayed fields' column (pair-force.wgsl)
+//   addDelayedWork  — each substep under Relativity with Coulomb, a body a thread: the energy
+//                     the delayed fields took from the body beyond Darwin's equal-time force,
+//                     which the pair pass left in AllForces.aux.x, into its light's accumulator
+//                     (pair-force.wgsl), so its photons carry its share of the charges' coherent
+//                     emission
+//   settleFind,     — each substep under Relativity with Radiation: a body whose light or pion
+//   settleApply       accumulator owes more than half a photon's quantum hands the debt to the
+//                     nearest body whose same accumulator is in credit. A body's share of its
+//                     system's coherent emission can run negative for good (two like charges of
+//                     different q/m: the partner's field feeds the one whose dipole it cancels),
+//                     and left where it is, the debt never emits while the creditor emits its whole
+//                     share, so the pool would hold more than the system radiated. settleFind names
+//                     each debtor's creditor in AllForces.aux.w (slot + 1, light's in the low 16
+//                     bits, pions' in the high); settleApply moves the debts, one thread in slot
+//                     order, so no two debts race for one creditor
 
 @group(0) @binding(0) var<storage, read_write> photons: array<Photon>;
 @group(0) @binding(1) var<storage, read_write> pions: array<Pion>;
@@ -32,7 +44,8 @@
 @group(0) @binding(6) var<storage, read_write> particles: array<ParticleState>;
 @group(0) @binding(7) var<storage, read_write> radState: array<RadiationState>;
 // scaleA for the culls; aliveCount for statsQuanta (slots past it are stale: a reset keeps them)
-struct LedgerA { scaleA: f32, aliveCount: u32, _p1: f32, _p2: f32 };
+// and, for settleFind, the domain's size when it wraps (0 when open), for the nearest image
+struct LedgerA { scaleA: f32, aliveCount: u32, wrapW: f32, wrapH: f32 };
 @group(0) @binding(8) var<uniform> la: LedgerA;
 @group(0) @binding(9) var<storage, read_write> allForces: array<AllForces>;
 
@@ -148,14 +161,86 @@ fn statsQuanta(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id)
 }
 
 @compute @workgroup_size(LEDGER_WG)
-fn sumDelayedWork(@builtin(local_invocation_index) lid: u32) {
-    let n = min(la.aliveCount, min(arrayLength(&particles), arrayLength(&allForces)));
-    var work = 0.0;
-    for (var i = lid; i < n; i += LEDGER_WG) {
-        if ((particles[i].flags & FLAG_ALIVE) == 0u) { continue; }
-        let w = allForces[i].aux.x;
-        if (w == w) { work += w; }
+fn addDelayedWork(@builtin(global_invocation_id) gid: vec3u) {
+    let i = gid.x;
+    let n = min(la.aliveCount, min(arrayLength(&particles), min(arrayLength(&allForces), arrayLength(&radState))));
+    if (i >= n || (particles[i].flags & FLAG_ALIVE) == 0u) { return; }
+    let w = allForces[i].aux.x;
+    if (w == w) { radState[i].radAccum += w; }
+}
+
+// ─── Debts between accumulators ───
+
+const DEBT: f32 = 0.5 * PHOTON_QUANTUM;
+const DEBTS_MAX: u32 = 256u;
+
+fn gap(a: vec2<f32>, b: vec2<f32>) -> f32 {
+    var d = b - a;
+    if (la.wrapW > 0.0) { d.x -= la.wrapW * round(d.x / la.wrapW); }
+    if (la.wrapH > 0.0) { d.y -= la.wrapH * round(d.y / la.wrapH); }
+    return dot(d, d);
+}
+
+@compute @workgroup_size(LEDGER_WG)
+fn settleFind(@builtin(global_invocation_id) gid: vec3u) {
+    let i = gid.x;
+    let n = min(la.aliveCount, min(arrayLength(&particles), min(arrayLength(&allForces), arrayLength(&radState))));
+    if (i >= n || (particles[i].flags & FLAG_ALIVE) == 0u) { return; }
+    let owesLight = radState[i].radAccum < -DEBT;
+    let owesPions = radState[i].yukawaRadAccum < -DEBT;
+    if (!owesLight && !owesPions) { return; }
+    let at = vec2(particles[i].posX, particles[i].posY);
+    var bestLight = 3.4e38;
+    var bestPions = 3.4e38;
+    var light = 0u;
+    var pions = 0u;
+    for (var j = 0u; j < n; j++) {
+        if (j == i || (particles[j].flags & FLAG_ALIVE) == 0u) { continue; }
+        let d = gap(at, vec2(particles[j].posX, particles[j].posY));
+        if (owesLight && radState[j].radAccum > 0.0 && d < bestLight) { bestLight = d; light = j + 1u; }
+        if (owesPions && radState[j].yukawaRadAccum > 0.0 && d < bestPions) { bestPions = d; pions = j + 1u; }
     }
-    let total = reduce3(lid, vec3(work, 0.0, 0.0));
-    if (lid == 0u) { atomicAddF32(7u, total.x); }
+    var af = allForces[i];
+    af.aux.w = bitcast<f32>(light | (pions << 16u));
+    allForces[i] = af;
+}
+
+var<workgroup> debtors: array<u32, DEBTS_MAX>;
+var<workgroup> debtCount: atomic<u32>;
+
+@compute @workgroup_size(LEDGER_WG)
+fn settleApply(@builtin(local_invocation_index) lid: u32) {
+    let n = min(la.aliveCount, min(arrayLength(&particles), min(arrayLength(&allForces), arrayLength(&radState))));
+    if (lid == 0u) { atomicStore(&debtCount, 0u); }
+    workgroupBarrier();
+    for (var i = lid; i < n; i += LEDGER_WG) {
+        if (bitcast<u32>(allForces[i].aux.w) != 0u) {
+            let k = atomicAdd(&debtCount, 1u);
+            if (k < DEBTS_MAX) { debtors[k] = i; }
+        }
+    }
+    workgroupBarrier();
+    if (lid != 0u) { return; }
+    // In slot order, so the same debts settle the same way (the rest wait a substep)
+    let count = min(atomicLoad(&debtCount), DEBTS_MAX);
+    for (var k = 1u; k < count; k++) {
+        let v = debtors[k];
+        var m = k;
+        while (m > 0u && debtors[m - 1u] > v) { debtors[m] = debtors[m - 1u]; m--; }
+        debtors[m] = v;
+    }
+    for (var k = 0u; k < count; k++) {
+        let i = debtors[k];
+        let t = bitcast<u32>(allForces[i].aux.w);
+        let light = t & 0xFFFFu;
+        let pions = t >> 16u;
+        if (light != 0u && radState[i].radAccum < 0.0) {
+            radState[light - 1u].radAccum += radState[i].radAccum;
+            radState[i].radAccum = 0.0;
+        }
+        if (pions != 0u && radState[i].yukawaRadAccum < 0.0) {
+            radState[pions - 1u].yukawaRadAccum += radState[i].yukawaRadAccum;
+            radState[i].yukawaRadAccum = 0.0;
+        }
+    }
 }

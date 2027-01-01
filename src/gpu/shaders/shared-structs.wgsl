@@ -78,7 +78,7 @@ struct AllForces {
     jerk: vec2<f32>,
     // .x: under Relativity the power Darwin's equal-time force delivers beyond Liénard–Wiechert's,
     // Σ v·(F_D − F_LW)·dt over the charges acting on the body this substep (pair-force.wgsl),
-    // which quanta-ledger.wgsl sumDelayedWork adds to the delayed fields' column; .yzw free
+    // which quanta-ledger.wgsl addDelayedWork adds to the body's light accumulator; .yzw free
     aux: vec4<f32>,
 };
 

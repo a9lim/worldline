@@ -214,7 +214,7 @@ export const REFERENCE_STRINGS = {
 <p>The reaction on the emitter is Landau and Lifshitz's reduced form of the Abraham–Lorentz–Dirac force, which has no runaway solutions. With $\\mathbf{F}$ the whole Lorentz force, the magnetic $q\\,\\mathbf{v}\\times\\mathbf{B}$ included, and $\\tau = 2q^2/(3m)$:</p>
 <p>$$\\mathbf{F}_{\\text{rad}} = \\tau\\left[\\frac{\\dot{\\mathbf{F}}}{\\gamma^3} + \\frac{q}{m}\\,\\mathbf{F}\\times\\mathbf{B} - \\frac{\\gamma^2}{m}\\left(F^2 - (\\mathbf{F}\\cdot\\mathbf{v})^2\\right)\\mathbf{v}\\right]$$</p>
 <p>In uniform fields the last two terms are exact, and a charge gyrating in $B$ radiates $\\tfrac23 (q^4B^2/m^2)\\,\\gamma^2v^2$, synchrotron radiation. $\\dot{\\mathbf{F}}$ is the rate of change of the pair forces as they stand, not of the fields along the path. Emitted photons follow a dipole angular distribution with relativistic aberration beaming.</p>
-<p>Under Relativity the other charges have already felt a photon's field, its emitter's $1/R$ field acting on them as it passed, so the photon passes through them. The work the delayed fields do beyond Darwin's equal-time force is its own line, <b>Delayed fields</b>, which carries the charges' coherent emission: the cross terms $\\tfrac43 q_a q_b\\,\\mathbf{a}_a\\cdot\\mathbf{a}_b$ that each charge's own Larmor power leaves out.</p>
+<p>Under Relativity the other charges have already felt a photon's field, its emitter's $1/R$ field acting on them as it passed, so the photon passes through them. The work the delayed fields do on each charge beyond Darwin's equal-time force goes into that charge's light, beside its own Larmor power, so the photons carry the charges' coherent emission: the cross terms $\\tfrac43 q_a q_b\\,\\mathbf{a}_a\\cdot\\mathbf{a}_b$ that each charge's own power leaves out. A charge's share can run negative, as for two like charges of different $q/m$, where the partner's field feeds the one whose dipole it cancels; a charge owing more than half a photon hands the debt to the nearest charge whose light is in credit, so the pool holds what the pair radiated.</p>
 
 <h3>Why no gravitational dipole?</h3>
 <p>The gravitational dipole moment $\\sum m_i\\mathbf{x}_i$ is the center of mass, which moves at constant velocity by momentum conservation. No time-varying dipole means no dipole radiation — gravitational waves require at least the quadrupole, making them intrinsically weaker than electromagnetic waves.</p>
@@ -594,15 +594,14 @@ export const REFERENCE_STRINGS = {
 <li><b>Angular KE</b>: the bodies' rotational kinetic energy</li>
 <li><b>Potential</b>: the gravitational, Coulomb, magnetic and gravitomagnetic dipole, and Yukawa potentials; with Relativity, also the pairs' velocity terms of gravity and Yukawa</li>
 <li><b>Field</b>: the scalar fields' energy and, with Relativity and Coulomb on, the Darwin interaction energy $\\frac{q_1q_2}{2r}\\big[\\mathbf{v}_1\\cdot\\mathbf{v}_2 + (\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_1)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_2)\\big]$</li>
-<li><b>Radiated</b>: the photon, pion and lepton pools and their reserves, radiation the bodies have lost but not yet emitted, and radiation that has left the pools or escaped past a full reserve</li>
-<li><b>Delayed fields</b> (Relativity and Coulomb): the work the charges' Liénard–Wiechert fields do beyond Darwin's equal-time force, which carries their coherent radiation</li>
+<li><b>Radiated</b>: the photon, pion and lepton pools and their reserves, radiation the bodies have lost but not yet emitted (with Relativity, the delayed fields' work beyond the equal-time forces among it), and radiation that has left the pools or escaped past a full reserve</li>
 </ul>
 
 <h3>What is conserved</h3>
 <p>Each term is the conserved energy of its force as applied: for a Lagrangian $L$, $E = \\sum_i \\mathbf{v}_i\\cdot\\partial L/\\partial\\mathbf{v}_i - L$. A term of second order in the velocities enters with the sign it has in $L$, a static one with the opposite sign.</p>
 <ul>
 <li><b>Without Relativity</b>: only the external $B_z$ acts magnetically, and it does no work, so kinetic plus potential energy is conserved up to the integrator's error.</li>
-<li><b>Liénard–Wiechert</b> (Relativity on): the field reduces to Darwin's at $O(v^2)$, so the Darwin energy keeps the total. At $O(v^3)$ a pair of charges loses $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ per unit time to its mutual radiation, which the Delayed fields line receives.</li>
+<li><b>Liénard–Wiechert</b> (Relativity on): the field reduces to Darwin's at $O(v^2)$, so the Darwin energy keeps the total. At $O(v^3)$ a pair of charges loses $\\frac{4}{3}q_1q_2\\,\\mathbf{a}_1\\cdot\\mathbf{a}_2$ per unit time to its mutual radiation, which goes into the charges' light.</li>
 <li><b>Near-zone gravity</b> (Relativity and Gravity): the energy is the Hamiltonian's, which holds for any number of bodies up to the integrator's error, a larger one past a horizon's floor.</li>
 <li><b>Signal delay</b>: charges act from their delayed states; gravity, Yukawa and the dipole forces from present positions once a source's light has arrived, so a new body's pull, and its energy, enter as its light passes.</li>
 <li><b>Radiation</b>: energy leaves the bodies for the Radiated line</li>

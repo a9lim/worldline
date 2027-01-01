@@ -1023,7 +1023,7 @@ cases.push({
     name: 'Merges: the merged body and its flash close the ledger’s energy and momentum, in each regime',
     async run() {
         const total = (st) => st.totalMass + st.linearKE + st.spinKE + st.pe + st.pfiEnergy + st.fieldEnergy
-            + st.photonE + st.pionE + st.pendingRadiation + st.ledger.escapedE + st.ledger.escapedMatterE + st.ledger.delayedE;
+            + st.photonE + st.pionE + st.pendingRadiation + st.ledger.escapedE + st.ledger.escapedMatterE;
         const mom = (st) => [st.px + st.fieldPx + st.photonPx + st.pionPx + st.ledger.escapedPx,
                              st.py + st.fieldPy + st.photonPy + st.pionPy + st.ledger.escapedPy];
         const fast = [{ x: 40, y: 48, vx: 0.5, mass: 0.2, charge: 0.3 }, { x: 50, y: 48.2, vx: -0.4, mass: 0.4, charge: -0.2 },
@@ -2326,15 +2326,16 @@ function rotatingDipole(q, r, v) {
 }
 
 // A rotating dipole far smaller than its wavelength radiates (2/3)|Σ q a|²: each charge's own
-// Larmor light as photons, and their interference, 2·(2/3)q_a q_b a_a·a_b, as the work
-// Liénard–Wiechert's fields do beyond Darwin's, the delayed fields' column (pair-force.wgsl). At
-// v = 0.1 the pair's size is a fifth of a radian of its wave, and the exact rotating dipole's
-// interference falls 4.7% short of the compact limit; so both are compared with the exact values
-// (rotatingDipole) at the measured separation and speed, integrated over an orbit as it decays,
-// on a step of 1/64. The column's error is first order in the step (0.5% at 1/256, 6% at the
+// Larmor light, and their interference, 2·(2/3)q_a q_b a_a·a_b, the work Liénard–Wiechert's fields
+// do beyond Darwin's (pair-force.wgsl), which each charge's light accumulator takes beside its own
+// (quanta-ledger.wgsl addDelayedWork), so its photons carry the coherent total. At v = 0.1 the
+// pair's size is a fifth of a radian of its wave, and the exact rotating dipole's interference
+// falls 4.7% short of the compact limit; so the light is compared with the exact values
+// (rotatingDipole) at the measured separation and speed, integrated over an orbit as it decays, on
+// a step of 1/64. The interference's error is first order in the step (0.5% at 1/256, 6% at the
 // automatic step of this slow orbit).
 cases.push({
-    name: 'Delayed fields: a rotating dipole\u2019s light as photons and its interference through the column, against the exact dipole',
+    name: 'Delayed fields: a rotating dipole\u2019s photons carry its coherent light, its own and its interference, against the exact dipole',
     async run() {
         const q = 0.3, m = 1, d = 4.5, v = Math.sqrt(q * q / (2 * m * d)), w = v / Math.sqrt(1 - v * v);
         const gp = await makeSim({ on: ['coulombEnabled', 'radiationEnabled', 'relativityEnabled'], domainW: 128, domainH: 128 });
@@ -2347,24 +2348,47 @@ cases.push({
             const L = gp.ledger, sep = Math.hypot(b.x - a.x, b.y - a.y);
             const speed = [a, b].map((p) => { const w2 = p.wx ** 2 + p.wy ** 2; return Math.sqrt(w2 / (1 + w2)); });
             samples.push({ t, light: st.photonE + st.pionE + st.pendingRadiation + L.escapedE + L.escapedMatterE,
-                           column: L.delayedE, exact: rotatingDipole(q, sep / 2, (speed[0] + speed[1]) / 2) });
+                           exact: rotatingDipole(q, sep / 2, (speed[0] + speed[1]) / 2) });
         };
         await sample(0);
         const period = 2 * Math.PI * (d / 2) / v, dT = 2, T = dT * Math.round(period / dT);   // an orbit
         for (let t = dT; t <= T; t += dT) { await run(gp, dT, 0.25, 16); await sample(t); }
-        const want = { photons: 0, column: 0 };
+        const want = { own: 0, cross: 0 };
         for (let k = 1; k < samples.length; k++) {
             const p0 = samples[k - 1], p1 = samples[k], h = 0.5 * (p1.t - p0.t);
-            want.photons += h * (p0.exact.photons + p1.exact.photons);
-            want.column += h * (p0.exact.column + p1.exact.column);
+            want.own += h * (p0.exact.photons + p1.exact.photons);
+            want.cross += h * (p0.exact.column + p1.exact.column);
         }
-        const last = samples[samples.length - 1], first = samples[0];
-        const light = last.light - first.light, column = last.column - first.column;
-        const photonsErr = Math.abs(light / want.photons - 1), columnErr = Math.abs(column / want.column - 1);
-        return { expected: `photons ${fmt(want.photons, 4)}, column ${fmt(want.column, 4)} over an orbit`,
-                 measured: `photons ${fmt(light, 4)}, column ${fmt(column, 4)}`,
-                 metric: `photons ${fmt(photonsErr * 100, 2)}%, column ${fmt(columnErr * 100, 2)}%`,
-                 pass: photonsErr < 0.02 && columnErr < 0.04 };
+        const light = samples[samples.length - 1].light - samples[0].light, total = want.own + want.cross;
+        const err = Math.abs(light / total - 1);
+        return { expected: `${fmt(total, 4)} over an orbit (own ${fmt(want.own, 4)}, interference ${fmt(want.cross, 4)})`,
+                 measured: `${fmt(light, 4)}`, metric: `${fmt(err * 100, 2)}%`, pass: err < 0.03 };
+    },
+});
+
+// A body's share of its system's coherent emission can run negative for good: two like charges of
+// different q/m, where the partner's field feeds the one whose dipole it cancels. A debt left where
+// it is never emits while the creditor emits its whole share, so the debtor hands it to the
+// nearest body in credit (quanta-ledger.wgsl settleFind, settleApply). Three charges at rest with
+// their light accumulators written by hand: the debtor's debt goes to its near neighbour, not the
+// far one, and the pending total stays what it was.
+cases.push({
+    name: 'Debts: an accumulator in debt hands it to the nearest one in credit, the pending total unchanged',
+    async run() {
+        const gp = await makeSim({ on: ['coulombEnabled', 'radiationEnabled', 'relativityEnabled'], domainW: 128, domainH: 128 });
+        gp.addParticle({ x: 60, y: 64, mass: 1, charge: 0.01, bornAt: -Infinity });   // the near creditor
+        gp.addParticle({ x: 63, y: 64, mass: 1, charge: 0.01, bornAt: -Infinity });   // the debtor
+        gp.addParticle({ x: 90, y: 64, mass: 1, charge: 0.01, bornAt: -Infinity });   // a far creditor
+        const acc = [0.012, -0.05, 0.015];
+        for (let i = 0; i < 3; i++) gp.device.queue.writeBuffer(gp.buffers.radiationState, i * 24, new Float32Array([acc[i]]));
+        gp.update(1 / 256, 1);
+        const r = new Float32Array(await readBuffer(gp, gp.buffers.radiationState, 3 * 24));
+        const got = [r[0], r[6], r[12]];
+        const total = got.reduce((a, b) => a + b, 0), want = acc.reduce((a, b) => a + b, 0);
+        const moved = Math.abs(got[0] - (acc[0] + acc[1])) < 1e-4 && Math.abs(got[1]) < 1e-4 && Math.abs(got[2] - acc[2]) < 1e-4;
+        return { expected: `near ${fmt(acc[0] + acc[1], 4)}, debtor 0, far ${fmt(acc[2], 4)}; total ${fmt(want, 4)}`,
+                 measured: `near ${fmt(got[0], 4)}, debtor ${fmt(got[1], 4)}, far ${fmt(got[2], 4)}; total ${fmt(total, 4)}`,
+                 metric: fmt(Math.abs(total - want), 2), pass: moved && Math.abs(total - want) < 1e-5 };
     },
 });
 

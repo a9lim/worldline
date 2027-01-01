@@ -181,7 +181,7 @@ struct ForceAccum {
     dbgzdx: f32, dbgzdy: f32,
     dVdm: f32,                 // Σ ∂V/∂m over the pairs, the mass's share through them (with the Higgs)
     tidal: f32,
-    delayed: f32,              // the delayed fields' column: Darwin's power less Liénard–Wiechert's
+    delayed: f32,              // the energy the delayed fields take beyond Darwin's: P_D − P_LW
 };
 
 /** The step rate's g3, at the separation the pair will have when the rate's readback lands
@@ -460,7 +460,8 @@ fn accumulateLW(o: Observer, ret: DelayedState, L: Laws, accum: ptr<function, Fo
         let f = o.charge * E;
         (*accum).coulX += f.x;
         (*accum).coulY += f.y;
-        // The field's work on the body, which the column books against Darwin's (darwinPower)
+        // The field's work on the body, which its light's accumulator books against Darwin's
+        // (darwinPower)
         (*accum).delayed -= dot(o.vel, f);
         (*accum).tide += abs(kq) * g3Ahead(R, rDotVr, h);
         // Jerk for radiation reaction: the static form at the delayed state
@@ -482,19 +483,21 @@ fn accumulateLW(o: Observer, ret: DelayedState, L: Laws, accum: ptr<function, Fo
     }
 }
 
-// ── The delayed fields' column ──
+// ── What the delayed fields take beyond Darwin's ──
 // The ledger books a pair of charges as Darwin's energy, U = qqK + ½qq[K v_o·v_s + g3(v_o·r)(v_s·r)]
 // (compute-stats.wgsl), while the bodies move in Liénard–Wiechert's field, which carries what Darwin
 // leaves out: the radiation fields, the interference of the charges' light, what is still on its
-// way. The column is the difference's running energy, d/dt = Σ_o (P_D − P_LW), so the ledger's
-// energy plus the column holds whatever the fields do. P_D is the power of Darwin's force on the
+// way. Each body's share of the difference, P_D − P_LW on it, goes into its light's accumulator
+// (quanta-ledger.wgsl addDelayedWork), so the ledger's energy plus the accumulators holds whatever
+// the fields do, and the charges' photons carry their coherent emission: the cross terms their
+// own Larmor power leaves out (DERIVATIONS §11, §12). P_D is the power of Darwin's force on the
 // observer, v_o·(∂L/∂x_o − d/dt ∂L/∂v_o) with L's pair term −qqK + ½qq[K c + g3 a b], whose sum over
 // the bodies is −dU/dt along any motion (DERIVATIONS §11); with r = source − observer now, a = v_o·r,
 // b = v_s·r, c = v_o·v_s, ṙ = v_s − v_o, e = r·ṙ and the source's acceleration A (its dv/dt from the
 // kick's dw/dt), K′ = −ρg3 and g3′ = −ρg5:
 //   P_D = −qq g3 a + ½qq[g5 a²b − g3 v_o² b]
 //         − ½qq[−g3 e c + K v_o·A − g5 e a b + g3 (v_o·ṙ) b + g3 a (A·r + v_s·ṙ)]
-// A removed source has left the ledger, so its field's whole work goes to the column.
+// A removed source has left the ledger, so its field's whole work goes to the accumulators.
 fn darwinPower(o: Observer, r: vec2<f32>, vs: vec2<f32>, qs: f32, rs: f32, wDot: vec2<f32>) -> f32 {
     let kr = kernel(length(r), o.radius + rs);
     let K = kr.x;
@@ -848,7 +851,7 @@ fn main(
         }
 
         // Add the lanes' sums, in lane order, eight words of the accumulator per round (the
-        // fourth, the column's, only where it runs)
+        // fourth, the delayed fields' take, only where it runs)
         var sums = accumToArray(accum);
         let rounds = select(3u, 4u, relOn && laws.coulOn);
         for (var round = 0u; round < rounds; round++) {
@@ -897,7 +900,7 @@ fn main(
                 select(accum.jerkX, 0.0, accum.jerkX != accum.jerkX),
                 select(accum.jerkY, 0.0, accum.jerkY != accum.jerkY)
             );
-            // The column's energy this substep, over the kick's span (quanta-ledger.wgsl sumDelayedWork)
+            // The delayed fields' take this substep, over the kick's span (quanta-ledger.wgsl addDelayedWork)
             let col = accum.delayed * uniforms.kickDt;
             af.aux = vec4(select(col, 0.0, col != col), 0.0, 0.0, 0.0);
 

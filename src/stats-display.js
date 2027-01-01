@@ -69,9 +69,7 @@ export default class StatsDisplay {
      * scalar field energy/momentum, particle-field interaction energy, the pools of quanta.
      * Radiated is the pools plus the escaped radiation the pool culls removed; under
      * expansion the ledger adds the energy the expansion took (redshift and the stretched
-     * potentials), and the momentum drift compares a·P, which expansion conserves. The delayed
-     * fields' column is the energy Liénard–Wiechert's fields have taken beyond Darwin's
-     * (pair-force.wgsl). The momentum drift is the vector's change over its scale; angular
+     * potentials), and the momentum drift compares a·P, which expansion conserves. The momentum drift is the vector's change over its scale; angular
      * momentum shows only where the domain has a centre to take it about (open or walled).
      */
     updateEnergyGPU(gpuStats, sim) {
@@ -84,7 +82,7 @@ export default class StatsDisplay {
         const radiated = e.photonE + e.pionE + e.pendingRadiation + L.escapedE + L.escapedMatterE;
         this.radiated = radiated;   // for the caption
         this.photonE = e.photonE;   // for the key: light is on the scene
-        const total = e.totalMass + e.linearKE + e.spinKE + pe + allFieldE + radiated + L.delayedE;
+        const total = e.totalMass + e.linearKE + e.spinKE + pe + allFieldE + radiated;
         // Prescribed bodies' agents add energy and momentum from outside (prescribed.wgsl)
         const ledgerTotal = total + L.expansionWork - L.agentE;
 
@@ -134,9 +132,6 @@ export default class StatsDisplay {
         _set(this.dom.energyDrift, fmtDrift(eDrift));
         _set(this.dom.fieldE, fmt(allFieldE));
         _set(this.dom.radiatedE, fmt(radiated));
-        const showDelayed = L.delayedE !== 0;
-        if (this.dom.delayedRow.hidden === showDelayed) this.dom.delayedRow.hidden = !showDelayed;
-        if (showDelayed) _set(this.dom.delayedE, fmt(L.delayedE));
         const showWork = L.expansionWork !== 0;
         if (this.dom.expansionWorkRow.hidden === showWork) this.dom.expansionWorkRow.hidden = !showWork;
         if (showWork) _set(this.dom.expansionWork, fmt(L.expansionWork));
