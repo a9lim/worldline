@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 311;
+const SHADER_VERSION = 315;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -208,14 +208,15 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
         ['uniform', 'storage', 'storage', 'storage', 'storage'],
     ]);
 
-    // --- capture (Relativity with Gravity): a body past the metric's floor merges into its
-    //     largest source, after the drift (main); holes in contact, after the collisions'
-    //     detection (captureContact) ---
+    // --- capture: past the metric's floor a body merges into its largest source, after the drift
+    //     (main, Relativity with Gravity); under Relativity every merge in contact, after the
+    //     collisions' detection (captureContact) ---
     // Group 0: uniforms; group 1: particleState (rw) + particleAux (rw) + potentials + claims
-    // + forces (rw) + derived (rw); group 2: the collisions' pairs and their count = 8 storage
+    // + forces (rw) + derived (rw); group 2: the collisions' pairs and their count, the events'
+    // records and their count (rw) = 10 storage
     const capture = await makePipeline('capture', 'capture.wgsl', [
         ['uniform'], ['storage', 'storage', 'read-only-storage', 'storage', 'storage', 'storage'],
-        ['read-only-storage', 'read-only-storage'],
+        ['read-only-storage', 'read-only-storage', 'storage', 'storage'],
     ], ['captureContact']);
 
     return {
@@ -1236,36 +1237,6 @@ export async function createFFTPipelines(device, wgslConstants = '') {
         }),
         bindGroupLayouts: [group0Layout, group1Layout],
     };
-}
-
-/**
- * Create field excitation pipeline (Phase 5). Unchanged — no particle buffers.
- */
-export async function createFieldExcitationPipeline(device, wgslConstants = '') {
-    const prefix = await getSharedPrefix(wgslConstants);
-    const fieldCommonWGSL = prefix + '\n' + await fetchShader('field-common.wgsl');
-    const excWGSL = await fetchShader('field-excitation.wgsl');
-    const code = fieldCommonWGSL + '\n' + excWGSL;
-    const module = device.createShaderModule({ label: 'fieldExcitation', code });
-
-    const group0Layout = device.createBindGroupLayout({
-        label: 'fieldExcitation_group0',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-            { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-            { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-            { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        ],
-    });
-
-    const bindGroupLayouts = [group0Layout];
-    const pipeline = device.createComputePipeline({
-        label: 'depositExcitations',
-        layout: device.createPipelineLayout({ bindGroupLayouts }),
-        compute: { module, entryPoint: 'depositExcitations' },
-    });
-
-    return { pipeline, bindGroupLayouts };
 }
 
 /**

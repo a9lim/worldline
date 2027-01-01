@@ -1,5 +1,5 @@
 // ─── Scalar Field Common Utilities ───
-// Shared by field-deposit, field-evolve, field-forces, field-selfgrav, field-excitation
+// Shared by field-deposit, field-evolve, field-forces, field-selfgrav
 // Grid and physics constants are provided by the generated wgslConstants block.
 
 struct FieldUniforms {

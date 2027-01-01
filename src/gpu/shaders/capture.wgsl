@@ -1,13 +1,16 @@
-// ─── Capture (Relativity with Gravity): at the metric's floor, and at a hole's photon sphere ───
+// ─── Capture: every merge under Relativity, at the metric's floor and in contact ───
 // Two ways in, one merge:
-//   - `main`: a body whose N or S falls below METRIC_FLOOR is past the horizon of the others' metric
-//     (shared-metric.wgsl), where its velocity freezes while its canonical momentum grows and costs
-//     almost no energy, so through the pairs' terms it drags its neighbours and leaves a crowd to
-//     run away. Such a body is captured by the source that gives most of its Φ.
-//   - `captureContact`: with black holes, a pair in contact, each hole's radius being its photon
-//     sphere (shared-kernel.wgsl holeRadius), inside which nothing that falls turns back
-//     (docs/DERIVATIONS.md §4, "Capture at the photon sphere"). The collisions' detection finds the
-//     pairs and leaves them to this pass (collision.wgsl).
+//   - `main` (Relativity with Gravity): a body whose N or S falls below METRIC_FLOOR is past the
+//     horizon of the others' metric (shared-metric.wgsl), where its velocity freezes while its
+//     canonical momentum grows and costs almost no energy, so through the pairs' terms it drags its
+//     neighbours and leaves a crowd to run away. Such a body is captured by the source that gives
+//     most of its Φ.
+//   - `captureContact` (Relativity, merging collisions): a pair in contact, holes at their photon
+//     spheres (shared-kernel.wgsl holeRadius), inside which nothing that falls turns back
+//     (docs/DERIVATIONS.md §4, "Capture at the photon sphere"), and any other pair alike but for
+//     matter meeting antimatter, whose annihilation stays with the collisions. Their detection finds
+//     the pairs and leaves them to this pass (collision.wgsl). Without Gravity the closure is the
+//     same with Φ and Ψ zero: flat kinetic energies, Yukawa's dressing, Coulomb's and Darwin's bonds.
 // The merged body takes the heavier's slot and clock, at the pair's centre of rest mass (a world
 // line break marks the jump), so a hole taking a light body barely moves.
 //
@@ -23,17 +26,19 @@
 // priced it locally made energy at every merge until a crowd's merges ran away. Newton's method
 // finds M' in a few passes over the bodies.
 //
-// Past the floor M' lies between half the pair's rest masses and their sum: there the pair's
-// kinetic energy is the frozen bodies' inflated momenta, and deep in a crowd's well mass is cheap
-// enough that spending it on mass made bodies many times heavier than the pair, far outside where
-// the closure's first order holds. At contact the momenta are honest, so M' may reach the pair's
-// flat energy Σm√(1 + w²), and two holes colliding fast merge heavier than their rest masses.
-// Where no M' in that range closes H, the merge would make energy,
-// and it waits: the body stays frozen at the floor, which H conserves, and tries again about one
-// substep in eight, since a try that fails costs two passes over the bodies and one that merges a
-// few (a contact tries every substep). Crowds that share one deep well mostly wait, because there H isn't additive for bodies
-// that overlap (MODEL.md, Known faults). A merge whose energy at the rest masses is below the
-// pair's books the loss, as a real merger radiates; none makes energy.
+// M' lies between half the pair's rest masses and their sum. Past the floor the pair's kinetic
+// energy is the frozen bodies' inflated momenta, and deep in a crowd's well mass is cheap enough
+// that spending it on mass made bodies many times heavier than the pair, far outside where the
+// closure's first order holds. Two holes in contact may merge up to the pair's flat energy
+// Σm√(1 + w²), heavier than their rest masses, as a remnant holds what gravitational waves would
+// carry off (left out). Where no M' in that range closes H, the merge would make energy, and it
+// waits: the body stays frozen at the floor, which H conserves, and tries again about one substep
+// in eight, since a try that fails costs two passes over the bodies and one that merges a few (a
+// contact tries every substep). Crowds that share one deep well mostly wait, because there H isn't
+// additive for bodies that overlap (MODEL.md, Known faults). A merge with energy to spare at its
+// largest mass, what the merged body can't keep, leaves it as a flash of photons
+// (merge-photons.wgsl), isotropic in the merged body's frame: its momentum comes out of P', and
+// its energy is what closes H with the body's P' so reduced, so a merge makes and loses nothing.
 //
 // The angular momentum about the merged body's place (the pair's orbit and both spins) goes to the
 // merged spin as far as the energy allows: the ledger books a spin apart from its mass, so its
@@ -60,9 +65,24 @@
 @group(1) @binding(4) var<storage, read_write> forces: array<AllForces>;
 @group(1) @binding(5) var<storage, read_write> derived: array<ParticleDerived>;
 
-// The collisions' pairs in contact (collision.wgsl detectCollisions), for captureContact
+// The collisions' pairs in contact (collision.wgsl detectCollisions), for captureContact, and
+// the events' records for their photons (merge-photons.wgsl)
 @group(2) @binding(0) var<storage, read> collisionPairs: array<u32>;
 @group(2) @binding(1) var<storage, read> pairCount: array<u32>;
+@group(2) @binding(2) var<storage, read_write> mergeResults: array<MergeResult>;
+@group(2) @binding(3) var<storage, read_write> mergeCounter: atomic<u32>;
+
+const MERGE_FLASH: u32 = 1u;
+
+struct MergeResult {
+    p0: vec4<f32>, // x, y, energy, type
+    p1: vec4<f32>, // px, py, the merged body's radius and id (bitcast)
+};
+
+/** Gravity on: Φ, Ψ, the pairs' velocity terms, the clouds and the shared well are its. */
+fn gravOn() -> bool {
+    return (uniforms.toggles0 & GRAVITY_BIT) != 0u;
+}
 
 // The closure balances H as the ledger books it (compute-stats.wgsl): the bodies where the drift
 // left them, each w brought level with its position by half the last kick. Past the floor the
@@ -189,6 +209,7 @@ fn freshDressing(i: u32, pi: ParticleState, ri: f32, mui: f32) -> vec3<f32> {
 /** i's Φ and Ψ over every body, the partner's gravity's charge given, the others' carried. */
 fn freshPotential(i: u32, pi: ParticleState, ri: f32, partner: u32, partnerMg: f32) -> vec2<f32> {
     var s = vec2(0.0);
+    if (!gravOn()) { return s; }
     for (var j = 0u; j < uniforms.aliveCount; j++) {
         if (j == i) { continue; }
         let pj = particleState[j];
@@ -219,7 +240,8 @@ fn yukawaKernels(muA: f32, muB: f32, r: vec2<f32>, k: vec3<f32>) -> vec3<f32> {
  */
 fn pairTerms(a: CBody, b: CBody, r: vec2<f32>, k: vec3<f32>, dipoles: bool) -> f32 {
     let t = uniforms.toggles0;
-    var e = -pairVelocityLagrangian(r, a.u, b.u, a.M * b.M, k);
+    let grav = gravOn();
+    var e = select(0.0, -pairVelocityLagrangian(r, a.u, b.u, a.M * b.M, k), grav);
     if ((t & COULOMB_BIT) != 0u) {
         let qq = a.q * b.q;
         e += qq * k.x + 0.5 * qq * (k.x * dot(a.V, b.V) + k.y * dot(r, a.V) * dot(r, b.V));
@@ -232,9 +254,11 @@ fn pairTerms(a: CBody, b: CBody, r: vec2<f32>, k: vec3<f32>, dipoles: bool) -> f
         let ky = kernelYukawa(k, mu);
         e -= gy * a.m * b.m * ky.x
            + 0.5 * gy * a.nu * b.nu * (ky.x * dot(a.u, b.u) - ky.y * dot(r, a.u) * dot(r, b.u));
-        let cp = cloudPair(k.x, mu, a.Mg + b.Mg);
-        e += gy * ((a.m * a.m * b.Mg + b.m * b.m * a.Mg) * cp.uA.x - a.m * b.m * cp.f.x)
-           + (a.Mg * b.M + a.M * b.Mg - 2.0 * a.M * b.M) * cloudQ(k.x, mu).x;
+        if (grav) {
+            let cp = cloudPair(k.x, mu, a.Mg + b.Mg);
+            e += gy * ((a.m * a.m * b.Mg + b.m * b.m * a.Mg) * cp.uA.x - a.m * b.m * cp.f.x)
+               + (a.Mg * b.M + a.M * b.Mg - 2.0 * a.M * b.M) * cloudQ(k.x, mu).x;
+        }
     }
     return e;
 }
@@ -244,15 +268,18 @@ fn pairTerms(a: CBody, b: CBody, r: vec2<f32>, k: vec3<f32>, dipoles: bool) -> f
  * Darwin's and the clouds' bond aside: Newton's method needs its direction, not every term.
  */
 fn pairTermsSlope(a: CBody, x: CBody, r: vec2<f32>, k: vec3<f32>, M: f32, mv: vec2<f32>) -> f32 {
-    var s = -pairVelocityLagrangian(r, a.u, mv, a.M * cFX, k);
+    let grav = gravOn();
+    var s = select(0.0, -pairVelocityLagrangian(r, a.u, mv, a.M * cFX, k), grav);
     let mu = 0.5 * (a.mu + x.mu);
     if ((uniforms.toggles0 & YUKAWA_BIT) != 0u && mu * mu * dot(r, r) < 36.0) {
         let gy = uniforms.yukawaCoupling;
         let ky = kernelYukawa(k, mu);
         s -= gy * a.m * ky.x + 0.5 * gy * a.nu * cGX * (ky.x * dot(a.u, mv) - ky.y * dot(r, a.u) * dot(r, mv));
-        let cp = cloudPair(k.x, mu, a.Mg + x.Mg);
-        s += gy * ((a.m * a.m * cFgX + 2.0 * M * a.Mg) * cp.uA.x - a.m * cp.f.x)
-           + (a.Mg * cFX + a.M * cFgX - 2.0 * a.M * cFX) * cloudQ(k.x, mu).x;
+        if (grav) {
+            let cp = cloudPair(k.x, mu, a.Mg + x.Mg);
+            s += gy * ((a.m * a.m * cFgX + 2.0 * M * a.Mg) * cp.uA.x - a.m * cp.f.x)
+               + (a.Mg * cFX + a.M * cFgX - 2.0 * a.M * cFX) * cloudQ(k.x, mu).x;
+        }
     }
     return s;
 }
@@ -332,6 +359,7 @@ fn closure(M: f32) -> vec2<f32> {
     x.u = v;
     x.V = v;
     let yukOn = (uniforms.toggles0 & YUKAWA_BIT) != 0u;
+    let grav = gravOn();
     let gy = uniforms.yukawaCoupling;
     // The merged body's static weight, its one-body part in the others' field, for ζ below
     let lamX = metricWeights(M, cQ, w, cPhiO, cPsiO, cDressed, cFX, M * (cFgX - cFX)).x;
@@ -353,10 +381,11 @@ fn closure(M: f32) -> vec2<f32> {
         let kK = kernel(length(rK), ro + cRK);
         let kD = kernel(length(rD), ro + cRD);
         let kN = kernel(length(rX), ro + R);
-        let dPhi = x.Mg * kN.x - cKb.Mg * kK.x - cDb.Mg * kD.x;
-        let dPsi = select(0.0, cQ * kN.x - cK.charge * kK.x - cD.charge * kD.x, cDressed);
-        dPhiX += ob.Mg * (kN.x - kK.x);
-        dPsiX += po.charge * (kN.x - kK.x);
+        // (without gravity no Φ or Ψ, and h is flat)
+        let dPhi = select(0.0, x.Mg * kN.x - cKb.Mg * kK.x - cDb.Mg * kD.x, grav);
+        let dPsi = select(0.0, cQ * kN.x - cK.charge * kK.x - cD.charge * kD.x, cDressed && grav);
+        dPhiX += select(0.0, ob.Mg * (kN.x - kK.x), grav);
+        dPsiX += select(0.0, po.charge * (kN.x - kK.x), grav);
         let here = ob.pot;
         let delta = ob.Mg - ob.M;
 
@@ -369,7 +398,7 @@ fn closure(M: f32) -> vec2<f32> {
         var rest = vec2(pot.pairsLambda, 0.0);
         if (cDressed) { rest.y = pot.kappa - metricWeights(ob.m, ob.q, ob.w, pot.phi, pot.psi, true, ob.F, delta).y; }
         g -= rest.x * dPhi + rest.y * dPsi;
-        gM -= (lamNew.x + rest.x) * cFgX * kN.x;
+        if (grav) { gM -= (lamNew.x + rest.x) * cFgX * kN.x; }
 
         // Under Yukawa its Y, Yv and Z move with the pair's bare masses, and H with them through
         // the weights Λ = ∂H/∂Y, Λv and Λ_Z, which carry everything its dressing reaches (its own
@@ -384,9 +413,11 @@ fn closure(M: f32) -> vec2<f32> {
             // Λ's ζ prices o's gravity's charge in its neighbours' Φ with their weights λ, the
             // pair's among them; after the merge the neighbour is the merged body, and where the
             // merge releases the pair's dressing the two differ at first order
-            let W = 2.0 * (pot.yukYMid + 0.5 * pot.yukZMid) - (pot.yukY + 0.5 * pot.yukZ);
-            let zetaShift = lamX * kN.x - cLamK * kK.x - cLamD * kD.x;
-            g -= ob.m * yukawaDressF(W).y * zetaShift * (dY.x + 0.5 * dY.z);
+            if (grav) {
+                let W = 2.0 * (pot.yukYMid + 0.5 * pot.yukZMid) - (pot.yukY + 0.5 * pot.yukZ);
+                let zetaShift = lamX * kN.x - cLamK * kK.x - cLamD * kD.x;
+                g -= ob.m * yukawaDressF(W).y * zetaShift * (dY.x + 0.5 * dY.z);
+            }
         }
 
         // Its pairs with the merging bodies, explicitly (the dipoles' aside, a far 1/r³)
@@ -395,6 +426,7 @@ fn closure(M: f32) -> vec2<f32> {
 
         // and their shared well, the new pair's background with o's potentials as they were
         // (o's own response rides on its weights)
+        if (!grav) { continue; }
         let xk = wellChi(ob.Mg, ob.q, cKb.Mg, cKb.q, here, cKb.pot, kK.x, cDressed).x;
         let xd = wellChi(ob.Mg, ob.q, cDb.Mg, cDb.q, here, cDb.pot, kD.x, cDressed).x;
         // (the background is each body's field from the rest: o's without the pair, X's without o)
@@ -414,6 +446,38 @@ fn closure(M: f32) -> vec2<f32> {
     let ns = cSnO.y / S;
     gM += ns * cFX * cFX / G - cFX + 0.5 * cFgX * phiX + (cFgX - cFX) * (ns - 1.0);
     return vec2(g, gM);
+}
+
+/** Darwin's field momentum between two charges, ½q_a q_b[K s + g3 r(r·s)], s = V_a + V_b, as
+    the ledger books it (compute-stats.wgsl). */
+fn darwinMomentum(qq: f32, r: vec2<f32>, k: vec3<f32>, s: vec2<f32>) -> vec2<f32> {
+    return 0.5 * qq * (k.x * s + k.y * r * dot(r, s));
+}
+
+/**
+ * The change in Darwin's field momentum if the pair became one body at X with velocity vX: the
+ * pair's own, and each other charge's with it. The ledger's momentum is the bodies' Σ m w and this
+ * field's, so the merged body's P' takes what the field gives up.
+ */
+fn darwinShift(vX: vec2<f32>) -> vec2<f32> {
+    if (!cDressed) { return vec2(0.0); }
+    let R = kernelRadius(cK.mass + cD.mass, cQ, cHoles);
+    let ro = separation(cK, cD);
+    var d = -darwinMomentum(cK.charge * cD.charge, ro, kernel(length(ro), cRK + cRD), cKb.V + cDb.V);
+    for (var o = 0u; o < uniforms.aliveCount; o++) {
+        if (o == cKi || o == cDi) { continue; }
+        let po = particleState[o];
+        if ((po.flags & FLAG_ALIVE) == 0u || (po.flags & FLAG_GHOST) != 0u || po.charge == 0.0) { continue; }
+        let ro2 = particleAux[o].radius;
+        let vo = vec2(derived[o].velX, derived[o].velY);
+        let rK = separation(cK, po);
+        let rD = separation(cD, po);
+        let rX = rK - cX;
+        d += darwinMomentum(po.charge * cQ, rX, kernel(length(rX), ro2 + R), vo + vX)
+           - darwinMomentum(po.charge * cK.charge, rK, kernel(length(rK), ro2 + cRK), vo + cKb.V)
+           - darwinMomentum(po.charge * cD.charge, rD, kernel(length(rD), ro2 + cRD), vo + cDb.V);
+    }
+    return d;
 }
 
 /** closure() with the merged spin's energy at angular momentum J. */
@@ -503,23 +567,28 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     capturePair(a, c, false);
 }
 
-/** Holes in contact (the collisions' pairs): each is inside the other's photon sphere's reach. */
+/** Pairs in contact under Relativity (the collisions' pairs): holes, each inside the other's
+    photon sphere's reach, and every other merge but annihilation, which the collisions took. */
 @compute @workgroup_size(64)
 fn captureContact(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = gid.x;
     if (i >= min(pairCount[0], arrayLength(&collisionPairs) / 2u)) { return; }
-    if (!captureOn() || (uniforms.toggles0 & BLACK_HOLE_BIT) == 0u) { return; }
+    if ((uniforms.toggles0 & RELATIVITY_BIT) == 0u) { return; }
     let a = collisionPairs[2u * i];
     let c = collisionPairs[2u * i + 1u];
     if (a == c || a >= uniforms.aliveCount || c >= uniforms.aliveCount) { return; }
-    if (!capturable(particleState[a]) || !capturable(particleState[c])) { return; }
+    let pa = particleState[a];
+    let pc = particleState[c];
+    if (!capturable(pa) || !capturable(pc)) { return; }
+    if ((uniforms.toggles0 & BLACK_HOLE_BIT) == 0u && ((pa.flags ^ pc.flags) & FLAG_ANTIMATTER) != 0u) { return; }
     if (!claimPair(a, c)) { return; }
     capturePair(a, c, true);
 }
 
 /**
- * Merge a and c (both claimed) into the heavier's slot, at the mass that closes H, or wait. At
- * contact M' may reach the pair's flat energy; past the floor, their rest masses (the header).
+ * Merge a and c (both claimed) into the heavier's slot, at the mass that closes H, with a flash
+ * for what it can't keep, or wait. Holes in contact may reach the pair's flat energy; other merges,
+ * their rest masses (the header).
  */
 fn capturePair(a: u32, c: u32, contact: bool) {
     // Only a claimant writes a body, so both are as they were when claimed
@@ -567,8 +636,8 @@ fn capturePair(a: u32, c: u32, contact: bool) {
        + INERTIA_K * cD.mass * pow(cD.mass, 2.0 / 3.0) * cD.angW;
     cP = cK.mass * wK + cD.mass * wD;
     cQ = cK.charge + cD.charge;
-    cPhiO = cKb.pot.x - cDb.Mg * kr.x;
-    cPsiO = select(0.0, cKb.pot.y - cD.charge * kr.x, cDressed);
+    cPhiO = select(0.0, cKb.pot.x - cDb.Mg * kr.x, gravOn());
+    cPsiO = select(0.0, cKb.pot.y - cD.charge * kr.x, cDressed && gravOn());
     cSnO = metricSN(cPhiO, cPsiO);
 
     // The merged body's dressing, from the others where it will be (its radius at the rest masses,
@@ -592,16 +661,17 @@ fn capturePair(a: u32, c: u32, contact: bool) {
     cGX = yukawaDressG(yX.y).x;
 
     // The pair's own terms in H: their energies less rest mass, their pair's terms, their spins
-    let chi = wellChi(cKb.Mg, cK.charge, cDb.Mg, cD.charge, cKb.pot, cDb.pot, kr.x, cDressed);
+    var chi = 0.0;
+    if (gravOn()) { chi = wellChi(cKb.Mg, cK.charge, cDb.Mg, cD.charge, cKb.pot, cDb.pot, kr.x, cDressed).x; }
     cOwn = metricEnergy(cK.mass, cK.charge, wK, cKb.pot.x, cKb.pot.y, cDressed, cKb.F, cKb.Mg - cKb.M)
          + metricEnergy(cD.mass, cD.charge, wD, cDb.pot.x, cDb.pot.y, cDressed, cDb.F, cDb.Mg - cDb.M)
-         + pairTerms(cKb, cDb, ro, kr, true) + chi.x * kr.x
+         + pairTerms(cKb, cDb, ro, kr, true) + chi * kr.x
          + spinEnergy(cK.mass, cK.angW, cHoles) + spinEnergy(cD.mass, cD.angW, cHoles);
 
-    // M' from half the rest masses up to their sum, or at contact the pair's flat energy
+    // M' from half the rest masses up to their sum, or for holes in contact the pair's flat energy
     let lo = 0.5 * rest;
     var hi = rest;
-    if (contact) { hi = max(rest, cK.mass * sqrt(1.0 + dot(wK, wK)) + cD.mass * sqrt(1.0 + dot(wD, wD))); }
+    if (contact && cHoles) { hi = max(rest, cK.mass * sqrt(1.0 + dot(wK, wK)) + cD.mass * sqrt(1.0 + dot(wD, wD))); }
 
     // ΔH grows with M (the merged body's energy) nearly everywhere, so where even the least mass
     // leaves it above zero no mass closes it, and the merge waits after one pass, not ten
@@ -643,6 +713,32 @@ fn capturePair(a: u32, c: u32, contact: bool) {
         return;
     }
 
+    // What the merged body can't keep leaves as a flash, isotropic in its frame: the flash's
+    // momentum comes out of P', and so does the change in Darwin's field momentum (darwinShift),
+    // and the flash's energy is what closes H at that P' (the header). Where the field's change
+    // leaves the merge short of energy, the mass pays, as in the closure above.
+    let vX = metricVelF(cP / M, cSnO, cFX);
+    let shift = darwinShift(vX);
+    var pFlash = vec2(0.0);
+    if (residual < 0.0) { pFlash = -residual * vX; }
+    let P0 = cP;
+    cP = P0 - pFlash - shift;
+    var r2 = closureWithSpin(M, J).x;
+    if (r2 > tol && M > lo) {
+        let m2 = solveMass(J, lo, M, M, rest);
+        M = m2.x;
+        r2 = m2.y;
+    }
+    var flashE = 0.0;
+    var flashP = vec2(0.0);
+    if (r2 < 0.0 && -r2 > length(pFlash) && -r2 < 1e30) {
+        flashE = -r2;
+        flashP = pFlash;
+    } else if (r2 < 0.0) {
+        cP = P0 - shift;
+        flashE = max(-closureWithSpin(M, J).x, 0.0);
+    }
+
     var keep = cK;
     var drop = cD;
     let newI = inertia(M);
@@ -660,7 +756,7 @@ fn capturePair(a: u32, c: u32, contact: bool) {
     keep.flags |= FLAG_WL_BREAK;
     // It keeps the pair's stored momentum, half a kick behind as theirs were: with the pair's net
     // force written below, the ledger's sync gives back the P' the closure priced
-    let pStored = cK.mass * vec2(cK.velWX, cK.velWY) + cD.mass * vec2(cD.velWX, cD.velWY);
+    let pStored = cK.mass * vec2(cK.velWX, cK.velWY) + cD.mass * vec2(cD.velWX, cD.velWY) + (cP - P0);
     keep.velWX = pStored.x / M;
     keep.velWY = pStored.y / M;
     keep.angW = newAngW;
@@ -673,6 +769,7 @@ fn capturePair(a: u32, c: u32, contact: bool) {
     dropAux.deathTime = uniforms.simTime;
     dropAux.deathMass = drop.mass;
     dropAux.deathAngVel = drop.angW / sqrt(1.0 + sr * sr);
+    dropAux.absorber = cKi + 1u;
     drop.mass = 0.0;
     drop.baseMass = 0.0;
     drop.flags = (drop.flags & ~FLAG_ALIVE) | FLAG_RETIRED | FLAG_ABSORBED;
@@ -701,4 +798,12 @@ fn capturePair(a: u32, c: u32, contact: bool) {
     particleAux[cKi] = keepAux;
     particleState[cDi] = drop;
     particleAux[cDi] = dropAux;
+
+    if (flashE > 0.0) {
+        let slot = atomicAdd(&mergeCounter, 1u);
+        if (slot < arrayLength(&mergeResults)) {
+            mergeResults[slot].p0 = vec4(keep.posX, keep.posY, flashE, f32(MERGE_FLASH));
+            mergeResults[slot].p1 = vec4(flashP, keepAux.radius, bitcast<f32>(keepAux.particleId));
+        }
+    }
 }

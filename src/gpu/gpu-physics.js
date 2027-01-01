@@ -24,7 +24,7 @@
  *  15. scalarFieldEvolve      (Phase 5 — deposit → [self-grav] → KDK → gradients)
  *  16. fieldMass, cacheDerived (the fields: m(φ, χ) at fixed momentum and spin)
  *  17-18. collisions          (Phase 3 — detect + resolve)
- *  19. fieldExcitations       (Phase 5 — merge KE → wave packets)
+ *  19. mergePhotons           (the collisions' and captures' photons: annihilation, flashes)
  *  20. shedExtremalCharge     (Phase 5 — black holes past the extremal limit shed leptons)
  *  21. quantumUpdate            (Phase 4 — photon/pion drift, absorption, decay)
  *  24. boundary
@@ -40,8 +40,8 @@
  *  conformal time (cosmology.js, expansion.wgsl).
  */
 import { PERF } from './gpu-profiler.js';
-import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, MERGE_RESULT_SIZE, ALLFORCES_SIZE } from './gpu-buffers.js';
-import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
+import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, ALLFORCES_SIZE } from './gpu-buffers.js';
+import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
 import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
 import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_PHOTON_RESERVE, GPU_PION_RESERVE, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, YUKAWA_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, holeRadius } from '../config.js';
@@ -87,9 +87,8 @@ const _nearModeWord = new Uint32Array(1); // the near buffer's mode word (near-t
 
 // One frame's readback (_encodeFrameReadback), byte offsets: the small counters, then the merge
 // results, the kugelblitz event and the free stack
-const RB_STEP_RATE = 0, RB_GHOSTS = 4, RB_MERGES = 8, RB_KB = 12, RB_FREE_TOP = 16;
-const RB_MERGE_RESULTS = 32;
-const RB_KB_EVENT = RB_MERGE_RESULTS + MAX_PARTICLES * MERGE_RESULT_SIZE;
+const RB_STEP_RATE = 0, RB_GHOSTS = 4, RB_KB = 12, RB_FREE_TOP = 16;
+const RB_KB_EVENT = 32;
 const RB_FREE_STACK = RB_KB_EVENT + 64;
 const RB_SIZE = RB_FREE_STACK + MAX_PARTICLES * 4;
 
@@ -105,7 +104,7 @@ const _colorUniformData = new Uint32Array(4);
 const _addParticleStateData = new ArrayBuffer(36);  // PARTICLE_STATE_SIZE
 const _addParticleStateF32 = new Float32Array(_addParticleStateData);
 const _addParticleStateU32 = new Uint32Array(_addParticleStateData);
-const _addParticleAuxData = new ArrayBuffer(20);     // PARTICLE_AUX_SIZE
+const _addParticleAuxData = new ArrayBuffer(24);     // PARTICLE_AUX_SIZE
 const _addParticleAuxF32 = new Float32Array(_addParticleAuxData);
 const _addParticleAuxU32 = new Uint32Array(_addParticleAuxData);
 // A new body's potentials: zero, so its first force predicts w by Newton (potentials.wgsl)
@@ -185,8 +184,6 @@ const _statsUniformI32 = new Int32Array(_statsUniformData);
 // FFT stage parameters: one 256-byte uniform record per butterfly stage, written once.
 // Stage index = (inverse ? 2·logN : 0) + axis·logN + s.
 
-// Pre-allocated field excitation event data (max 64 events × 4 floats)
-
 // Pre-allocated field vacuum data (reused across _initFieldToVacuum calls)
 
 // Pre-allocated Green's hat upload buffer
@@ -197,7 +194,7 @@ const _DS_MAX = GPU_MAX_PARTICLES;
 const _dsStateData  = new ArrayBuffer(_DS_MAX * 36);  // PARTICLE_STATE_SIZE = 36
 const _dsStateF32   = new Float32Array(_dsStateData);
 const _dsStateU32   = new Uint32Array(_dsStateData);
-const _dsAuxData    = new ArrayBuffer(_DS_MAX * 20);  // PARTICLE_AUX_SIZE = 20
+const _dsAuxData    = new ArrayBuffer(_DS_MAX * 24);  // PARTICLE_AUX_SIZE = 24
 const _dsAuxF32     = new Float32Array(_dsAuxData);
 const _dsAuxU32     = new Uint32Array(_dsAuxData);
 const _dsColorData  = new Uint32Array(_DS_MAX);        // 4 bytes each
@@ -319,7 +316,6 @@ export default class GPUPhysics {
         this._collisionBindGroups = null;
         this._mergePhotonPipeline = null;
         this._mergePhotonBindGroup = null;
-        this._pendingMergeEvents = [];
         this._pendingKugelblitzEvents = [];
 
         // Phase 3: Dead particle GC
@@ -374,7 +370,6 @@ export default class GPUPhysics {
         this._dilatonBuffers = null;
         this._atomicGrid = null;
         this._heatmapBuffers = null;
-        this._excitationBuffers = null;
         this._quantumDispatchArgs = null;
         this._higgsEnabled = false;
         this._dilatonEnabled = false;
@@ -402,7 +397,6 @@ export default class GPUPhysics {
         this._gravGrid = null;      // shared gravity grid (lazy, with the first field)
         this._gravBGs = null;
         this._metricPrimed = false; // metricPhiPrev holds a valid previous potential
-        this._fieldExcitation = null;
         this._heatmapPipelines = null;
         this._expansionPipeline = null;
         this._extremalPipeline = null;
@@ -414,7 +408,6 @@ export default class GPUPhysics {
         this._fieldForcesBGs = null;
         this._fieldParticleGravBG = null;
         this._fieldParticleGravGrid = null; // the gravity grid _fieldParticleGravBG was built on
-        this._fieldExcitationBGs = {};
         this._heatmapBGs = null;
         this._heatmapBlurBGs = {};
         this._expansionBG = null;
@@ -1036,7 +1029,7 @@ export default class GPUPhysics {
         this._bg_capture1 = bg('capture_g1', p2.capture.bindGroupLayouts[1],
             [b.particleState, b.particleAux, b.potentials, b.collisionClaims, b.allForces, b.derived]);
         this._bg_capture2 = bg('capture_g2', p2.capture.bindGroupLayouts[2],
-            [b.collisionPairBuffer, b.collisionPairCounter]);
+            [b.collisionPairBuffer, b.collisionPairCounter, b.mergeResultBuffer, b.mergeResultCounter]);
 
         // pairForce: 4 bind groups (packed structs)
         this._bg_pairForce0 = bg('pairForce_g0', p2.pairForce.bindGroupLayouts[0],
@@ -1813,9 +1806,9 @@ export default class GPUPhysics {
         const isMerge  = this._collisionMode === COL_MERGE;
         const isBounce = this._collisionMode === COL_BOUNCE;
 
-        // Reset pair counter (and merge counter for merge mode)
+        // Reset the pair counter and the claims (the events' counter is the substep's, cleared
+        // before the floor's captures)
         encoder.clearBuffer(b.collisionPairCounter, 0, 4);
-        if (isMerge) encoder.clearBuffer(b.mergeResultCounter, 0, 4);
         encoder.clearBuffer(b.collisionClaims, 0, this.aliveCount * 4);
 
         // ── Detection phase (always tree-accelerated) ──
@@ -1841,9 +1834,9 @@ export default class GPUPhysics {
             passResolve.dispatchWorkgroups(resolveWG);
             passResolve.end();
 
-            // Holes in contact under Relativity with Gravity: capture, which closes the pair's
+            // Under Relativity every merge but annihilation is capture's, which closes the pair's
             // energy in the others' field (capture.wgsl captureContact; resolveCollisions leaves them)
-            if (this._blackHoleEnabled && this._relativityEnabled && this._gravityEnabled) {
+            if (this._relativityEnabled) {
                 const passContact = encoder.beginComputePass({ label: 'captureContact' });
                 passContact.setPipeline(this._phase2.capture.captureContact);
                 passContact.setBindGroup(0, this._bg_capture0);
@@ -1851,14 +1844,6 @@ export default class GPUPhysics {
                 passContact.setBindGroup(2, this._bg_capture2);
                 passContact.dispatchWorkgroups(resolveWG);
                 passContact.end();
-            }
-
-            if (this._mergePhotonPipeline && this._mergePhotonBindGroup) {
-                const passPhotons = encoder.beginComputePass({ label: 'mergePhotons' });
-                passPhotons.setPipeline(this._mergePhotonPipeline);
-                passPhotons.setBindGroup(0, this._mergePhotonBindGroup);
-                passPhotons.dispatchWorkgroups(resolveWG);
-                passPhotons.end();
             }
         } else if (isBounce) {
             const passResolve = encoder.beginComputePass({ label: 'resolveBouncePairwise' });
@@ -1869,6 +1854,18 @@ export default class GPUPhysics {
             passResolve.dispatchWorkgroups(resolveWG);
             passResolve.end();
         }
+    }
+
+    /** The photons of the substep's events: annihilations and merges' flashes (merge-photons.wgsl). */
+    _dispatchMergePhotons(encoder) {
+        if (this.aliveCount === 0 || !this._mergePhotonPipeline || !this._mergePhotonBindGroup) return;
+        const merging = this._collisionMode === COL_MERGE;
+        if (!merging && !(this._relativityEnabled && this._gravityEnabled)) return;
+        const pass = encoder.beginComputePass({ label: 'mergePhotons' });
+        pass.setPipeline(this._mergePhotonPipeline);
+        pass.setBindGroup(0, this._mergePhotonBindGroup);
+        pass.dispatchWorkgroups(Math.ceil(this.buffers.maxParticles / 64));
+        pass.end();
     }
 
     consumeKugelblitzEvents() {
@@ -2022,6 +2019,7 @@ export default class GPUPhysics {
         _addParticleAuxF32[2] = 3.4028235e38;     // deathTime (not dead)
         _addParticleAuxF32[3] = 0;            // deathMass
         _addParticleAuxF32[4] = 0;            // deathAngVel
+        _addParticleAuxU32[5] = 0;            // absorber
         this.device.queue.writeBuffer(this.buffers.particleAux, idx * PARTICLE_AUX_SIZE, _addParticleAuxData);
         this.device.queue.writeBuffer(this.buffers.potentials, idx * POTENTIALS_WORDS * 4, _zeroPotentials);
 
@@ -2371,7 +2369,7 @@ export default class GPUPhysics {
         const wgslConstants = buildWGSLConstants();
 
         // Initialize all Phase 5 pipelines in parallel
-        const [deposit, evolve, forces, particleGrav, selfGrav, fft, excitation, heatmap, expansion, extremal, quantumDispatchArgs] =
+        const [deposit, evolve, forces, particleGrav, selfGrav, fft, heatmap, expansion, extremal, quantumDispatchArgs] =
             await Promise.all([
                 createFieldDepositPipelines(this.device, wgslConstants),
                 createFieldEvolvePipelines(this.device, wgslConstants),
@@ -2379,7 +2377,6 @@ export default class GPUPhysics {
                 createFieldParticleGravPipeline(this.device, wgslConstants),
                 createFieldGravityPipelines(this.device, wgslConstants),
                 createFFTPipelines(this.device, wgslConstants),
-                createFieldExcitationPipeline(this.device, wgslConstants),
                 createHeatmapPipelines(this.device, wgslConstants),
                 createExpansionPipeline(this.device, wgslConstants),
                 createExtremalPipeline(this.device, wgslConstants),
@@ -2392,7 +2389,6 @@ export default class GPUPhysics {
         this._fieldParticleGrav = particleGrav;
         this._fieldGravity = selfGrav;
         this._fftPipelines = fft;
-        this._fieldExcitation = excitation;
         this._heatmapPipelines = heatmap;
         this._expansionPipeline = expansion;
         this._extremalPipeline = extremal;
@@ -3013,7 +3009,7 @@ export default class GPUPhysics {
      * The frame's readback, copied at the end of its last encoder into a free slot of a small
      * ring (null when all are still mapped, and then the free stack stays on the GPU for the
      * next frame): the largest acceleration and the ghost count for the next frame's sizing,
-     * the merge and kugelblitz events, and the free stack, which the same encoder then clears,
+     * the kugelblitz events, and the free stack, which the same encoder then clears,
      * so each freed slot reaches the host once.
      */
     _encodeFrameReadback(encoder) {
@@ -3022,18 +3018,12 @@ export default class GPUPhysics {
         slot.busy = true;
         slot.gen = this._resetGen;
         slot.rateGen = this._rateGen;
-        // Merge events go only to the fields' excitation (gpu-fields.js), so they are read only
-        // while it can consume them, and only after a frame whose collision pass reset the counter
-        slot.merges = this._collisionMode === COL_MERGE && this.aliveCount > 0 &&
-            !!this._fieldExcitation && (this._higgsEnabled || this._dilatonEnabled);
         slot.kugelblitz = this._dispatchPlan.kugelblitzReadback;
         const b = this.buffers, dst = slot.buf, max = b.maxParticles;
         // The step's rate since the last readback, then cleared, so no step's goes unread
         encoder.copyBufferToBuffer(b.stepRateBuffer, 0, dst, RB_STEP_RATE, 4);
         encoder.clearBuffer(b.stepRateBuffer, 0, 4);
         encoder.copyBufferToBuffer(b.ghostCounter, 0, dst, RB_GHOSTS, 4);
-        encoder.copyBufferToBuffer(b.mergeResultCounter, 0, dst, RB_MERGES, 4);
-        encoder.copyBufferToBuffer(b.mergeResultBuffer, 0, dst, RB_MERGE_RESULTS, max * MERGE_RESULT_SIZE);
         if (slot.kugelblitz) {
             encoder.copyBufferToBuffer(this._kbBuffers.counter, 0, dst, RB_KB, 4);
             encoder.copyBufferToBuffer(this._kbBuffers.events, 0, dst, RB_KB_EVENT, 48);
@@ -3060,18 +3050,6 @@ export default class GPUPhysics {
         // The counter keeps counting past the ghost slots (ghost-gen drops the overflow), and a
         // copy sized by it would invalidate every substep's command buffer
         this._ghostCount = this.boundaryMode === BOUND_LOOP ? Math.min(u[RB_GHOSTS / 4], MAX_PARTICLES) : 0;
-        if (slot.merges) {
-            const n = Math.min(u[RB_MERGES / 4], this.buffers.maxParticles);
-            for (let i = 0; i < n; i++) {
-                // Two vec4s: { x, y, energy, type } and { px, py, _, _ }
-                const k = RB_MERGE_RESULTS / 4 + i * (MERGE_RESULT_SIZE / 4);
-                this._pendingMergeEvents.push({
-                    x: f[k], y: f[k + 1], energy: f[k + 2],
-                    type: f[k + 3] < 0.5 ? 'annihilation' : 'merge',
-                    px: f[k + 4], py: f[k + 5],
-                });
-            }
-        }
         if (slot.kugelblitz && u[RB_KB / 4] > 0) {
             const k = RB_KB_EVENT / 4;
             this._pendingKugelblitzEvents.push({
@@ -3149,6 +3127,8 @@ export default class GPUPhysics {
         // their φ̇ carried with it, and the Φ_F the bodies feel next (gpu-fields.js)
         this._dispatchFieldGravity(encoder);
 
+        // The substep's events (annihilations, flashes), for their photons after the collisions
+        if (bodies) encoder.clearBuffer(this.buffers.mergeResultCounter, 0, 4);
         // Capture past the metric’s floor (Relativity with Gravity), from the potentials
         // the drift read, before the collisions so a captured body is gone when they look
         if (bodies && this._relativityEnabled && this._gravityEnabled) {
@@ -3165,8 +3145,8 @@ export default class GPUPhysics {
         // Pass 17-18: collision detection + resolution
         this._dispatchCollisions(encoder);
 
-        // Pass 19: field excitations from merge events
-        this._dispatchFieldExcitations(encoder);
+        // Pass 19: their photons, and the floor captures' flashes
+        this._dispatchMergePhotons(encoder);
 
         // Pass 20: extremal charge shedding
         this._dispatchExtremal(encoder);
@@ -3570,12 +3550,13 @@ export default class GPUPhysics {
             _dsStateU32[sBase + 8] = flagBits;
 
             // Pack ParticleAux (5 × 4 bytes = 20)
-            const aBase = idx * 5;
+            const aBase = idx * 6;
             _dsAuxF32[aBase + 0] = Math.cbrt(m);  // radius
             _dsAuxU32[aBase + 1] = idx;            // particleId
             _dsAuxF32[aBase + 2] = 3.4028235e38;  // deathTime = FLT_MAX (alive)
             _dsAuxF32[aBase + 3] = 0;              // deathMass
             _dsAuxF32[aBase + 4] = 0;              // deathAngVel
+            _dsAuxU32[aBase + 5] = 0;              // absorber
 
             // Pack color (1 u32)
             _dsColorData[idx] = _DEFAULT_SLATE_ABGR; // default slate (update-colors will refresh)
@@ -3685,7 +3666,6 @@ export default class GPUPhysics {
         this._heatmapFrame = 0;
         this.heatmapReadback = null;
         this._heatmapCopyMeta = null;
-        this._pendingMergeEvents = [];
         this._pendingKugelblitzEvents = [];
         this._cpuFreeSlots = [];
         this.prescribed.clear();
@@ -4091,8 +4071,6 @@ export default class GPUPhysics {
         _d(this._heatmapUniformBuffer);
         _d(this._heatmapStaging);
 
-        // Excitation
-        _dObj(this._excitationBuffers);
         _d(this._quantumDispatchArgs);
 
         // Expansion
@@ -4124,7 +4102,6 @@ export default class GPUPhysics {
         this._gravBGs = null;
         this._atomicGrid = null;
         this._heatmapBuffers = null;
-        this._excitationBuffers = null;
         this._extremalBGs = null;
         this._quantumDispatchArgs = null;
         this._quantumDispatchArgsBG = null;

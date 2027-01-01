@@ -20,6 +20,7 @@ struct ParticleAux {
     deathTime: f32,
     deathMass: f32,
     deathAngVel: f32,
+    absorber: u32,      // the slot + 1 of the body a merge took it into, 0 otherwise (pair-force.wgsl)
 };
 
 // Derived per-particle state computed by cache-derived (32 bytes per particle).

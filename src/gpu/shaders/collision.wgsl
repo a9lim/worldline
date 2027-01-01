@@ -9,13 +9,13 @@
 const NONE: i32 = -1;
 const MAX_STACK: u32 = 48u;
 
-// Merge event types
+// Merge event types (merge-photons.wgsl)
 const MERGE_ANNIHILATION: u32 = 0u;
-const MERGE_INELASTIC: u32 = 1u;
+const MERGE_FLASH: u32 = 1u;
 
 struct MergeResult {
     p0: vec4<f32>, // x, y, energy, type
-    p1: vec4<f32>, // px, py, pad, pad
+    p1: vec4<f32>, // px, py, and for a flash the merged body's radius and id (bitcast)
 };
 
 // Struct definitions (ParticleState, ParticleAux, AllForces, SimUniforms) and
@@ -143,12 +143,69 @@ fn detectCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // ─── resolveCollisions ───
-// One thread per detected pair. Resolves merge or annihilation.
-// Uses atomicExchange on flags to prevent double-merging.
+// One thread per detected pair: annihilation, or without Relativity a merge. Under Relativity every
+// merge is capture's (capture.wgsl captureContact, after this pass), which closes the pair's energy
+// in the others' field as the ledger books it there; annihilation stays here in every regime.
+// Claims are atomic, so a body merges once a pass.
+//
+// A merge without Relativity closes the ledger's energy (compute-stats.wgsl): the rest masses, the
+// kinetic and spin energies, the pair's bond with its dipoles, and the pair's static bonds with
+// every other body (gravity's, Coulomb's, Yukawa's; the dipoles' with the others, a far 1/r³, aside).
+// The merged body keeps the pair's momentum, at their centre of mass. What it can't keep, the kinetic
+// energy the merge stops and the bond it releases, leaves it as a flash of photons with no momentum
+// (merge-photons.wgsl); where the pair was bound deeper than it moved, the merged body is lighter by
+// the difference, down to half the rest masses, and the spin it takes comes out of that mass, as in
+// capture.wgsl.
 
 fn particleKE(ps: ParticleState) -> f32 {
     let wSq = ps.velWX * ps.velWX + ps.velWY * ps.velWY;
     return wSq / (sqrt(1.0 + wSq) + 1.0) * ps.mass;
+}
+
+// A merge's flash: the photons' energy and momentum, and the merged body's radius and id
+fn writeFlash(x: f32, y: f32, e: f32, p: vec2<f32>, radius: f32, id: u32) {
+    if (!(e > 0.0) || e > 1e30) { return; }
+    let slot = atomicAdd(&mergeCounter, 1u);
+    if (slot >= arrayLength(&mergeResults)) { return; }
+    mergeResults[slot].p0 = vec4<f32>(x, y, e, f32(MERGE_FLASH));
+    mergeResults[slot].p1 = vec4<f32>(p, radius, bitcast<f32>(id));
+}
+
+/** The ledger's static bond between two bodies without Relativity (compute-stats.wgsl statsPE),
+    the dipoles' aside: gravity's, Coulomb's and Yukawa's. */
+fn newtonBond(ma: f32, qa: f32, mua: f32, mb: f32, qb: f32, mub: f32, r: vec2<f32>, h: f32) -> f32 {
+    let t = uniforms.toggles0;
+    let d = length(r);
+    let kr = kernel(d, h);
+    var e = 0.0;
+    if ((t & GRAVITY_BIT) != 0u) { e -= ma * mb * kr.x; }
+    if ((t & COULOMB_BIT) != 0u) { e += qa * qb * kr.x; }
+    let mu = 0.5 * (mua + mub);
+    if ((t & YUKAWA_BIT) != 0u && mu * d < 6.0) { e -= uniforms.yukawaCoupling * ma * mb * kernelYukawa(kr, mu).x; }
+    return e;
+}
+
+fn bodyMu(p: ParticleState) -> f32 {
+    return yukawaMuOf(p.mass, p.baseMass, uniforms.yukawaMu, (uniforms.toggles0 & HIGGS_BIT) != 0u);
+}
+
+/** The merged body's energy less the pair's, without Relativity, at mass M and angular momentum J:
+    e0 the pair's kinetic, spin and bond energies, P²/2 and A, B its bond per unit mass and charge. */
+fn newtonShortfall(M: f32, J: f32, rest: f32, e0: f32, pSq2: f32, A: f32, B: f32) -> f32 {
+    let I = INERTIA_K * M * pow(M, 2.0 / 3.0);
+    return (M - rest) + pSq2 / M + select(0.0, 0.5 * J * J / I, I > EPSILON) + M * A + B - e0;
+}
+
+/** The mass in [lo, hi] where newtonShortfall(·, J) changes sign (it does between the ends), by bisection. */
+fn newtonMass(J: f32, lo: f32, hi: f32, rest: f32, e0: f32, pSq2: f32, A: f32, B: f32) -> f32 {
+    var a = lo;
+    var b = hi;
+    let fa = newtonShortfall(a, J, rest, e0, pSq2, A, B);
+    for (var it = 0; it < 32; it++) {
+        let m = 0.5 * (a + b);
+        if ((newtonShortfall(m, J, rest, e0, pSq2, A, B) > 0.0) == (fa > 0.0)) { a = m; } else { b = m; }
+    }
+    return 0.5 * (a + b);
 }
 
 @compute @workgroup_size(64)
@@ -160,133 +217,43 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx1 = collisionPairs[pairIdx * 2u];
     let idx2 = collisionPairs[pairIdx * 2u + 1u];
 
-    // Read both particles
     var ps1 = particleState[idx1];
     var ps2 = particleState[idx2];
 
-    // Check both particles are still alive (another pair may have consumed one).
-    // Race condition guard: use <= to catch partially-consumed particles from
-    // concurrent merge threads modifying the same particle.
+    // Another pair may have consumed one (a partly consumed body reads as light)
     if ((ps1.flags & FLAG_ALIVE) == 0u || (ps2.flags & FLAG_ALIVE) == 0u) { return; }
     // Bodies pass through a prescribed one: it neither collides, merges nor is captured
     if (((ps1.flags | ps2.flags) & FLAG_PRESCRIBED) != 0u) { return; }
     if (ps1.mass <= EPSILON || ps2.mass <= EPSILON) { return; }
-    // Under Relativity with Gravity holes in contact are captured (capture.wgsl captureContact,
-    // after this pass), at the mass that closes the pair's energy in the others' field
-    let capNeed = GRAVITY_BIT | RELATIVITY_BIT | BLACK_HOLE_BIT;
-    if ((uniforms.toggles0 & capNeed) == capNeed) { return; }
 
-    // Atomic claim: prevent concurrent merge of same particle by multiple pairs.
+    let relOn = (uniforms.toggles0 & RELATIVITY_BIT) != 0u;
+    let bhOn = (uniforms.toggles0 & BLACK_HOLE_BIT) != 0u;   // holes have no hair, and need Relativity
+    let annihilate = !bhOn && ((ps1.flags ^ ps2.flags) & FLAG_ANTIMATTER) != 0u;
+    if (relOn && !annihilate) { return; }
+
     let claim1 = atomicExchange(&collisionClaims[idx1], 1u);
     let claim2 = atomicExchange(&collisionClaims[idx2], 1u);
     if (claim1 != 0u || claim2 != 0u) {
-        // Release any claim we took (so particle can be merged next frame)
+        // Release any claim taken, so the body can merge next substep
         if (claim1 == 0u) { atomicStore(&collisionClaims[idx1], 0u); }
         if (claim2 == 0u) { atomicStore(&collisionClaims[idx2], 0u); }
         return;
     }
 
-    let isAntimatter1 = (ps1.flags & FLAG_ANTIMATTER) != 0u;
-    let isAntimatter2 = (ps2.flags & FLAG_ANTIMATTER) != 0u;
-
     var aux1 = particleAux[idx1];
     var aux2 = particleAux[idx2];
 
-    let relOn = (uniforms.toggles0 & 32u) != 0u; // RELATIVITY_BIT
-
     // Minimum-image displacement from p1 to p2 (handles all topologies).
-    let boundLoop = uniforms.boundaryMode == BOUND_LOOP;
     var dx12 = ps2.posX - ps1.posX;
     var dy12 = ps2.posY - ps1.posY;
-    if (boundLoop) {
+    if (uniforms.boundaryMode == BOUND_LOOP) {
         let mi = fullMinImageP(ps1.posX, ps1.posY, ps2.posX, ps2.posY,
                                  uniforms.domainW, uniforms.domainH, uniforms.topologyMode);
         dx12 = mi.x;
         dy12 = mi.y;
     }
 
-    let bhOn = (uniforms.toggles0 & BLACK_HOLE_BIT) != 0u;
-    if (bhOn) {
-        let distSq = dx12 * dx12 + dy12 * dy12;
-        let r1Sq = aux1.radius * aux1.radius;
-        let r2Sq = aux2.radius * aux2.radius;
-        let p1Captures = distSq < r1Sq;
-        let p2Captures = distSq < r2Sq;
-        if (p1Captures || p2Captures) {
-            var capIdx = idx1;
-            var vicIdx = idx2;
-            var cap = ps1;
-            var vic = ps2;
-            var capAux = aux1;
-            var vicAux = aux2;
-            var vicDx = dx12;
-            var vicDy = dy12;
-            if (p2Captures && (!p1Captures || ps2.mass > ps1.mass)) {
-                capIdx = idx2;
-                vicIdx = idx1;
-                cap = ps2;
-                vic = ps1;
-                capAux = aux2;
-                vicAux = aux1;
-                vicDx = -dx12;
-                vicDy = -dy12;
-            }
-
-            let eCap = cap.mass * sqrt(1.0 + cap.velWX * cap.velWX + cap.velWY * cap.velWY);
-            let eVic = vic.mass * sqrt(1.0 + vic.velWX * vic.velWX + vic.velWY * vic.velWY);
-            let pxTot = cap.mass * cap.velWX + vic.mass * vic.velWX;
-            let pyTot = cap.mass * cap.velWY + vic.mass * vic.velWY;
-            let eTot = eCap + eVic;
-            let mSq = eTot * eTot - pxTot * pxTot - pyTot * pyTot;
-            if (mSq > EPSILON) {
-                let newMass = sqrt(mSq);
-                let newWx = pxTot / newMass;
-                let newWy = pyTot / newMass;
-                let capBodyRSq = pow(cap.mass, 2.0 / 3.0);
-                let vicBodyRSq = pow(vic.mass, 2.0 / 3.0);
-                let lOrb = vicDx * (vic.mass * vic.velWY) - vicDy * (vic.mass * vic.velWX);
-                let lSpin = INERTIA_K * cap.mass * capBodyRSq * cap.angW
-                           + INERTIA_K * vic.mass * vicBodyRSq * vic.angW;
-                let newBodyR = pow(newMass, 1.0 / 3.0);
-                let newBodyRSq = newBodyR * newBodyR;
-                let newI = INERTIA_K * newMass * newBodyRSq;
-                let newAngW = select(0.0, (lOrb + lSpin) / newI, newI > EPSILON);
-
-                let vicMass = vic.mass;
-                let vicBodyR = pow(max(vicMass, EPSILON), 1.0 / 3.0);
-                let vicSr = vic.angW * vicBodyR;
-                vicAux.deathTime = uniforms.simTime;
-                vicAux.deathMass = vicMass;
-                vicAux.deathAngVel = select(vic.angW, vic.angW / sqrt(1.0 + vicSr * vicSr), relOn);
-
-                // The hole stays where the capturer was, so its m/baseMass is the Higgs's mass ratio
-                // there, and keeping it keeps the next substep's m(φ) from undoing the invariant mass
-                cap.baseMass = newMass * cap.baseMass / max(cap.mass, EPSILON);
-                cap.mass = newMass;
-                cap.charge += vic.charge;
-                // Under the dilaton the charge is in the mass (q²(e^{−gχ} − 1)): the mass pass keeps
-                // this mass and takes baseMass from the fields (field-forces.wgsl fieldMass)
-                if ((uniforms.toggles0 & DILATON_BIT) != 0u) { cap.flags |= FLAG_REBASE; }
-                cap.velWX = newWx;
-                cap.velWY = newWy;
-                cap.angW = newAngW;
-                cap.flags = (cap.flags | FLAG_ALIVE) & (0xffffffffu ^ FLAG_ANTIMATTER);
-                capAux.radius = holeRadius(newMass, cap.charge);
-
-                vic.mass = 0.0;
-                vic.baseMass = 0.0;
-                vic.flags = (vic.flags & ~FLAG_ALIVE) | FLAG_RETIRED | FLAG_ABSORBED;
-
-                particleState[capIdx] = cap;
-                particleAux[capIdx] = capAux;
-                particleState[vicIdx] = vic;
-                particleAux[vicIdx] = vicAux;
-            }
-            return;
-        }
-    }
-
-    if (isAntimatter1 != isAntimatter2) {
+    if (annihilate) {
         // Annihilation: matter + antimatter -> energy
         let annihilated = min(ps1.mass, ps2.mass);
         // Use minimum-image midpoint: p1 + dx12 * 0.5
@@ -299,10 +266,12 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
         let annPx = (ps1.velWX + ps2.velWX) * annihilated;
         let annPy = (ps1.velWY + ps2.velWY) * annihilated;
 
-        // Store event for photon emission and field-excitation readback.
+        // The event, for its photons (merge-photons.wgsl)
         let slot = atomicAdd(&mergeCounter, 1u);
-        mergeResults[slot].p0 = vec4<f32>(cx, cy, 2.0 * annihilated + keAnn, f32(MERGE_ANNIHILATION));
-        mergeResults[slot].p1 = vec4<f32>(annPx, annPy, 0.0, 0.0);
+        if (slot < arrayLength(&mergeResults)) {
+            mergeResults[slot].p0 = vec4<f32>(cx, cy, 2.0 * annihilated + keAnn, f32(MERGE_ANNIHILATION));
+            mergeResults[slot].p1 = vec4<f32>(annPx, annPy, 0.0, 0.0);
+        }
 
         ps1.mass -= annihilated;
         ps2.mass -= annihilated;
@@ -338,104 +307,157 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
         particleState[idx2] = ps2;
         particleAux[idx1] = aux1;
         particleAux[idx2] = aux2;
-    } else {
-        // Inelastic merge: both particles die, and the new particle takes the heavier
-        // parent's slot, so it keeps that parent's clock (τ, spoke angle θ)
-        let keBefore = particleKE(ps1) + particleKE(ps2);
-
-        let totalMass = ps1.mass + ps2.mass;
-        // Guard against zero total mass (shouldn't happen, but protects against concurrent races)
-        if (totalMass <= EPSILON) { return; }
-        let invTotalMass = 1.0 / totalMass;
-        let newWx = (ps1.mass * ps1.velWX + ps2.mass * ps2.velWX) * invTotalMass;
-        let newWy = (ps1.mass * ps1.velWY + ps2.mass * ps2.velWY) * invTotalMass;
-        // Use minimum-image displacement: newPos = p1 + dx12 * (m2 / totalMass)
-        let newX = ps1.posX + dx12 * (ps2.mass * invTotalMass);
-        let newY = ps1.posY + dy12 * (ps2.mass * invTotalMass);
-
-        // Angular momentum conservation — arms relative to new CoM, using minimum-image positions.
-        // p2_miPos = p1 + dx12 (minimum-image position of p2 relative to p1's frame)
-        let p2miX = ps1.posX + dx12;
-        let p2miY = ps1.posY + dy12;
-        let dx1 = ps1.posX - newX;
-        let dy1 = ps1.posY - newY;
-        let dx2 = p2miX - newX;
-        let dy2 = p2miY - newY;
-        let Lorb = dx1 * (ps1.mass * ps1.velWY) - dy1 * (ps1.mass * ps1.velWX)
-                 + dx2 * (ps2.mass * ps2.velWY) - dy2 * (ps2.mass * ps2.velWX);
-        let bodyR1Sq = pow(ps1.mass, 2.0 / 3.0);
-        let bodyR2Sq = pow(ps2.mass, 2.0 / 3.0);
-        let Lspin = INERTIA_K * ps1.mass * bodyR1Sq * ps1.angW
-                   + INERTIA_K * ps2.mass * bodyR2Sq * ps2.angW;
-
-        let keep2 = ps2.mass > ps1.mass;
-        let keepIdx = select(idx1, idx2, keep2);
-        let dropIdx = select(idx2, idx1, keep2);
-        var dropPs = ps2;
-        var dropAux = aux2;
-        var keepAux = aux1;
-        if (keep2) { dropPs = ps1; dropAux = aux1; keepAux = aux2; }
-
-        // Retire the lighter parent — save death metadata before zeroing mass
-        dropAux.deathTime = uniforms.simTime;
-        dropAux.deathMass = dropPs.mass;
-        let dropBodyR = pow(max(dropPs.mass, EPSILON), 1.0 / 3.0);
-        let srDrop = dropPs.angW * dropBodyR;
-        dropAux.deathAngVel = select(dropPs.angW, dropPs.angW / sqrt(1.0 + srDrop * srDrop), relOn);
-
-        // Write the merged particle to the kept slot (fresh identity, both parents die)
-        let newRadius = pow(totalMass, 1.0 / 3.0);
-        let newI = INERTIA_K * totalMass * newRadius * newRadius;
-        var newAngW = 0.0;
-        if (newI > EPSILON) {
-            newAngW = (Lorb + Lspin) / newI;
-        }
-
-        var newPs: ParticleState;
-        newPs.posX = newX;
-        newPs.posY = newY;
-        newPs.velWX = newWx;
-        newPs.velWY = newWy;
-        newPs.mass = totalMass;
-        newPs.charge = ps1.charge + ps2.charge;
-        newPs.angW = newAngW;
-        // Under the Higgs the merged body sits at the centre of mass, where its mass ratio m/baseMass
-        // is φ's there: until the next mass pass sets it (FLAG_REBASE), the parents' mean ratio.
-        // Under the dilaton its baseMass waits on the pass the same way
-        let higgsOn = (uniforms.toggles0 & (HIGGS_BIT | DILATON_BIT)) != 0u;
-        newPs.baseMass = ps1.baseMass + ps2.baseMass;
-        if (higgsOn) { newPs.baseMass = totalMass * newPs.baseMass / max(ps1.mass + ps2.mass, EPSILON); }
-        // Preserve antimatter flag from p1 unless BH mode (no hair). The kept slot's world line
-        // carries on through the merge; FLAG_WL_BREAK has worldline.wgsl record the jump.
-        let amFlag = select(ps1.flags & FLAG_ANTIMATTER, 0u, bhOn);
-        newPs.flags = FLAG_ALIVE | FLAG_WL_BREAK | amFlag | select(0u, FLAG_REBASE, higgsOn);
-
-        // Fresh aux for new particle (unique ID, clean death state)
-        keepAux.radius = select(newRadius, holeRadius(totalMass, newPs.charge), bhOn);
-        keepAux.particleId = 0x80000000u | (uniforms.frameCount * MAX_PARTICLES + keepIdx);
-        keepAux.deathTime = 1e38; // sentinel > 1e30 threshold — alive
-        keepAux.deathMass = 0.0;
-        keepAux.deathAngVel = 0.0;
-
-        // Retire the lighter parent
-        dropPs.mass = 0.0;
-        dropPs.baseMass = 0.0;
-        dropPs.flags = (dropPs.flags & ~FLAG_ALIVE) | FLAG_RETIRED | FLAG_ABSORBED;
-
-        particleState[keepIdx] = newPs;
-        particleState[dropIdx] = dropPs;
-        particleAux[keepIdx] = keepAux;
-        particleAux[dropIdx] = dropAux;
-
-        // Compute KE lost for field excitation
-        let keAfter = particleKE(newPs);
-        let keLost = max(0.0, keBefore - keAfter);
-        if (keLost > 0.0) {
-            let slot = atomicAdd(&mergeCounter, 1u);
-            mergeResults[slot].p0 = vec4<f32>(newX, newY, keLost, f32(MERGE_INELASTIC));
-            mergeResults[slot].p1 = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-        }
+        return;
     }
+
+    // ── A merge without Relativity (the header) ──
+    // The velocities level with the positions, as the ledger takes them (half the last kick)
+    let f1 = allForces[idx1].totalForce;
+    let f2 = allForces[idx2].totalForce;
+    let w1 = vec2(ps1.velWX, ps1.velWY);
+    let w2 = vec2(ps2.velWX, ps2.velWY);
+    let s1 = w1 + f1 * (0.5 * uniforms.dt / ps1.mass);
+    let s2 = w2 + f2 * (0.5 * uniforms.dt / ps2.mass);
+    let rest = ps1.mass + ps2.mass;
+    let invRest = 1.0 / rest;
+    let pSync = ps1.mass * s1 + ps2.mass * s2;
+    let r12 = vec2(dx12, dy12);
+    let toX = r12 * (ps2.mass * invRest);                  // the centre of mass, from body 1
+    let newX = ps1.posX + toX.x;
+    let newY = ps1.posY + toX.y;
+    let Q = ps1.charge + ps2.charge;
+
+    // Angular momentum about the centre of mass: the orbit and both spins
+    let a1 = -toX;
+    let a2 = r12 - toX;
+    let bodyR1Sq = pow(ps1.mass, 2.0 / 3.0);
+    let bodyR2Sq = pow(ps2.mass, 2.0 / 3.0);
+    let L = a1.x * (ps1.mass * s1.y) - a1.y * (ps1.mass * s1.x)
+          + a2.x * (ps2.mass * s2.y) - a2.y * (ps2.mass * s2.x)
+          + INERTIA_K * ps1.mass * bodyR1Sq * ps1.angW
+          + INERTIA_K * ps2.mass * bodyR2Sq * ps2.angW;
+
+    // The pair's energies beyond their rest masses: kinetic, spin, and their bond with its dipoles
+    let t = uniforms.toggles0;
+    let mu1 = bodyMu(ps1);
+    let mu2 = bodyMu(ps2);
+    let kr12 = kernel(length(r12), aux1.radius + aux2.radius);
+    var e0 = 0.5 * ps1.mass * dot(s1, s1) + 0.5 * ps2.mass * dot(s2, s2)
+           + 0.5 * INERTIA_K * ps1.mass * bodyR1Sq * ps1.angW * ps1.angW
+           + 0.5 * INERTIA_K * ps2.mass * bodyR2Sq * ps2.angW * ps2.angW
+           + newtonBond(ps1.mass, ps1.charge, mu1, ps2.mass, ps2.charge, mu2, r12, aux1.radius + aux2.radius);
+    if ((t & MAGNETIC_BIT) != 0u) {
+        e0 += MAG_MOMENT_K * ps1.charge * ps1.angW * bodyR1Sq * MAG_MOMENT_K * ps2.charge * ps2.angW * bodyR2Sq * kr12.y;
+    }
+    if ((t & GRAVITOMAG_BIT) != 0u) {
+        e0 -= INERTIA_K * ps1.mass * bodyR1Sq * ps1.angW * INERTIA_K * ps2.mass * bodyR2Sq * ps2.angW * kr12.y;
+    }
+
+    // Their bonds with every other body, against the merged body's per unit mass (A) and charge (B),
+    // at its radius at the rest masses (which matters only in contact with a third)
+    let keep2 = ps2.mass > ps1.mass;
+    let muX = select(mu1, mu2, keep2);
+    let RX = pow(rest, 1.0 / 3.0);
+    var A = 0.0;
+    var B = 0.0;
+    for (var o = 0u; o < uniforms.aliveCount; o++) {
+        if (o == idx1 || o == idx2) { continue; }
+        let po = particleState[o];
+        if ((po.flags & FLAG_ALIVE) == 0u || (po.flags & FLAG_GHOST) != 0u) { continue; }
+        let ro = particleAux[o].radius;
+        let muO = bodyMu(po);
+        var r1 = vec2(po.posX - ps1.posX, po.posY - ps1.posY);
+        if (uniforms.boundaryMode == BOUND_LOOP) {
+            r1 = fullMinImageP(ps1.posX, ps1.posY, po.posX, po.posY, uniforms.domainW, uniforms.domainH, uniforms.topologyMode);
+        }
+        let r2 = r1 - r12;
+        let rX = r1 - toX;
+        e0 += newtonBond(ps1.mass, ps1.charge, mu1, po.mass, po.charge, muO, r1, aux1.radius + ro)
+            + newtonBond(ps2.mass, ps2.charge, mu2, po.mass, po.charge, muO, r2, aux2.radius + ro);
+        A += newtonBond(1.0, 0.0, muX, po.mass, 0.0, muO, rX, RX + ro);
+        B += newtonBond(0.0, Q, muX, 0.0, po.charge, muO, rX, RX + ro);
+    }
+
+    // The mass and spin: at the rest masses the spin takes what the energy allows and the rest is
+    // light; short of energy there, the mass pays, the spin coming out of it as far as it can
+    let pSq2 = 0.5 * dot(pSync, pSync);
+    let lo = 0.5 * rest;
+    var M = rest;
+    var J = L;
+    var flash = 0.0;
+    let f0 = newtonShortfall(rest, 0.0, rest, e0, pSq2, A, B);
+    if (f0 <= 0.0) {
+        let I = INERTIA_K * rest * pow(rest, 2.0 / 3.0);
+        J = sign(L) * min(abs(L), sqrt(-2.0 * f0 * I));
+        flash = -newtonShortfall(rest, J, rest, e0, pSq2, A, B);
+    } else if (newtonShortfall(lo, 0.0, rest, e0, pSq2, A, B) > 0.0) {
+        // Bound deeper than half the rest masses: no mass closes it, and the merge makes that energy
+        M = lo;
+        J = 0.0;
+    } else if (newtonShortfall(lo, L, rest, e0, pSq2, A, B) <= 0.0) {
+        M = newtonMass(L, lo, rest, rest, e0, pSq2, A, B);
+    } else {
+        M = lo;
+        let I = INERTIA_K * lo * pow(lo, 2.0 / 3.0);
+        J = sign(L) * sqrt(max(-2.0 * I * newtonShortfall(lo, 0.0, rest, e0, pSq2, A, B), 0.0));
+    }
+
+    // The new body takes the heavier parent's slot, so it keeps that parent's clock (τ, θ)
+    let keepIdx = select(idx1, idx2, keep2);
+    let dropIdx = select(idx2, idx1, keep2);
+    var dropPs = ps2;
+    var dropAux = aux2;
+    var keepAux = aux1;
+    if (keep2) { dropPs = ps1; dropAux = aux1; keepAux = aux2; }
+
+    // Retire the lighter parent: its death snapshot first
+    dropAux.deathTime = uniforms.simTime;
+    dropAux.deathMass = dropPs.mass;
+    dropAux.deathAngVel = dropPs.angW;
+    dropAux.absorber = keepIdx + 1u;
+
+    let newRadius = pow(M, 1.0 / 3.0);
+    let newI = INERTIA_K * M * newRadius * newRadius;
+    var newPs: ParticleState;
+    newPs.posX = newX;
+    newPs.posY = newY;
+    // The pair's stored momentum, half a kick behind as theirs were: with the pair's net force
+    // written below, the ledger's sync gives back the momentum the closure priced
+    let pStored = ps1.mass * w1 + ps2.mass * w2;
+    newPs.velWX = pStored.x / M;
+    newPs.velWY = pStored.y / M;
+    newPs.mass = M;
+    newPs.charge = Q;
+    newPs.angW = select(0.0, J / newI, newI > EPSILON);
+    // Under the Higgs the merged body sits at the centre of mass, where its mass ratio m/baseMass
+    // is φ's there: until the next mass pass sets it (FLAG_REBASE), the parents' mean ratio.
+    // Under the dilaton its baseMass waits on the pass the same way
+    let higgsOn = (uniforms.toggles0 & (HIGGS_BIT | DILATON_BIT)) != 0u;
+    newPs.baseMass = (ps1.baseMass + ps2.baseMass) * M * invRest;
+    // The antimatter flag is p1's (the pair's are alike); the kept slot's world line carries on
+    // through the merge, FLAG_WL_BREAK having worldline.wgsl record the jump
+    newPs.flags = FLAG_ALIVE | FLAG_WL_BREAK | (ps1.flags & FLAG_ANTIMATTER) | select(0u, FLAG_REBASE, higgsOn);
+
+    // Fresh aux for new particle (unique ID, clean death state)
+    keepAux.radius = newRadius;
+    keepAux.particleId = 0x80000000u | (uniforms.frameCount * MAX_PARTICLES + keepIdx);
+    keepAux.deathTime = 1e38; // sentinel > 1e30 threshold — alive
+    keepAux.deathMass = 0.0;
+    keepAux.deathAngVel = 0.0;
+    keepAux.absorber = 0u;
+
+    dropPs.mass = 0.0;
+    dropPs.baseMass = 0.0;
+    dropPs.flags = (dropPs.flags & ~FLAG_ALIVE) | FLAG_RETIRED | FLAG_ABSORBED;
+
+    particleState[keepIdx] = newPs;
+    particleState[dropIdx] = dropPs;
+    particleAux[keepIdx] = keepAux;
+    particleAux[dropIdx] = dropAux;
+    allForces[keepIdx].totalForce = f1 + f2;
+    allForces[dropIdx].totalForce = vec2(0.0);
+
+    writeFlash(newX, newY, flash, vec2(0.0), newRadius, keepAux.particleId);
 }
 
 // ─── detectCollisionsPairwise ───

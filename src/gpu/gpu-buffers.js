@@ -24,7 +24,7 @@ const QTNODE_SIZE_BYTES = 80;
 
 // Packed struct sizes (must match common.wgsl struct definitions)
 const PARTICLE_STATE_SIZE = 36;  // 9 × 4 bytes
-const PARTICLE_AUX_SIZE = 20;   // 5 × 4 bytes
+const PARTICLE_AUX_SIZE = 24;   // 6 × 4 bytes
 const RADIATION_STATE_SIZE = 24; // 6 × 4 bytes (accumulators + display)
 const PHOTON_SIZE = 32;          // 8 × 4 bytes
 const PION_SIZE = 48;            // 12 × 4 bytes
@@ -466,19 +466,6 @@ export function createHeatmapBuffers(device, gridSize = 64) {
         elecField:       device.createBuffer({ label: 'heatmap-e',      size: bytes * 2, usage }),  // E, vec2 per cell
         blurTemp:        device.createBuffer({ label: 'heatmap-blur',   size: bytes, usage }),
         output:          device.createBuffer({ label: 'heatmap-output', size: gridSize * gridSize * 4 * 4, usage }), // RGBA u8 packed as u32
-    };
-}
-
-/**
- * Allocate excitation event buffers for field excitation deposits.
- * @param {GPUDevice} device
- * @param {number} maxEvents - max events per frame (default 64)
- */
-export function createExcitationBuffers(device, maxEvents = 64) {
-    const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
-    return {
-        events: device.createBuffer({ label: 'excitation-events', size: maxEvents * 16, usage }), // ExcitationEvent = 16 bytes
-        counter: device.createBuffer({ label: 'excitation-counter', size: 4, usage }),
     };
 }
 

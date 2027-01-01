@@ -1,13 +1,13 @@
 /**
  * The scalar fields' half of GPUPhysics: the Higgs and dilaton grids' deposition, their joint
  * Störmer–Verlet step, the forces they put on the bodies, grid gravity (the Φ convolution by
- * FFT), merge excitations, Hubble friction, the Langevin bath and the field ledger, and the
+ * FFT), Hubble friction, the Langevin bath and the field ledger, and the
  * scenes' handles on them (setField, setHiggsQuench, readHiggsField).
  *
  * The methods share GPUPhysics' state through `this`, and installFieldMethods() defines them on
  * its prototype, so a call reads the same either side of the file boundary.
  */
-import { createExcitationBuffers, FIELD_GRID_RES } from './gpu-buffers.js';
+import { FIELD_GRID_RES } from './gpu-buffers.js';
 import { SHEET_THICKNESS_SQ, HIGGS_MASS_FLOOR } from '../config.js';
 import { fft2d } from '../fft.js';
 
@@ -18,8 +18,6 @@ const _fieldLedgerData = new ArrayBuffer(48);       // field-ledger.wgsl LedgerU
 const _fieldLedgerF32 = new Float32Array(_fieldLedgerData);
 const _fieldLedgerU32 = new Uint32Array(_fieldLedgerData);
 const FFT_PARAM_STRIDE = 256;
-const _excitationEventData = new Float32Array(64 * 4);
-const _excitationCountData = new Uint32Array(1);
 const _FIELD_GRID_SQ = 128 * 128; // GPU_SCALAR_GRID² (max supported)
 const _vacuumFieldData = new Float32Array(_FIELD_GRID_SQ); // Higgs VEV=1 upload
 const _greenHatUploadData = new Float32Array(_FIELD_GRID_SQ * 2);
@@ -626,80 +624,6 @@ const FieldMethods = {
         p.setBindGroup(0, this._fieldParticleGravBG);
         p.dispatchWorkgroups(Math.ceil(this.aliveCount / 256));
         p.end();
-    },
-
-    /**
-     * Dispatch field excitation deposits (Pass 19).
-     * Deposits Gaussian wave packets from merge events into active field(s).
-     */
-    _dispatchFieldExcitations(encoder) {
-        // Without a field to excite, pending events are dropped, not saved for a later one
-        if (!this._fieldExcitation || (!this._higgsEnabled && !this._dilatonEnabled)) {
-            this._pendingMergeEvents.length = 0;
-            return;
-        }
-
-        // Excitation events come from merge results, consumed once (they used to replay every
-        // substep until the next readback), up to 64 a substep with the rest left for the next.
-        // Annihilation energy is all in its photons (merge-photons.wgsl); an inelastic merge's
-        // lost kinetic energy is shared among the active fields, not given whole to each.
-        const events = this._pendingMergeEvents.filter((me) => me.energy > 0 && me.type !== 'annihilation');
-        this._pendingMergeEvents = events.splice(64);
-        const mergeCount = events.length;
-        if (mergeCount === 0) return;
-        const nFields = (this._higgsEnabled ? 1 : 0) + (this._dilatonEnabled ? 1 : 0);
-
-        if (!this._excitationBuffers) {
-            this._excitationBuffers = createExcitationBuffers(this.device);
-        }
-
-        // Upload compacted excitation events from pending merge/annihilation events.
-        const maxEvents = 64;
-        let eventCount = 0;
-        for (let i = 0; i < mergeCount && eventCount < maxEvents; i++) {
-            const me = events[i];
-            if (me.energy <= 0 || me.type === 'annihilation') continue;
-            const base = eventCount * 4;
-            _excitationEventData[base] = me.x;
-            _excitationEventData[base + 1] = me.y;
-            _excitationEventData[base + 2] = me.energy / (nFields * this.scaleA);   // the slab is a·ℓ thick
-            _excitationEventData[base + 3] = 0; // padding
-            eventCount++;
-        }
-        if (eventCount === 0) return;
-        this.device.queue.writeBuffer(this._excitationBuffers.events, 0, _excitationEventData, 0, eventCount * 4);
-        _excitationCountData[0] = eventCount;
-        this.device.queue.writeBuffer(this._excitationBuffers.counter, 0, _excitationCountData);
-
-        const exc = this._fieldExcitation;
-
-        const dispatchForField = (which) => {
-            const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
-            if (!fb) return;
-
-            if (!this._fieldExcitationBGs[which]) {
-                const uBuf = which === 'higgs' ? this._higgsUniformBuffer : this._dilatonUniformBuffer;
-                this._fieldExcitationBGs[which] = this.device.createBindGroup({
-                    label: `fieldExcitation_${which}`,
-                    layout: exc.bindGroupLayouts[0],
-                    entries: [
-                        { binding: 0, resource: { buffer: fb.fieldDot } },
-                        { binding: 1, resource: { buffer: this._excitationBuffers.events } },
-                        { binding: 2, resource: { buffer: uBuf } },
-                        { binding: 3, resource: { buffer: this._excitationBuffers.counter } },
-                    ],
-                });
-            }
-
-            const p = encoder.beginComputePass({ label: `depositExcitations_${which}` });
-            p.setPipeline(exc.pipeline);
-            p.setBindGroup(0, this._fieldExcitationBGs[which]);
-            p.dispatchWorkgroups(1);
-            p.end();
-        };
-
-        if (this._higgsEnabled) dispatchForField('higgs');
-        if (this._dilatonEnabled) dispatchForField('dilaton');
     },
 
     /**

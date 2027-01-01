@@ -33,7 +33,7 @@ WebGPU device. Press Run, or call <code>await window.__run(filter)</code>, which
 
 <script type="module">
 import GPUPhysics from './src/gpu/gpu-physics.js';
-import { PION_SIZE, PARTICLE_STATE_SIZE, ALLFORCES_SIZE } from './src/gpu/gpu-buffers.js';
+import { PION_SIZE, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, ALLFORCES_SIZE } from './src/gpu/gpu-buffers.js';
 const AF_WORDS = ALLFORCES_SIZE / 4;   // AllForces (shared-structs.wgsl)
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
@@ -856,7 +856,7 @@ cases.push({
     name: 'Holes: contact at the photon spheres is capture, with the pair’s energy and momentum',
     async run() {
         const total = (st) => st.totalMass + st.linearKE + st.spinKE + st.pe + st.fieldEnergy;
-        const auxStride = 5;   // ParticleAux, 20 bytes
+        const auxStride = PARTICLE_AUX_SIZE / 4;
         const runs = [];
         for (const [label, q2, yuk] of [['one charge', 0, false], ['two charges', -0.4, false], ['Yukawa', 0, true]]) {
             const on = ['gravityEnabled', 'relativityEnabled', 'blackHoleEnabled', 'coulombEnabled', ...(yuk ? ['yukawaEnabled'] : [])];
@@ -865,7 +865,7 @@ cases.push({
                             { x: 46, y: 70, mass: 0.5, charge: 0 }];
             for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
             gp.update(1e-3, 1);
-            const radii = new Float32Array(await readBuffer(gp, gp.buffers.particleAux, 3 * 20));
+            const radii = new Float32Array(await readBuffer(gp, gp.buffers.particleAux, 3 * PARTICLE_AUX_SIZE));
             const rErr = Math.max(...bodies.map((b, i) => Math.abs(radii[i * auxStride] / holeRadius(b.mass, b.charge) - 1)));
             const s0 = await statsNow(gp), E0 = total(s0), bind = Math.abs(E0 - s0.totalMass);
             let worst = 0, tCap = null, pre = null, post = null, at = null;
@@ -881,8 +881,10 @@ cases.push({
             const jump = Math.abs(total(post) - total(pre)) / bind;
             const mi = at.findIndex((p, i) => p.alive && i < 2);
             const merged = at[mi];
-            const dP = Math.hypot(post.px - pre.px, post.py - pre.py);
-            const rGot = new Float32Array(await readBuffer(gp, gp.buffers.particleAux, 3 * 20))[mi * auxStride];
+            // The ledger's momentum, Darwin's field's included, which a charged pair's capture hands the hole
+            const dP = Math.hypot(post.px + post.fieldPx + post.photonPx - pre.px - pre.fieldPx - pre.photonPx,
+                                  post.py + post.fieldPy + post.photonPy - pre.py - pre.fieldPy - pre.photonPy);
+            const rGot = new Float32Array(await readBuffer(gp, gp.buffers.particleAux, 3 * PARTICLE_AUX_SIZE))[mi * auxStride];
             const rOff = Math.abs(rGot / holeRadius(merged.mass, merged.charge) - 1);
             const qOff = Math.abs(merged.charge - (0.6 + q2));
             runs.push({ label, jump, worst, dP, rErr, rOff, qOff,
@@ -890,6 +892,66 @@ cases.push({
         }
         const ok = (r) => !r.fail && r.rErr < 1e-5 && r.rOff < 1e-5 && r.qOff < 1e-6 && r.jump < 0.005 && r.worst < 0.02 && r.dP < 1e-4;
         return { expected: 'radii the photon spheres; at capture |ΔE| ≪ the binding and ΣP kept; the charge summed, the radius the merged hole’s',
+                 measured: runs.map(r => r.text).join('; '),
+                 metric: runs.filter(r => !r.fail).map(r => `${fmt(r.jump * 100, 2)}%`).join(', '),
+                 pass: runs.every(ok) };
+    },
+});
+
+// Merges close the ledger's energy (collision.wgsl without Relativity, capture.wgsl under it,
+// with Gravity or without): what the merged body can't keep leaves it as a flash of photons,
+// isotropic in its frame (merge-photons.wgsl), and a pair bound deeper than it moves merges lighter
+// than its rest masses. Two charged bodies collide off centre beside a third charge that watches,
+// in each regime, and once bound; across the merge substep (and one more, once the merged body's
+// derived state is its own) the ledger's whole energy, the flash's included, holds to a small
+// fraction of the pair's kinetic energy, and the momentum, Darwin's field's and the flash's
+// included, to what the delayed fields move at contact in two substeps (a few 10⁻⁴ of P a substep,
+// which nothing books).
+cases.push({
+    name: 'Merges: the merged body and its flash close the ledger’s energy and momentum, in each regime',
+    async run() {
+        const total = (st) => st.totalMass + st.linearKE + st.spinKE + st.pe + st.pfiEnergy + st.fieldEnergy
+            + st.photonE + st.pionE + st.pendingRadiation + st.ledger.escapedE + st.ledger.escapedMatterE + st.ledger.delayedE;
+        const mom = (st) => [st.px + st.fieldPx + st.photonPx + st.pionPx + st.ledger.escapedPx,
+                             st.py + st.fieldPy + st.photonPy + st.pionPy + st.ledger.escapedPy];
+        const fast = [{ x: 40, y: 48, vx: 0.5, mass: 0.2, charge: 0.3 }, { x: 50, y: 48.2, vx: -0.4, mass: 0.4, charge: -0.2 },
+                      { x: 45, y: 56, mass: 0.5, charge: 0.2 }];
+        const bound = [{ x: 40, y: 48, vx: 0.3, mass: 1, charge: 0.3 }, { x: 50, y: 49, vx: -0.2, mass: 2, charge: -0.2 },
+                       { x: 45, y: 60, mass: 0.5, charge: 0.2 }];
+        const runs = [];
+        for (const [label, on, bodies] of [['Newtonian', ['gravityEnabled', 'coulombEnabled'], fast],
+                                           ['bound', ['gravityEnabled', 'coulombEnabled'], bound],
+                                           ['Relativity', ['relativityEnabled', 'coulombEnabled'], fast],
+                                           ['with Gravity', ['relativityEnabled', 'gravityEnabled', 'coulombEnabled'], fast]]) {
+            const gp = await makeSim({ on, params: { collisionMode: COL_MERGE }, domainW: 96, domainH: 96 });
+            for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
+            const rest = bodies[0].mass + bodies[1].mass;
+            // Frames until the pair nearly touches, then single substeps of 1/64 through the merge
+            const gap = (ps) => Math.hypot(ps[1].x - ps[0].x, ps[1].y - ps[0].y) - bodyRadius(ps[0].mass) - bodyRadius(ps[1].mass);
+            for (let t = 0; t < 160 && gap(await readParticles(gp)) > 0.6; t++) gp.update(0.125);
+            let pre = await statsNow(gp), post = null, at = null;
+            for (let k = 0; k < 400 && !post; k++) {
+                gp.update(1 / 64, 1);
+                const st = await statsNow(gp);
+                const ps = await readParticles(gp);
+                if (ps.filter(p => p.alive).length < 3) { post = st; at = ps; } else pre = st;
+            }
+            if (!post) { runs.push({ label, fail: true, text: `${label}: no merge` }); continue; }
+            // A substep on, once the merged body's derived state (its spin's, under Newton) is its own
+            gp.update(1 / 64, 1);
+            post = await statsNow(gp);
+            const merged = at.find((p, i) => p.alive && i < 2);
+            const flash = post.photonE - pre.photonE, defect = rest - merged.mass;
+            const jump = Math.abs(total(post) - total(pre)) / (pre.linearKE + pre.spinKE);
+            const [p0, p1] = [mom(pre), mom(post)];
+            const dP = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / Math.hypot(...p0);
+            const photonP = Math.hypot(post.photonPx - pre.photonPx, post.photonPy - pre.photonPy);
+            const shape = label === 'bound' ? flash < 1e-6 && defect > 0.01 : flash > 0.01 && Math.abs(defect) < 1e-5 * rest;
+            runs.push({ label, jump, dP, shape,
+                        text: `${label}: flash ${fmt(flash, 3)} (momentum ${fmt(photonP, 2)}), M ${fmt(merged.mass, 5)} of ${fmt(rest, 3)}, spin ${fmt(pre.spinKE, 2)} → ${fmt(post.spinKE, 2)}; |ΔE| ${fmt(jump * 100, 2)}% of the kinetic energy, |ΔP| ${fmt(dP, 1)} of P` });
+        }
+        const ok = (r) => !r.fail && r.shape && r.jump < 2e-3 && r.dP < 5e-3;
+        return { expected: 'unbound: a flash and the rest masses; bound: no flash and a lighter body; across each merge |ΔE| ≪ the kinetic energy, ΣP kept',
                  measured: runs.map(r => r.text).join('; '),
                  metric: runs.filter(r => !r.fail).map(r => `${fmt(r.jump * 100, 2)}%`).join(', '),
                  pass: runs.every(ok) };

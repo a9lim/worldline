@@ -583,6 +583,22 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
     return s;
 }
 
+/**
+ * Whether a source a merge took in is now part of body idx, through up to four merges: its charge's
+ * delayed field is then the merged body's own, which a body doesn't feel (the others do, until its
+ * light has passed).
+ */
+fn absorbedInto(s: TileParticle, idx: u32) -> bool {
+    if (s.kind != SRC_ABSORBED) { return false; }
+    var a = particleAux[s.srcIdx].absorber;
+    for (var k = 0u; k < 4u; k++) {
+        if (a == 0u || a > uniforms.maxParticles) { return false; }
+        if (a - 1u == idx) { return true; }
+        a = particleAux[a - 1u].absorber;
+    }
+    return false;
+}
+
 /** A far node of the near zone's tree as one source of its aggregates (near-tree.wgsl). */
 fn nodeTile(node: u32) -> TileParticle {
     var s: TileParticle;
@@ -798,7 +814,7 @@ fn main(
                                 accumulateNear(o, ns, laws, &accum);
                             }
                         }
-                        if (laws.coulOn && s.charge != 0.0 && !node) {
+                        if (laws.coulOn && s.charge != 0.0 && !node && !absorbedInto(s, idx)) {
                             let hIdx = s.srcIdx * uniforms.maxParticles + idx;
                             // 0: none yet (a new slot, a grown table), and the search guesses
                             let hintIn = wlHints[hIdx];
