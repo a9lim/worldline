@@ -280,11 +280,18 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
       the drift (with its 𝒟) left them, Coulomb's q q K and Darwin's term, and under strong
       Yukawa the well's background and ζ's weights. Oracles: across a capture the ledger holds to
       0.009% of the binding with one charge or two and 0.04% under Yukawa, Σ m w to 5·10⁻⁷
-      (DERIVATIONS §4, Capture at the photon sphere, as built). Open: ordinary merges under
-      Relativity with Gravity (no holes) still take the flat four-momentum.
-   9. **Tips and the retune:** each law's info tip names its regime, and the underived
-      combinations' tips the terms they lack; both openings are retuned, and their physics hashes
-      move.
+      (DERIVATIONS §4, Capture at the photon sphere, as built). Open: ordinary merges keep the
+      rest masses and the momentum, and close no energy (MODEL.md, Known faults).
+   9. **Tips and the retune.** Landed 2026-12-31. Each law's info tip names its regime and what
+      isn't derived with it (the dilaton's pair coupling, Yukawa's range reading the charge's field
+      energy, the pion's mass under the Higgs, the flat forces and Yukawa's dressing under
+      expansion, the delayed fields' reaction on the Coulomb ledger, gravity between quanta), and
+      the reference pages lost Yukawa's g², which was g all along. The retune found the lab's
+      synchrotron light never came: Larmor read only the force pass's total, and the gyration is
+      the Boris rotation's. Its reaction now takes the whole Lorentz force with Landau–Lifshitz's
+      uniform-field terms and γ², so a gyrating charge radiates Liénard's power (oracle, 2·10⁻⁶),
+      and the lab opens at ±0.17 in B_z = 1, where the light cools the gyration over a minute on
+      screen. The cosmos, a bodiless quench, needed nothing.
 5. **Radiation and the ledger's columns, each certified independently:** 2.5PN reaction for
    isolated binaries (not every pair: the rotating equilateral triple loses nothing), with its
    Schott column; the electromagnetic self-force by reduced-order Abraham–Lorentz–Dirac; charge

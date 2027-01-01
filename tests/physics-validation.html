@@ -2025,6 +2025,39 @@ cases.push({
     },
 });
 
+// ── Radiation ──
+
+// A charge gyrating in a uniform B radiates Liénard's power, (2/3)q²γ⁶[a² − (v × a)²], which with
+// a = qvB/γm is (2/3)(q⁴B²/m²)w², and Larmor's (2/3)q⁴B²v²/m² without Relativity. The magnetic
+// force is applied by the Boris rotation, not the force pass, so a reaction that reads only the
+// force pass's total radiates nothing here (radiation.wgsl).
+cases.push({
+    name: 'Radiation: a gyrating charge radiates Liénard\'s power',
+    async run() {
+        const q = 0.3, B = 1, m = 1, T = 8;
+        const out = [];
+        let worst = 0;
+        for (const rel of [true, false]) {
+            const gp = await makeSim({ on: ['coulombEnabled', 'radiationEnabled', ...(rel ? ['relativityEnabled'] : [])],
+                                       params: { extBz: B }, domainW: 128, domainH: 128, boundary: BOUND_LOOP });
+            gp.addParticle({ x: 64, y: 64, vx: 0.6, mass: m, charge: q });
+            const ke = (b) => { const w2 = b.wx * b.wx + b.wy * b.wy; return rel ? m * w2 / (Math.sqrt(1 + w2) + 1) : 0.5 * m * w2; };
+            await run(gp, 0.5, 0.25);
+            const b0 = (await readParticles(gp))[0];
+            await run(gp, T, 0.25);
+            const b1 = (await readParticles(gp))[0];
+            const w0 = b0.wx ** 2 + b0.wy ** 2, w1 = b1.wx ** 2 + b1.wy ** 2;
+            const expected = (2 / 3) * q ** 4 * B * B / (m * m) * 0.5 * (w0 + w1) * T;
+            const lost = ke(b0) - ke(b1);
+            const err = Math.abs(lost / expected - 1);
+            worst = Math.max(worst, err);
+            out.push(`${rel ? 'Liénard' : 'Larmor'} ${fmt(lost, 5)} of ${fmt(expected, 5)} (${fmt(err * 100, 2)}%)`);
+        }
+        return { expected: 'the kinetic energy lost equal to the power\'s integral within 2%',
+                 measured: out.join('; '), metric: `${fmt(worst * 100, 2)}%`, pass: worst < 0.02 };
+    },
+});
+
 // ── World lines ──
 
 // A free body's samples record what the integrator did (worldline.wgsl writeCentred): a charge

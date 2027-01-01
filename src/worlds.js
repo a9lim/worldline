@@ -28,18 +28,20 @@ const SCENE_VIEW = {
 export const WORLDS = {
     lab: {
         toggles: ['coulombEnabled', 'relativityEnabled', 'radiationEnabled'],
-        settings: { extBz: 0.8, extElectric: 0.12, extElectricAngle: PI / 2 },
+        settings: { extBz: 1, extElectric: 0.15, extElectricAngle: PI / 2 },
         modes: { collision: 'pass', boundary: 'loop', topology: 'torus' },
         speed: 16,
         spawn(sim) {
-            // Gyration radius r = γmv/(qB) and period T = 2πγm/(qB): at v = 0.5c, |q| = 0.4 and
-            // B = 0.8, r ≈ 1.8 and T ≈ 23, so the default depth shows three or four turns. The
-            // drift E×B/B² = 0.15c is the same for either sign; synchrotron light leaves at 45°.
+            // Gyration radius r = w m/(|q|B) and angular rate qB/(γm): at |q| = 0.17 and B = 1, a
+            // body at 0.5c turns on a radius 3.4 every 43, one at 0.8c on 7.8 every 62. The drift
+            // E×B/B² = 0.15c is the same for either sign. Synchrotron power (2/3)(q⁴B²/m²)w²
+            // drains the gyration with an e-folding of 540–670 in kinetic energy, half a minute
+            // or more on screen at this speed, in photons of 0.02, beamed forward at speed.
             const W = sim.domainW, H = sim.domainH;
             const spots = [[0.2, 0.25], [0.45, 0.2], [0.75, 0.3], [0.3, 0.55], [0.6, 0.5], [0.85, 0.62], [0.2, 0.8], [0.55, 0.82]];
             spots.forEach(([fx, fy], i) => {
-                const q = i % 2 ? -0.4 : 0.4;
-                const v = 0.35 + 0.25 * ((i * 37) % 7) / 6;
+                const q = i % 2 ? -0.17 : 0.17;
+                const v = 0.5 + 0.3 * ((i * 37) % 7) / 6;
                 const a = i * 2.1;
                 sim.addParticle(fx * W, fy * H, v * Math.cos(a), v * Math.sin(a), { mass: 1, charge: q, spin: 0 });
             });

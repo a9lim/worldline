@@ -209,11 +209,11 @@ export const REFERENCE_STRINGS = {
 <p>Accelerating charges radiate electromagnetic waves, carrying energy and momentum out of the system and causing orbits to decay. Larmor radiation, pion emission under Yukawa and Hawking radiation from black holes are modeled; quadrupole radiation, gravitational and electric, is withdrawn while its radiation reaction is rebuilt.</p>
 
 <h3>Larmor dipole radiation</h3>
-<p>Requires Coulomb. An accelerating charge radiates power:</p>
-<p>$$P = \\frac{2q^2}{3}a^2$$</p>
-<p>The reaction on the emitter is the Landau-Lifshitz force, a physically consistent alternative to the Abraham-Lorentz force that avoids runaway solutions:</p>
-<p>$$\\mathbf{F}_{\\text{rad}} = \\tau\\left[\\frac{\\dot{\\mathbf{F}}}{\\gamma^3} - \\frac{\\mathbf{v}F^2}{m\\gamma^2} + \\frac{\\mathbf{F}(\\mathbf{v}\\cdot\\mathbf{F})}{m\\gamma^4}\\right]$$</p>
-<p>where $\\tau = 2q^2/(3m)$ is the radiation timescale. The force is clamped to 50% of the external force for numerical stability. Emitted photons follow a dipole angular distribution with relativistic aberration beaming.</p>
+<p>Requires Coulomb. An accelerating charge radiates Liénard's power, Larmor's $\\tfrac23 q^2 a^2$ at low speed:</p>
+<p>$$P = \\frac{2q^2}{3}\\,\\gamma^6\\left[a^2 - (\\mathbf{v}\\times\\mathbf{a})^2\\right]$$</p>
+<p>The reaction on the emitter is Landau and Lifshitz's reduced form of the Abraham–Lorentz–Dirac force, which has no runaway solutions. With $\\mathbf{F}$ the whole Lorentz force, the magnetic $q\\,\\mathbf{v}\\times\\mathbf{B}$ included, and $\\tau = 2q^2/(3m)$:</p>
+<p>$$\\mathbf{F}_{\\text{rad}} = \\tau\\left[\\frac{\\dot{\\mathbf{F}}}{\\gamma^3} + \\frac{q}{m}\\,\\mathbf{F}\\times\\mathbf{B} - \\frac{\\gamma^2}{m}\\left(F^2 - (\\mathbf{F}\\cdot\\mathbf{v})^2\\right)\\mathbf{v}\\right]$$</p>
+<p>In uniform fields the last two terms are exact, and a charge gyrating in $B$ radiates $\\tfrac23 (q^4B^2/m^2)\\,\\gamma^2v^2$, synchrotron radiation. $\\dot{\\mathbf{F}}$ is the rate of change of the pair forces as they stand, not of the fields along the path. Emitted photons follow a dipole angular distribution with relativistic aberration beaming.</p>
 
 <h3>Why no gravitational dipole?</h3>
 <p>The gravitational dipole moment $\\sum m_i\\mathbf{x}_i$ is the center of mass, which moves at constant velocity by momentum conservation. No time-varying dipole means no dipole radiation — gravitational waves require at least the quadrupole, making them intrinsically weaker than electromagnetic waves.</p>
@@ -234,7 +234,7 @@ export const REFERENCE_STRINGS = {
 <p>The lapse $N/S$ falls to zero at $\\Phi = 2$, the horizon of isotropic coordinates. In these units a mass of 1 has a Schwarzschild radius twice its own, so a body passing through the core of one that heavy reaches it. There the metric is floored: the body slows nearly to rest while its momentum grows, and the energy still holds. Such a body is captured by the source that gives most of its potential: the pair merges with its whole momentum, at the mass that leaves the energy unchanged. Adding mass deepens every neighbour's well, so that mass is priced over all the bodies, not just the pair.</p>
 <p>Bodies that share one deep well, a crowd that would collapse into a hole in any theory, have no such mass: where bodies overlap that deep, the energy isn't additive, and any merger would make energy. They wait at the floor instead, frozen.</p>
 <h3>The shared well</h3>
-<p>Two bodies inside a common well, expanded as the metric runs, would attract less and less with depth and repel past $\Phi \approx 0.83$. Inside a static shell, general relativity has them interact as in empty space, seen through the lapse and scale of the interior, $(N/S^2)(q_a q_b - m_a m_b)K$. Each pair carries the difference as a term of its own, which vanishes in empty space and for extremal bodies, so every two-body result above stands.</p>
+<p>Two bodies inside a common well, expanded as the metric runs, would attract less and less with depth and repel past $\\Phi \\approx 0.83$. Inside a static shell, general relativity has them interact as in empty space, seen through the lapse and scale of the interior, $(N/S^2)(q_a q_b - m_a m_b)K$. Each pair carries the difference as a term of its own, which vanishes in empty space and for extremal bodies, so every two-body result above stands.</p>
 `,
 
     'ref.blackhole.title': 'Black hole mode',
@@ -333,14 +333,14 @@ export const REFERENCE_STRINGS = {
 <p>Proposed by Hideki Yukawa in 1935 to explain the strong nuclear force binding protons and neutrons inside atomic nuclei. His key insight: if the force is mediated by a massive particle, the potential must have an exponential cutoff.</p>
 
 <h3>Lagrangian</h3>
-<p>$$\\mathcal{L} = \\frac{1}{2}mv^2 + \\frac{g^2\\,m_1 m_2\\,e^{-\\mu r}}{r}$$</p>
+<p>$$\\mathcal{L} = \\frac{1}{2}mv^2 + \\frac{g\\,m_1 m_2\\,e^{-\\mu r}}{r}$$</p>
 
 <h3>Potential</h3>
-<p>$$V(r) = -\\frac{g^2\\,m_1 m_2\\,e^{-\\mu r}}{r}$$</p>
-<p>A screened Coulomb (or gravity) potential. The coupling $g^2$ sets the strength; the mediator mass $\\mu$ sets the range $\\lambda = 1/\\mu$.</p>
+<p>$$V(r) = -\\frac{g\\,m_1 m_2\\,e^{-\\mu r}}{r}$$</p>
+<p>A screened Coulomb (or gravity) potential. The coupling $g$ (the product of two scalar charges per unit mass, $\\sqrt g$ each) sets the strength, 1 by default, as strong as gravity at short range; the mediator mass $\\mu$ sets the range $\\lambda = 1/\\mu$.</p>
 
 <h3>Force</h3>
-<p>$$\\mathbf{F} = -g^2 m_1 m_2\\,\\frac{e^{-\\mu r}}{r^2}(1+\\mu r)\\,\\hat{r}$$</p>
+<p>$$\\mathbf{F} = -g\\, m_1 m_2\\,\\frac{e^{-\\mu r}}{r^2}(1+\\mu r)\\,\\hat{r}$$</p>
 <p>The $(1+\\mu r)$ factor comes from differentiating $e^{-\\mu r}/r$. At short range ($r \\ll 1/\\mu$), the exponential is approximately 1 and the force looks like gravity. At long range ($r \\gg 1/\\mu$), it vanishes exponentially.</p>
 
 <h3>Physical interpretation</h3>
@@ -352,9 +352,9 @@ export const REFERENCE_STRINGS = {
 <p>The pion, with mass $\\sim 140$ MeV/$c^2$, gives a range of $\\sim 1.4$ fm, matching the observed range of nuclear binding. Yukawa predicted the pion's existence this way — it was discovered experimentally in 1947, earning him the Nobel Prize.</p>
 
 <h3>Under Relativity</h3>
-<p>With Relativity on and gravity off, Yukawa runs as one Hamiltonian, so the energy and momentum hold. The static energy stays the pairwise $-g\,m_a m_b\,e^{-\mu r}/r$. What relativity adds is that a body's inertia depends on the potential it sits in, $Y = g\sum_b m_b\,e^{-\mu r}/r$: its mass is dressed to $M = m\,F(Y)$, with $F = 1 - Y$ up to $Y = \tfrac12$, exact for a test body (Chen, Tu and Wang, 2021), and $1/(4Y)$ beyond, where the weak-field expansion says nothing. Each body's energy is $\sqrt{M^2 + p^2} - M + m$, and the pairs' velocity terms</p>
-<p>$$-\tfrac{1}{2}\,g\,\nu_a\nu_b\,\frac{e^{-\mu r}}{r}\big[\mathbf{v}_a\cdot\mathbf{v}_b - \alpha\,(\hat{\mathbf{n}}\cdot\mathbf{v}_a)(\hat{\mathbf{n}}\cdot\mathbf{v}_b)\big], \qquad \alpha = 1 + \mu r$$</p>
-<p>ride on charges $\nu = m\,G$ that fade where Yukawa is strong, which keeps every body slower than light. Scalar (spin-0) exchange has no magnetic-type field, so these terms act directly; the $(1+\mu r)$ comes from the massive propagator. With gravity on as well, Yukawa keeps Chen, Tu and Wang's $O(v^2)$ terms as a direct force for now.</p>
+<p>With Relativity on, Yukawa runs as one Hamiltonian, so the energy and momentum hold. The static energy stays the pairwise $-g\\,m_a m_b\\,e^{-\\mu r}/r$. What relativity adds is that a body's inertia depends on the potential it sits in, $Y = g\\sum_b m_b\\,e^{-\\mu r}/r$: its mass is dressed to $M = m\\,F(Y)$, with $F = 1 - Y$ up to $Y = \\tfrac12$, exact for a test body (Chen, Tu and Wang, 2021), and $1/(4Y)$ beyond, where the weak-field expansion says nothing. Each body's energy is $\\sqrt{M^2 + p^2} - M + m$, and the pairs' velocity terms</p>
+<p>$$-\\tfrac{1}{2}\\,g\\,\\nu_a\\nu_b\\,\\frac{e^{-\\mu r}}{r}\\big[\\mathbf{v}_a\\cdot\\mathbf{v}_b - \\alpha\\,(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_a)(\\hat{\\mathbf{n}}\\cdot\\mathbf{v}_b)\\big], \\qquad \\alpha = 1 + \\mu r$$</p>
+<p>ride on charges $\\nu = m\\,G$ that fade where Yukawa is strong, which keeps every body slower than light. Scalar (spin-0) exchange has no magnetic-type field, so these terms act directly; the $(1+\\mu r)$ comes from the massive propagator. With gravity on as well, the two are one Hamiltonian: gravity acts on the dressed masses, and the scalar's own field energy, a cloud about each body, gravitates, so a bound pair pulls on a far body as its whole energy does.</p>
 
 <h3>Beyond nuclear physics</h3>
 <p>The Yukawa form appears throughout physics: Debye screening in plasmas, screened Coulomb potentials in metals, and hypothetical fifth forces in modified gravity theories. Any massive scalar or vector boson exchange produces this characteristic exponential envelope.</p>
@@ -617,12 +617,12 @@ export const REFERENCE_STRINGS = {
 
 <h3>Emission: scalar Larmor radiation</h3>
 <p>A particle accelerating under the Yukawa force radiates pions with power:</p>
-<p>$$P = \\frac{1}{3}\\,g^2 m^2 a^2 = \\frac{1}{3}\\,g^2 F_{\\text{Yuk}}^2$$</p>
-<p>The scalar charge is $Q = gm$ (since the Yukawa coupling is proportional to mass), so $Q^2 a^2 = g^2 m^2 (F/m)^2 = g^2 F^2$. The factor of $\\frac{1}{3}$ comes from integrating the $\\cos^2\\theta$ angular pattern of spin-0 radiation over the sphere — compared to $\\frac{2}{3}$ for the $\\sin^2\\theta$ dipole pattern of spin-1 (EM) Larmor radiation. The ratio $1:2$ reflects the single polarization state of a scalar vs. two for a photon.</p>
+<p>$$P = \\frac{1}{3}\\,g\\, m^2 a^2 = \\frac{1}{3}\\,g\\, F_{\\text{Yuk}}^2$$</p>
+<p>The scalar charge is $Q = \\sqrt{g}\\,m$ (since the Yukawa coupling is proportional to mass), so $Q^2 a^2 = g\\, m^2 (F/m)^2 = g\\, F^2$. The factor of $\\frac{1}{3}$ comes from integrating the $\\cos^2\\theta$ angular pattern of spin-0 radiation over the sphere — compared to $\\frac{2}{3}$ for the $\\sin^2\\theta$ dipole pattern of spin-1 (EM) Larmor radiation. The ratio $1:2$ reflects the single polarization state of a scalar vs. two for a photon.</p>
 
 <h3>Pion mass</h3>
 <p>The pion rest mass equals the Yukawa range parameter $\\mu$:</p>
-<p>$$m_\\pi = \\mu, \\qquad V(r) = -g^2 \\frac{e^{-\\mu r}}{r}$$</p>
+<p>$$m_\\pi = \\mu, \\qquad V(r) = -g\\, m_1 m_2 \\frac{e^{-\\mu r}}{r}$$</p>
 <p>This is Yukawa's key insight: the range of the force ($\\sim 1/\\mu$) is inversely proportional to the mediator mass. Heavier pions mean shorter-range forces.</p>
 
 <h3>Kinematics</h3>

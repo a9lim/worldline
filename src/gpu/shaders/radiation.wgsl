@@ -54,35 +54,44 @@ fn larmorRadiation(@builtin(global_invocation_id) gid: vec3u) {
     let mInv = derived[i].invMass;
     let tau = 2.0 / 3.0 * qSq * mInv;
 
-    // Term 1: jerk — analytical only (from force pass)
-    // Covers: gravity, Coulomb, Yukawa, magnetic dipole, GM dipole,
-    // Bazanski cross, EIH position-only
+    // The whole Lorentz force: the force pass's, and the magnetic q v × B that the Boris
+    // rotation applies (af.bFields.x, the charges' Bz and the applied one)
     let af = allForces[i];
     var rs = radState[i];
+    let relativityOn = (u.toggles0 & RELATIVITY_BIT) != 0u;
+    let invGamma = select(1.0, 1.0 / gamma, relativityOn);   // Newtonian w is v
+    let vx = wx * invGamma; let vy = wy * invGamma;
+    let qBz = particles[i].charge * af.bFields.x;
+    let fx = af.totalForce.x + qBz * vy;
+    let fy = af.totalForce.y - qBz * vx;
+
+    // Term 1: the jerk, τ dF/dt, from the force pass's analytic jerk (gravity, Coulomb, Yukawa,
+    // the dipoles, the metric's terms)
     var fRadX = tau * af.jerk.x;
     var fRadY = tau * af.jerk.y;
-
-    let relativityOn = (u.toggles0 & RELATIVITY_BIT) != 0u;
     if (relativityOn && gamma > 1.0) {
-        let invG3 = 1.0 / (gamma * gamma * gamma);
+        let invG3 = invGamma * invGamma * invGamma;
         fRadX *= invG3;
         fRadY *= invG3;
+    }
+    // and the field's turning of the force, Landau–Lifshitz's (q²/m)τ (E × B + B × (B × v)): τ(q/m) F × B
+    fRadX += tau * qBz * mInv * fy;
+    fRadY -= tau * qBz * mInv * fx;
 
-        let invGamma = 1.0 / gamma;
-        let vx = wx * invGamma; let vy = wy * invGamma;
-        let ftv = allForces[i].totalForce; let fx = ftv.x; let fy = ftv.y;
+    if (relativityOn && gamma > 1.0) {
+        // Landau–Lifshitz's dissipative term, −τγ²[F² − (F·v)²] v/m, which with the last one
+        // radiates Liénard's power τγ²[F² − (F·v)²]/m in a uniform field
         let fSq = fx * fx + fy * fy;
         let vDotF = vx * fx + vy * fy;
-
-        // Terms 2+3: power-dissipation along v
-        let t23 = -tau * gamma * (fSq - vDotF * vDotF) * mInv;
+        let t23 = -tau * gamma * gamma * (fSq - vDotF * vDotF) * mInv;
         fRadX += t23 * vx;
         fRadY += t23 * vy;
     }
 
     // Apply radiation reaction to proper velocity
+    // The kinetic energy is the ledger's, (γ − 1)m with Relativity and ½mw² without
     let dt = u.dt;
-    let keBefore = wMagSq / (gamma + 1.0) * particles[i].mass;
+    let keBefore = select(0.5 * wMagSq, wMagSq / (gamma + 1.0), relativityOn) * particles[i].mass;
     particles[i].velWX += fRadX * dt * mInv;
     particles[i].velWY += fRadY * dt * mInv;
 
@@ -99,7 +108,7 @@ fn larmorRadiation(@builtin(global_invocation_id) gid: vec3u) {
     let wx2 = particles[i].velWX; let wy2 = particles[i].velWY;
     let wMagSqAfter = wx2 * wx2 + wy2 * wy2;
     let gammaAfter = sqrt(1.0 + wMagSqAfter);
-    let keAfter = wMagSqAfter / (gammaAfter + 1.0) * particles[i].mass;
+    let keAfter = select(0.5 * wMagSqAfter, wMagSqAfter / (gammaAfter + 1.0), relativityOn) * particles[i].mass;
     let dE = max(0.0, keBefore - keAfter);
 
     // Accumulate for photon emission
@@ -110,9 +119,8 @@ fn larmorRadiation(@builtin(global_invocation_id) gid: vec3u) {
         let phIdx = atomicAdd(&phCount, 1u);
         if (phIdx < MAX_PHOTONS) {
             // sin²θ dipole pattern: peak emission ⊥ to acceleration (rejection sampling)
-            let ftv3 = allForces[i].totalForce;
-            let ax = ftv3.x * mInv;
-            let ay = ftv3.y * mInv;
+            let ax = fx * mInv;
+            let ay = fy * mInv;
             let aMag = sqrt(ax * ax + ay * ay);
             var emitAngle: f32;
             if (aMag > EPSILON) {

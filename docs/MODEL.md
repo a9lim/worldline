@@ -218,8 +218,11 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 ## Radiation and quanta
 
-- **Larmor radiation** with reaction τ·jerk (static-form jerks), not Landau–Lifshitz, and blind to
-  the magnetic force. It leaves as photons of `PHOTON_QUANTUM` (0.02) emitted in the rest frame and
+- **Larmor radiation** with Landau–Lifshitz's reduced reaction on the whole Lorentz force F, the
+  Boris rotation's q v × B included: τ·jerk (static-form jerks), τ(q/m)F × B and
+  −τγ²[F² − (F·v)²]v/m, so in uniform fields a charge radiates Liénard's power exactly (a gyrating
+  charge to 2·10⁻⁶, with and without Relativity). Field gradients along the
+  path enter only through the static-form jerk. It leaves as photons of `PHOTON_QUANTUM` (0.02) emitted in the rest frame and
   boosted with recoil. Photons stay in the plane as a labelled surrogate for 3D emission.
 - **Pions** carry Yukawa radiation away (energy taken from the body as it accrues) and decay on
   their own clocks (half-lives 32 neutral, 64 charged); **leptons** come from Schwinger discharge,
@@ -253,8 +256,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   potentials summed where the drift left them, Coulomb's and Darwin's pair terms and the pair's
   dipoles, and under Yukawa every body's dressing, the others' to first order through their
   weights. Across a capture the ledger holds to 0.009% of the binding and Σ m w to 5·10⁻⁷; under
-  Yukawa at the sim's g = 1, 0.04%. Without Relativity, or without gravity, a hole's contact is the
-  collisions' merge, which takes the flat four-momentum m√(1 + w²) of the two canonical momenta.
+  Yukawa at the sim's g = 1, 0.04%. Without Relativity, or without gravity, holes in contact merge
+  as bodies do (below), and one whose centre has crossed the other's radius within a step is
+  swallowed with the invariant mass of the flat four-momenta m√(1 + w²).
 - **Hawking:** Kerr–Newman temperature and Stefan–Boltzmann power (Schwarzschild P = 1/(15360πM²)),
   none at extremality, on the hole's clock; below `MIN_MASS` the hole ends in two back-to-back
   photons.
@@ -458,12 +462,14 @@ drift there means nothing.
 - **A spawn stores w = γv** of the velocity asked for, the flat reading, so near a mass a body
   launches slower than the drag asked, and in a Yukawa well, where its inertia is dressed to
   M = mF, faster (w/√(F² + w²)).
-- **Yukawa's energy is outside two closures:** a merge (collision.wgsl) prices the pair's
-  gravity but not its Yukawa binding, the dressing or the clouds, so a merge under Yukawa moves
-  the ledger by that pair's share; and under expansion the stretch's work leaves out the
-  dressing's ΣΛ·dY and the clouds' pair terms (Relativity and Yukawa). Capture prices them, the
-  others' dressing to first order, which holds to 0.15% of the binding at g = 4 and 0.3% at
-  g = 14 where the infall is resolved (the merge there releases most of the pair's dressing).
+- **Merges close no energy:** an ordinary merge (`collision.wgsl`) keeps the rest masses and the
+  momentum, so the pair's binding leaves the ledger and the kinetic energy it loses goes to the
+  fields as wave packets, or nowhere with no field on. Only capture, a hole's contact or a body
+  past the floor under Relativity with Gravity, closes H. It prices Yukawa too, the others'
+  dressing to first order, which holds to 0.15% of the binding at g = 4 and 0.3% at g = 14 where
+  the infall is resolved (the merge there releases most of the pair's dressing).
+- **Yukawa's energy under expansion:** the stretch's work leaves out the dressing's ΣΛ·dY and the
+  clouds' pair terms (Relativity and Yukawa).
 - **A removed source's clouds** enter the live bodies' weights (their ∂H/∂M and ∂H/∂M^g) until
   its last light passes, though the ledger books no energy for them, like the rest of its one-way
   action (the gate's transients, above).

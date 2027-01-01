@@ -77,7 +77,7 @@ Spin precession's post-Newtonian two-body companion term is not modelled.
 
 With Radiation on, three kinds of radiation carry energy away:
 
-- Accelerating charges radiate by Larmor's formula, with its Landau–Lifshitz reaction force.
+- Accelerating charges radiate by Larmor's formula (Liénard's at speed), with Landau and Lifshitz's reaction force on the whole Lorentz force, magnetic included, so a charge gyrating in a uniform field loses exactly the synchrotron power.
 - Quadrupole radiation, gravitational and electric, is withdrawn while its radiation reaction is rebuilt.
 - Bodies under Yukawa emit pions by the scalar analogue of Larmor's formula.
 
@@ -89,7 +89,7 @@ Neutral pions decay into two photons (rest-frame half-life 32), and charged ones
 
 ## Black holes
 
-Black-hole mode makes every body a Kerr–Newman hole, with horizon r₊ = M + √(M² − a² − Q²) and a = J/M, which sets its temperature, discharge and extremal limit. Its radius is its photon sphere in the isotropic coordinates the dynamics uses: r = [(R − M) + √((R − M)² − M² + Q²)]/2 at the areal R = [3M + √(9M² − 8Q²)]/2, 1.866M uncharged and down to M at |Q| = M. A neutral body falling inward past it never turns back, so contact is capture. Spin is left out of the radius, since Kerr's photon orbits depend on their direction, and for like charges, which repulsion can turn back closer in, capture at contact is a choice. Merge mode, which black-hole mode forces, merges two holes in contact. Under Relativity with gravity the merged hole sits at the pair's centre of mass with their momentum and the mass at which the total energy is unchanged, every other body's response included, so a capture neither makes nor loses energy (to 0.01% of the pair's binding, 0.04% under Yukawa). Otherwise it takes the invariant mass of the pair's four-momentum, which keeps the energy the fall gained but not the potential that paid for it. Holes carry no antimatter flag (no hair), and the equatorial ergosphere, at M + √(M² − Q²), is drawn dashed.
+Black-hole mode makes every body a Kerr–Newman hole, with horizon r₊ = M + √(M² − a² − Q²) and a = J/M, which sets its temperature, discharge and extremal limit. Its radius is its photon sphere in the isotropic coordinates the dynamics uses: r = [(R − M) + √((R − M)² − M² + Q²)]/2 at the areal R = [3M + √(9M² − 8Q²)]/2, 1.866M uncharged and down to M at |Q| = M. A neutral body falling inward past it never turns back, so contact is capture. Spin is left out of the radius, since Kerr's photon orbits depend on their direction, and for like charges, which repulsion can turn back closer in, capture at contact is a choice. Merge mode, which black-hole mode forces, merges two holes in contact. Under Relativity with gravity the merged hole sits at the pair's centre of mass with their momentum and the mass at which the total energy is unchanged, every other body's response included, so a capture neither makes nor loses energy (to 0.01% of the pair's binding, 0.04% under Yukawa). Otherwise holes merge as bodies do, with their rest masses summed, and one whose centre crosses another's radius within a step takes the invariant mass of the pair's four-momentum, which keeps the energy the fall gained but not the potential that paid for it. Holes carry no antimatter flag (no hair), and the equatorial ergosphere, at M + √(M² − Q²), is drawn dashed.
 
 Gravity near a hole is near-zone gravity like any body's, so a small body orbiting one moves on its Reissner–Nordström geodesic, with the photon sphere, marginally bound orbit and innermost stable orbit where they belong. Spin enters only through gravitomagnetism, so Kerr's spin-dependent orbits are not reproduced.
 
@@ -169,7 +169,7 @@ Higgs and dilaton fields are hatched one way above zero and the other below, wit
 
 The World tab opens one of two worlds, keys 1 and 2. Each opens already running, on a minimal scene the visitor takes over; choosing the world it already is runs its opening again, and Reset empties the scene and keeps the world, its laws and its domain.
 
-- **Lab**: flat spacetime under every law but expansion, which it holds off, on a 64 × 64 torus. It opens on eight charges of both signs at 0.35c to 0.6c gyrating in B_z = 0.8 and drifting across an electric field of 0.12 at E/B = 0.15c, with Coulomb, magnetism, Relativity and Radiation on. In spacetime they trace helices of opposite hand, leaning the same way, and shed a few photons of synchrotron light a run.
+- **Lab**: flat spacetime under every law but expansion, which it holds off, on a 64 × 64 torus. It opens on eight charges of ±0.17 at 0.5c to 0.8c gyrating in B_z = 1 and drifting across an electric field of 0.15 at E/B = 0.15c, with Coulomb, magnetism, Relativity and Radiation on. In spacetime they trace helices of opposite hand, leaning the same way, and shed synchrotron light, which cools their gyration over a minute or so on screen until only the drift is left.
 - **Cosmos**: gravity and the Higgs on a 128 × 128 torus. It opens on the Higgs quench with no bodies at all; the Measure tab and the caption report the ordered fraction and the wall density, as the walls formed and now. Expansion is the cosmos's to switch on; its opening leaves it off.
 
 ## Energy and what the drift means

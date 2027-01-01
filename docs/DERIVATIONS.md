@@ -437,8 +437,8 @@ before contact. The floor's oracle holds as it did (0.95%).
 
 Left out: the dipoles between the pair and the others (a far 1/r³, and the merged hole's spin is
 chosen after the mass); second order in the others' response, which grows with the dressing the
-merge releases; spin in the radius. Ordinary merges under Relativity with Gravity, without holes,
-still take the flat four-momentum and create the infall's energy.
+merge releases; spin in the radius. Ordinary merges keep the rest masses and the momentum and
+close no energy.
 
 ## 5. The Higgs action
 

@@ -165,7 +165,7 @@
           "name": "What forces does Worldline simulate?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Worldline exposes 11 force and correction families: Newtonian gravity, gravitomagnetism, Coulomb electrostatics, magnetic Lorentz force, Yukawa interaction, Higgs and dilaton field coupling, cosmological expansion, first post-Newtonian correction, spin-orbit coupling, and radiation reaction."
+            "text": "Worldline exposes 11 force and correction families: Newtonian gravity, gravitomagnetism, Coulomb electrostatics, magnetic Lorentz force, Yukawa interaction, Higgs and dilaton field coupling, cosmological expansion, near-zone post-Newtonian gravity, spin-orbit coupling, and radiation reaction."
           }
         },
         {
@@ -374,7 +374,7 @@
                         <h2 class="group-label">Forces</h2>
                         <label class="tick" for="gravity-toggle" style="--ink: var(--ink-umber)"><input type="checkbox" id="gravity-toggle" checked><span class="tick-frame" data-mark="gravity"></span><span class="tick-name">Gravity</span><button type="button" class="info-trigger law" data-info="gravity" aria-label="Gravity info">m₁m₂/r²</button></label>
                         <label class="tick" for="coulomb-toggle" style="--ink: var(--ink-prussian)"><input type="checkbox" id="coulomb-toggle" checked><span class="tick-frame" data-mark="efield"></span><span class="tick-name">Coulomb</span><button type="button" class="info-trigger law" data-info="coulomb" aria-label="Coulomb info">q₁q₂/r²</button></label>
-                        <label class="tick" for="yukawa-toggle" style="--ink: var(--ink-viridian)"><input type="checkbox" id="yukawa-toggle"><span class="tick-frame" data-mark="yukawa"></span><span class="tick-name">Yukawa</span><button type="button" class="info-trigger law" data-info="yukawa" aria-label="Yukawa info">g²e<sup>−μr</sup>/r²</button></label>
+                        <label class="tick" for="yukawa-toggle" style="--ink: var(--ink-viridian)"><input type="checkbox" id="yukawa-toggle"><span class="tick-frame" data-mark="yukawa"></span><span class="tick-name">Yukawa</span><button type="button" class="info-trigger law" data-info="yukawa" aria-label="Yukawa info">gm₁m₂e<sup>−μr</sup>/r</button></label>
                         <div class="scale-row sub" id="yukawa-sliders" hidden><label for="yukawaMuInput">pion mass</label><input type="range" class="scale" id="yukawaMuInput" min="0.05" max="0.25" step="0.01" value="0.15" style="--ink: var(--ink-viridian)"><output id="yukawaMuValue" for="yukawaMuInput">0.15</output></div>
                     </section>
                     <section class="panel-section" id="backdrop-section">
@@ -518,7 +518,7 @@
                                 <div class="force-row" id="fb-pn" hidden style="--ink: var(--ink-mulberry)"><span class="stat-label">F<sub>PN</sub></span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-pn-val">0</span></div>
                                 <div class="force-row" id="fb-spincurv" hidden style="--ink: var(--ink-violet)"><span class="stat-label">F<sub>SC</sub> = μ∇B</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-spincurv-val">0</span></div>
                                 <div class="force-row" id="fb-radiation" hidden style="--ink: var(--ink-ochre)"><span class="stat-label">F<sub>rad</sub> (LL)</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-radiation-val">0</span></div>
-                                <div class="force-row" id="fb-yukawa" hidden style="--ink: var(--ink-viridian)"><span class="stat-label">F<sub>Y</sub> = g²e<sup>−μr</sup>/r²</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-yukawa-val">0</span></div>
+                                <div class="force-row" id="fb-yukawa" hidden style="--ink: var(--ink-viridian)"><span class="stat-label">F<sub>Y</sub> = gm₁m₂(1 + μr)e<sup>−μr</sup>/r²</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-yukawa-val">0</span></div>
                                 <div class="force-row" id="fb-external" hidden style="--ink: var(--text-muted)"><span class="stat-label">F<sub>ext</sub></span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-external-val">0</span></div>
                                 <div class="force-row" id="fb-higgs" hidden style="--ink: var(--ink-sap)"><span class="stat-label">F<sub>H</sub> = −(∂E/∂m)·∇m</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-higgs-val">0</span></div>
                                 <div class="force-row" id="fb-dilaton" hidden style="--ink: var(--ink-indigo)"><span class="stat-label">F<sub>χ</sub> = −∂m/∂χ·∇χ</span><span class="force-bar"><i></i></span><span class="stat-value" id="fb-dilaton-val">0</span></div>
