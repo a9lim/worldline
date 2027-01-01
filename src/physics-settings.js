@@ -22,7 +22,7 @@ export function createPhysicsSettings() {
         yukawaMu: DEFAULT_PION_MASS,
         dilatonMass: DEFAULT_DILATON_MASS,
         hubbleParam: DEFAULT_HUBBLE,
-        cosmoSchedule: 0,          // cosmology.js SCHEDULE_KEYS: the Friedmann closure
+        cosmoSchedule: 2,          // cosmology.js SCHEDULE_KEYS: matter-dominated (the closure, 0, runs at the contents' free-fall rate)
         fieldDamping: 1,           // 0 turns off the fields' ether damping (Higgs 2m_H, dilaton g·m_χ)
         higgsMass: DEFAULT_HIGGS_MASS,
         // The Higgs quench's τ_Q (quench.js): the protocol a run follows, not a law of the

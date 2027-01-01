@@ -373,8 +373,17 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 - The universe is the periodic domain, a slab cut from flat 3D FRW. It needs the torus because
   Klein and RP² aren't homogeneous: there the minimum-image pull of a uniform background doesn't
   cancel.
-- a(t) follows de Sitter, matter, radiation or ΛCDM (Ω_m 0.3), or the Friedmann closure
-  H² = (8π/3)ρ̄ + H_Λ², ρ̄ the bodies', pools' and fields' energy over the slab volume a³·W·H·ℓ.
+- a(t) follows matter (the default), de Sitter, radiation or ΛCDM (Ω_m 0.3), or the Friedmann
+  closure H² = (8π/3)ρ̄ + H_Λ², ρ̄ the bodies', pools' and fields' energy over the slab volume
+  a³·W·H·ℓ. Between readbacks matter thins as a⁻³, radiation as a⁻⁴, and the fields as
+  a^{−3(1+w)} at w = p/ρ from their pressure p = K − G/3 − V (compute-stats' word 30; the slab's
+  isotropic mean, its gradients in the plate), which gives −1 for a false vacuum, −⅔ for walls
+  and 0 for an oscillation; a⁻³ for all fields made H saw between readbacks (0.27 to 0.06 in a
+  quench's false vacuum). The closure's H is the contents' own free-fall rate (1/H ≈ ⅔ t_ff),
+  fast on the plate's clock, because G = 1 and the Higgs's v is Planckian: the false vacuum,
+  V(0) = m_H²/8 per area, inflates at H = m_H√(π/3ℓ) ≈ 0.36 m_H (to the cap at a = 1000 in
+  under 2 s at 16×), and after the quench the walls (ρ ∝ 1/a, measured) give H ≈ 0.05–0.09 at
+  m_H = 0.75. Matter is the default because it decelerates and stays watchable.
 - Bodies keep physical coordinates on a growing domain, so the forces never see a; the stretch is
   split around the substeps (Strang), which on the torus is the comoving dynamics ẋ = Hx + v,
   ẇ = f − Hw. World lines are comoving and conformal, so Liénard–Wiechert's flat formula holds in

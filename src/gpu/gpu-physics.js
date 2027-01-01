@@ -376,7 +376,7 @@ export default class GPUPhysics {
         this._dilatonEnabled = false;
         this._expansionEnabled = false;
         this._hubbleParam = 0.001;
-        this._cosmoSchedule = 0;
+        this._cosmoSchedule = 2;
         this._fieldDamping = 1;
         this._higgsQuench = null;   // setHiggsQuench()
         this._noiseSeed = 0;
@@ -2516,7 +2516,7 @@ export default class GPUPhysics {
         const matter = d[8] + d[0] + d[1] + d[23] + then.escapedMatterE;   // rest, kinetic, spin; pions, leptons
         const radiation = d[20] + d[27] + then.escapedE;
         const fields = (d[14] + d[15]) * a;           // the slab is a·ℓ thick
-        this.cosmology.setDensities(matter / V, radiation / V, fields / V, a);
+        this.cosmology.setDensities(matter / V, radiation / V, fields / V, a, d[30] * a / V);
     }
 
     /**

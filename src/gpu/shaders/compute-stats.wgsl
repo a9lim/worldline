@@ -26,7 +26,7 @@
 //                           the masses, (0), orbital L about the workgroup's centre of mass,
 //                           reference mass; reference index (f32, −1 for none), Σq
 //   STATS_PE_PART + 8g:     pe, peScale, darwinE, darwinPx, darwinPy
-//   STATS_FIELD_PART + 4g:  higgsE, dilatonE, fieldMomX, fieldMomY
+//   STATS_FIELD_PART + 8g:  higgsE, dilatonE, fieldMomX, fieldMomY; the fields' pressure
 //
 // Constants from wgslConstants: INERTIA_K,
 //   FLAG_ALIVE, FLAG_ANTIMATTER, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT,
@@ -82,6 +82,8 @@ struct StatsUniforms {
 // [26] peScale = dE/d(ln a) of [10] and [11] for a uniform stretch (expansion's ledger)
 // [27] radiation lost by bodies but not yet emitted (quanta-ledger.wgsl)
 // [28] the bodies' charge, [29] the pion pool's (its reserve included)
+// [30] the fields' pressure Σ(K − G/3 − V)·dA, the slab's isotropic mean, for the closure's
+//      dilution between readbacks (cosmology.js)
 // [96-103] cosmoAccum since the last readback: [96] expansion work; [97] escaped energy that
 //          redshifts (photons, leptons' kinetic), [98-100] its comoving a·(E, px, py) with all
 //          escaped momentum; [101] escaped leptons' rest mass, [102] their charge; [103] free
@@ -534,6 +536,8 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
     var localDilatonE: f32 = 0.0;
     var localFmx: f32 = 0.0;
     var localFmy: f32 = 0.0;
+    // The slab's mean pressure: each cell's K − G/3 − V, the gradients lying in the plate
+    var localP: f32 = 0.0;
 
     if ((higgsOn || dilatonOn) && FGRID > 0u) {
         let cellW = params.domainW / f32(FGRID);
@@ -573,6 +577,7 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
                 let grad = edgeGradEnergy(true, i32(ix), i32(iy), i32(FGRID), invCellWSq, invCellHSq);
                 let pot = e2 * (muSqH * (-0.5 * phi * phi + 0.25 * phi * phi * phi * phi) + vacOffsetH);
                 localHiggsE += (ke + grad + pot) * cellArea;
+                localP += (ke - grad / 3.0 - pot) * cellArea;
                 localFmx -= phiDot * dfy * scaleX;
                 localFmy -= phiDot * dfx * scaleY;
             }
@@ -587,6 +592,7 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
                 let grad = edgeGradEnergy(false, i32(ix), i32(iy), i32(FGRID), invCellWSq, invCellHSq);
                 let pot = e2 * 0.5 * mASq * a * a;
                 localDilatonE += (ke + grad + pot) * cellArea;
+                localP += (ke - grad / 3.0 - pot) * cellArea;
                 localFmx -= aDot * dfy * scaleX;
                 localFmy -= aDot * dfx * scaleY;
             }
@@ -595,16 +601,20 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
             if (higgsOn && dilatonOn) {
                 let phi = higgsField[idx];
                 let a = dilatonField[idx];
-                localHiggsE += e2 * 0.5 * HIGGS_DILATON_COUPLING * phi * phi * a * a * cellArea;
+                let portal = e2 * 0.5 * HIGGS_DILATON_COUPLING * phi * phi * a * a * cellArea;
+                localHiggsE += portal;
+                localP -= portal;
             }
         }
     }
 
     let total = reduce4(lid, vec4(localHiggsE, localDilatonE, localFmx, localFmy), FLD_WG);
+    let totalP = reduce4(lid, vec4(localP, 0.0, 0.0, 0.0), FLD_WG);
     if (lid == 0u) {
-        let b = STATS_FIELD_PART + wid.x * 4u;
+        let b = STATS_FIELD_PART + wid.x * 8u;
         stats[b] = total.x;      stats[b + 1u] = total.y;
         stats[b + 2u] = total.z; stats[b + 3u] = total.w;
+        stats[b + 4u] = totalP.x;
     }
 }
 
@@ -647,9 +657,11 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
     }
     // ─── Fields ───
     var fld = vec4(0.0);     // higgsE, dilatonE, fieldMomX, fieldMomY
+    var fldP = 0.0;
     for (var g = lid; g < fieldGroups; g += RED_WG) {
-        let b = STATS_FIELD_PART + g * 4u;
+        let b = STATS_FIELD_PART + g * 8u;
         fld += vec4(stats[b], stats[b + 1u], stats[b + 2u], stats[b + 3u]);
+        fldP += stats[b + 4u];
     }
     // ─── Quanta and pending radiation (quanta-ledger.wgsl) ───
     var ph = vec4(0.0);
@@ -671,7 +683,7 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
     let phT = reduce4(lid, ph, RED_WG);
     let pnT = reduce4(lid, pn, RED_WG);
     let refT = reduceHeaviest(lid, best, RED_WG);
-    let chargeT = reduce4(lid, vec4(charges, 0.0, 0.0), RED_WG);
+    let chargeT = reduce4(lid, vec4(charges, fldP, 0.0), RED_WG);
 
     // Orbital angular momentum about the centre of mass: each workgroup's about its own, plus
     // its momentum at its centre of mass about the total's
@@ -704,6 +716,7 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
     stats[23] = pnT.x;  stats[24] = pnT.y;  stats[25] = pnT.z;
     stats[27] = miscT.w;
     stats[28] = chargeT.x; stats[29] = chargeT.y;
+    stats[30] = chargeT.z;
 
     // ─── Selected particle data (offset 32) ───
     let selIdx = params.selectedIdx;

@@ -227,7 +227,7 @@ body.wl.margin-open { grid-template-columns: minmax(0, 1fr) var(--margin-w); }
     white-space: nowrap;
 }
 
-.scale-row.sub { padding-left: 38px; grid-template-columns: 66px minmax(0, 1fr) 3.4em; }
+.scale-row.sub { padding-left: 38px; grid-template-columns: 82px minmax(0, 1fr) 3.4em; }
 
 input.scale {
     --ink: var(--text);

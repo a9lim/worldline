@@ -611,7 +611,7 @@ export function setupUI(sim) {
     const INFO_KEYS = [
         'energy', 'conserved', 'gravity', 'coulomb', 'relativity',
         'radiation', 'barneshut', 'collision', 'topology', 'blackhole', 'yukawa',
-        'dilaton', 'expansion', 'higgs', 'external', 'fieldExcitation', 'quantainter', 'frames', 'lensing',
+        'dilaton', 'expansion', 'higgs', 'external', 'fieldExcitation', 'fieldDamping', 'quantainter', 'frames', 'lensing',
     ];
     const infoData = {};
     for (const k of INFO_KEYS) infoData[k] = { title: t('info.' + k + '.title'), body: t('info.' + k + '.body') };

@@ -9,13 +9,15 @@
 // cancelling by symmetry over each body's minimum-image cell.
 //
 // Schedules give H(a) and a frame's step integrates da/dt = a·H(a) by RK4:
-//   friedmann  H² = (8π/3)ρ̄ + H_Λ², ρ̄ the matter, radiation and field energy in the slab
+//   friedmann  H² = (8π/3)ρ̄ + H_Λ², ρ̄ the matter, radiation and field energy in the slab:
+//              H is then the contents' own free-fall rate (1/H ≈ ⅔ t_ff), fast on the plate's
+//              clock; the Higgs's false vacuum inflates at 0.36 m_H and its walls dominate after
 //   desitter   H = H₀ (exponential)
 //   matter     H = H₀·(a/a₀)^(−3/2), a ∝ t^(2/3)
 //   radiation  H = H₀·(a/a₀)^(−2),   a ∝ t^(1/2)
 //   lcdm       H = H₀·√(Ω_m(a/a₀)^(−3) + Ω_Λ), Ω_m = 0.3
 // a₀ is the scale factor when Expansion was switched on, and the slider sets H₀ (H_Λ for
-// friedmann).
+// friedmann). Matter is the default: it decelerates, so a world stays watchable.
 import { SHEET_THICKNESS } from './config.js';
 
 export const SCHEDULE_KEYS = ['friedmann', 'desitter', 'matter', 'radiation', 'lcdm'];
@@ -28,7 +30,7 @@ const EIGHT_PI_3 = 8 * Math.PI / 3;
 
 export default class Cosmology {
     constructor() {
-        this.schedule = 'friedmann';
+        this.schedule = 'matter';
         this.h0 = 0;
         this.reset();
     }
@@ -38,7 +40,7 @@ export default class Cosmology {
         this.H = 0;
         this.aOn = 1;
         this.time = 0;         // lab time since reset
-        this.rho = null;       // { m, r, f } physical densities at scale aRho (friedmann)
+        this.rho = null;       // { m, r, f, w } physical densities at scale aRho (friedmann)
         this.aRho = 1;
         this.capped = false;
         this.history = [];     // [{ t, a, H }] for the plots, every HISTORY_DT
@@ -55,11 +57,14 @@ export default class Cosmology {
     /**
      * The densities the Friedmann closure sources from, physical, at the current a: matter
      * (rest plus kinetic energy of particles, pions and leptons), radiation (photons plus the
-     * escaped background), and the scalar fields. Between readbacks they scale as a⁻³, a⁻⁴
-     * and a⁻³ (the fields' true law depends on their state; the next readback corrects it).
+     * escaped background), and the scalar fields, with the fields' pressure pF. Between
+     * readbacks matter scales as a⁻³, radiation as a⁻⁴, and the fields by their continuity
+     * equation at the last equation of state w = pF/ρF, as a^{−3(1+w)}: a false vacuum
+     * (w = −1) holds, walls (w = −⅔) thin as a⁻¹, an oscillating field (w ≈ 0) as matter.
      */
-    setDensities(m, r, f, aAt = this.a) {
-        this.rho = { m, r, f };
+    setDensities(m, r, f, aAt = this.a, pF = 0) {
+        const w = f > 0 ? Math.min(1, Math.max(-1, pF / f)) : 0;
+        this.rho = { m, r, f, w };
         this.aRho = aAt;
     }
 
@@ -68,7 +73,7 @@ export default class Cosmology {
         if (!this.rho) return 0;
         const s = this.aRho / a;
         const s3 = s * s * s;
-        return (this.rho.m + this.rho.f) * s3 + this.rho.r * s3 * s;
+        return this.rho.m * s3 + this.rho.r * s3 * s + this.rho.f * Math.pow(s, 3 * (1 + this.rho.w));
     }
 
     hubble(a) {

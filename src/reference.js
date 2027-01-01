@@ -10,7 +10,7 @@ const REF_KEYS = [
     'nearzone', 'blackhole', 'kugelblitz', 'yukawa', 'dilaton', 'higgs',
     'expansion', 'barneshut', 'collision', 'boundary',
     'topology', 'external', 'spin', 'charge', 'energy', 'pion',
-    'fieldExcitation', 'conserved',
+    'fieldExcitation', 'fieldDamping', 'conserved',
 ];
 
 const _entry = (key) => ({ title: t('ref.' + key + '.title'), body: t('ref.' + key + '.body') });

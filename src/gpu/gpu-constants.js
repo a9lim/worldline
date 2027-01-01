@@ -60,8 +60,8 @@ export const STATS_LAYOUT = (() => {
     const ledger = 128;                          // 8 words a workgroup
     const body = ledger + ledgerGroups * 8;      // 16
     const pe = body + bodyGroups * 16;           // 8
-    const field = pe + peGroups * 8;             // 4
-    return { ledgerGroups, bodyGroups, peGroups, fieldGroups, ledger, body, pe, field, words: field + fieldGroups * 4 };
+    const field = pe + peGroups * 8;             // 8
+    return { ledgerGroups, bodyGroups, peGroups, fieldGroups, ledger, body, pe, field, words: field + fieldGroups * 8 };
 })();
 
 /** f32 words of a body's Potentials (shared-structs.wgsl): the potentials buffer's stride. */

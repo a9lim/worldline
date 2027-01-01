@@ -24,11 +24,11 @@ export function startQuench(sim) {
  * What the Higgs field φ (N² cells over a W × H torus) holds at the quench parameter ε,
  * whose vacuum is v = √ε:
  * - `ordered`, the fraction of cells within v/2 of +v or −v;
- * - `settled`, whether the field has ordered by the Kibble–Zurek oracle's test
- *   (tests/physics-validation.html): mean |φ| at least v/2 and above the bath's thermal
- *   |φ| (0.2), so thermal sign flips aren't counted as walls;
- * - `crossings`, the oracle's count: sign changes between neighbouring cells per unit length
- *   of grid line, the walls a straight line crosses per unit length;
+ * - `settled`, whether the field has ordered: mean |φ| at least v/2 and above the bath's
+ *   thermal |φ| (0.2), so thermal sign flips aren't counted as walls (the test the
+ *   Kibble–Zurek oracle used before the oracles were cut to one per mechanism);
+ * - `crossings`, sign changes between neighbouring cells per unit length of grid line, the
+ *   walls a straight line crosses per unit length;
  * - `walls`, the wall length per unit area, π/2 times that (Cauchy–Crofton, for walls at
  *   every angle; along the grid's own axes the count reads π/4 of the length).
  */
@@ -61,8 +61,8 @@ export default class QuenchPanel {
             section: $('quench-section'),
             eps: $('quench-eps'), ordered: $('quench-ordered'), formed: $('quench-formed'), walls: $('quench-walls'),
         };
-        // The latest measurement, with `formed`, the walls when the field first settled (the
-        // oracle's moment); null between quenches and until the first readback
+        // The latest measurement, with `formed`, the walls when the field first settled; null
+        // between quenches and until the first readback
         this.summary = null;
         this._q = null;
         this._gen = 0;

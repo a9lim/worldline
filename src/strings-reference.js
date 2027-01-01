@@ -437,9 +437,10 @@ export const REFERENCE_STRINGS = {
 <p>The universe is the periodic domain, a slab cut from a flat, homogeneous, expanding 3D universe (Friedmann–Robertson–Walker). Expansion needs a torus: an expanding universe with an edge would have a centre, and the Klein bottle and projective plane aren't homogeneous, so a uniform background would pull on bodies there.</p>
 
 <h3>The scale factor</h3>
-<p>Distances between bodies at rest grow with the scale factor $a(t)$ at the rate $H = \\dot a/a$. Choose the history: de Sitter ($H$ constant), matter ($a \\propto t^{2/3}$), radiation ($a \\propto t^{1/2}$), ΛCDM, or Friedmann, where the universe's own contents set the rate:</p>
+<p>Distances between bodies at rest grow with the scale factor $a(t)$ at the rate $H = \\dot a/a$. Choose the history: matter ($a \\propto t^{2/3}$, the default), de Sitter ($H$ constant), radiation ($a \\propto t^{1/2}$), ΛCDM, or Friedmann, where the universe's own contents set the rate:</p>
 <p>$$H^2 = \\frac{8\\pi}{3}\\bar\\rho + H_\\Lambda^2$$</p>
-<p>with $\\bar\\rho$ the mean density of matter, radiation and fields over the slab, and $H_\\Lambda$ a vacuum term. Matter dilutes as $a^{-3}$ and radiation as $a^{-4}$, so a universe of dust alone grows as $t^{2/3}$.</p>
+<p>with $\\bar\\rho$ the mean density of matter, radiation and fields over the slab, and $H_\\Lambda$ a vacuum term. Matter dilutes as $a^{-3}$, radiation as $a^{-4}$, and a field as $a^{-3(1+w)}$ at the equation of state $w = p/\\rho$ its pressure gives: a false vacuum ($w = -1$) holds, walls ($w = -\\tfrac23$) thin as $a^{-1}$, and an oscillating field ($w \\approx 0$) dilutes like matter.</p>
+<p>The contents are dense in the simulation's units: $G = 1$, and the Higgs's vacuum value sits at the Planck scale. So a universe that follows them expands about as fast as its own gravity acts, $1/H$ being about two-thirds of the free-fall time at the same density. A Higgs field on its false vacuum, before or during a quench, holds $V(0) = m_H^2/8$ per unit area of the plate, a cosmological constant that inflates the universe at $H \\approx 0.36\\,m_H$; after the transition its domain walls dominate, and a universe of walls accelerates. Matter is the default because it slows.</p>
 
 <h3>What expansion does</h3>
 <ul>
@@ -651,6 +652,22 @@ export const REFERENCE_STRINGS = {
 
 <h3>Radiation reaction</h3>
 <p>The energy the reaction takes accrues in the body's account, and a pion leaves once it holds a pion's energy, carrying that energy rather than taking it from the body again. The Yukawa force is already computed directly between particles, so the pions carry the radiation channel only.</p>
+`,
+
+    'ref.fieldDamping.title': 'Field damping',
+    'ref.fieldDamping.body': `
+<p>With damping on, each field loses its motion to a friction, $\\ddot\\phi = \\nabla^2\\phi - V'(\\phi) - \\gamma\\dot\\phi$; in a body's well the rate picks up a lapse factor $e^{\\Phi}$, since it is a rate in proper time. Each rate is set against its field's mass. $\\gamma = 2m_H$ damps the Higgs critically: a disturbance sinks back to the vacuum in about $1/m_H$ without overshooting. $\\gamma = g\\,m_\\chi$ gives the dilaton a quality factor $1/g$, so at $g = 1$ it rings about once. A numerical viscosity comes with it, a dissipation of the grid's shortest waves, and goes off with it.</p>
+
+<h3>The quench's bath</h3>
+<p>A quench runs with a Langevin heat bath: random kicks whose strength the damping sets, $\\langle\\xi^2\\rangle = 2\\gamma T\\,dt/A_{\\text{cell}}$, fluctuation and dissipation as a pair, so the field cools through its transition in contact with a reservoir. With damping off there is no bath. Walls then grow from the symmetric phase's starting noise alone, and the energy the transition releases stays in the field as waves.</p>
+
+<h3>What it costs</h3>
+<ul>
+<li>It is a friction relative to the grid's rest frame, the one place the fields single out a frame.</li>
+<li>The ledger doesn't book what it removes, so with damping on the fields' energy drains into the drift; with it off, the fields conserve their energy.</li>
+<li>The fields' waves, the analog particles, die within about a cycle, and self-bound lumps dissolve.</li>
+</ul>
+<p>Hubble friction, $3H\\dot\\phi$ under expansion, is a separate term and acts either way.</p>
 `,
 
     'ref.fieldExcitation.title': 'Scalar field dynamics',
