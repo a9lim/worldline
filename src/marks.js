@@ -129,17 +129,12 @@ const SWATCH = {
     lens: () => path('M1,3 C9,3 10,7 13,7 C16,7 17,3 25,3', MUTED, 1) + path('M1,11 C9,11 10,9 13,9 C16,9 17,11 25,11', MUTED, 1),
     star: () => path('M6,9 A7,7 0 0 1 11,2.6', ACCENT, 1.6) + circle(19, 9, 1.6, 'none', ACCENT, 0),
     // The margin's ticks: a force that draws only its arrows, the torque arc, the rulers, the
-    // the pools of quanta, the fields' damping
+    // pools of quanta
     force: (o) => arrow(0, ink(o.ink)),
     torque: (o) => path('M8,10.5 A5.5,5.5 0 1 1 18.5,9', ink(o.ink), 1.1)
         + path('M16.2,7.4 L18.5,9 L19.6,6.4', ink(o.ink), 1.1, ' stroke-linejoin="round"'),
     rulers: () => line(1, 10, 25, 10, MUTED, 1) + [1, 7, 13, 19, 25].map((x, i) => line(x, i % 2 ? 7.5 : 5, x, 10, MUTED, 1)).join(''),
     quanta: () => packet(MUTED, 13, 7, 8, 2.2, 4) + circle(3, 3.5, 1.5, 'none', ink('mulberry'), 0) + circle(23, 10.5, 1.5, 'none', ink('mulberry'), 0),
-    damping: () => {
-        const pts = [];
-        for (let k = 0; k <= 40; k++) { const s = k / 40; pts.push([1 + 24 * s, 7 - 5 * Math.exp(-3 * s) * Math.cos(s * 6 * Math.PI)]); }
-        return path(poly(pts), MUTED, 1.1);
-    },
     comoving: () => line(1, 7, 25, 7, faint(MUTED, 55), 1) + [4, 10, 16, 22].map((x) => circle(x, 7, 1.6, 'none', MUTED, 0)).join(''),
 };
 

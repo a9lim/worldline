@@ -172,6 +172,8 @@ class Simulation {
             expansionWorkRow: document.getElementById('expansion-work-row'),
             agentWork: document.getElementById('agentWork'),
             agentWorkRow: document.getElementById('agent-work-row'),
+            quenchWork: document.getElementById('quenchWork'),
+            quenchWorkRow: document.getElementById('quench-work-row'),
             momentum: document.getElementById('momentum'),
             particleMom: document.getElementById('particleMom'),
             fieldMom: document.getElementById('fieldMom'),

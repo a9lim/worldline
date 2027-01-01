@@ -295,10 +295,6 @@ export function setupUI(sim) {
         });
     });
 
-    // The fields' ether damping (Higgs 2m_H, dilaton g·m_χ); Hubble friction applies regardless
-    const dampingToggle = $('fieldDampingToggle');
-    _forms.bindToggle(dampingToggle, (v) => { S.fieldDamping = v ? 1 : 0; syncGPU(); });
-
     // ─── One pass over the store: prerequisites, locks, and every control shown ───
     function update() {
         // Prerequisites, in order
@@ -336,7 +332,6 @@ export function setupUI(sim) {
         $('dilaton-sliders').hidden = !S.dilatonEnabled;
         $('higgs-sliders').hidden = !S.higgsEnabled;
         $('higgs-quench-row').hidden = !S.higgsEnabled;
-        $('field-damping-group').hidden = !(S.dilatonEnabled || S.higgsEnabled);
         $('backdrop-section').hidden = !S.gravityEnabled;
         $('friction-group').hidden = !(sim.collisionMode === COL_BOUNCE || sim.boundaryMode === BOUND_BOUNCE);
         $('cosmo-schedule-group').hidden = !S.expansionEnabled;
@@ -357,7 +352,6 @@ export function setupUI(sim) {
         for (const s of storeScales) s.show();
         scheduleSelect.value = String(S.cosmoSchedule);
         labelSchedule();
-        dampingToggle.checked = !!S.fieldDamping;
         showChoice(fieldChoice, sim.heatmap.enabled ? sim.heatmap.mode : 'none');
         showChoice(arrowChoice, (k) => !!sim.view[k]);
         gridToggle.checked = !!sim.view.grid;
@@ -611,7 +605,7 @@ export function setupUI(sim) {
     const INFO_KEYS = [
         'energy', 'conserved', 'gravity', 'coulomb', 'relativity',
         'radiation', 'barneshut', 'collision', 'topology', 'blackhole', 'yukawa',
-        'dilaton', 'expansion', 'higgs', 'external', 'fieldExcitation', 'fieldDamping', 'quantainter', 'frames', 'lensing',
+        'dilaton', 'expansion', 'higgs', 'external', 'fieldExcitation', 'quantainter', 'frames', 'lensing',
     ];
     const infoData = {};
     for (const k of INFO_KEYS) infoData[k] = { title: t('info.' + k + '.title'), body: t('info.' + k + '.body') };

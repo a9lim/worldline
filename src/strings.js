@@ -135,8 +135,6 @@ const UI_STRINGS = {
     'info.external.body': '<b>Gravity</b> — uniform $\\mathbf{F}=m\\mathbf{g}$. <b>Electric</b> — uniform $\\mathbf{F}=q\\mathbf{E}$. <b>Magnetic $B_z$</b> — cyclotron motion via Boris rotation.',
     'info.fieldExcitation.title': 'Scalar field dynamics',
     'info.fieldExcitation.body': 'The fields are waves on a grid, and their ripples are the Higgs\'s and dilaton\'s analog particles; with both on, a portal coupling $\\tfrac12\\lambda\\phi^2\\chi^2$ passes energy between them. With Gravity the fields\' energy pulls the bodies and the bodies\' mass bends the fields\' metric, from one energy; a field\'s own gravity doesn\'t enter its motion.',
-    'info.fieldDamping.title': 'Field damping',
-    'info.fieldDamping.body': 'A friction on the fields\' motion, $-\\gamma\\dot\\phi$: $\\gamma = 2m_H$ damps the Higgs critically, so a disturbance settles without ringing, and $g\\,m_\\chi$ lets the dilaton ring about once. A viscosity on the grid\'s shortest waves comes with it, and so does the quench\'s heat bath, its partner. Not booked: it singles out the grid\'s rest frame, and the ledger doesn\'t count what it takes. Hubble friction acts either way.',
     'info.quantainter.title': 'Quanta interact',
     'info.quantainter.body': 'Gravity between quanta and Coulomb between pions, by Barnes–Hut tree walks, with π⁺π⁻ annihilation into photon pairs. Requires Gravity or Coulomb. Not booked: gravity between quanta has no energy in the ledger, and quanta don\'t pull the bodies.',
 

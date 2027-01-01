@@ -212,7 +212,8 @@ Yukawa's delayed field, derived before it was built, and landed 2027-01-01.
         before the first half-kick and after the drift; the mass is m(φ) after the field step.
         Bodies are drawn into domain walls. Yukawa's μ follows each mass, the pair the mean. The
         rate limit, the thermal deposit, the Higgs's clamp at |φ| ≤ 2 and the `MIN_MASS` floor
-        went; the mass function's tip is rounded; the fields' viscosity goes off with damping.
+        went; the mass function's tip is rounded; the fields' viscosity goes off with damping (both
+        went 2027-01-01, step 8).
       - Found on the way: each of those had broken the ledger on its own (the viscosity bled a
         dip at rest; the end-of-drift source pulled a moving body on; the kink at the floor
         pumped a heavy body sitting on it; the clamp lifted light bodies for free), and a spawn
@@ -363,6 +364,17 @@ Yukawa's delayed field, derived before it was built, and landed 2027-01-01.
    - **Left:** pions passing through bodies in their emitter's range, as Larmor light passes
      through charges, and the 2% a free pair's rate sits above the same pair on prescribed
      circles.
+8. **The fields under expansion, and conservative** (a9, 2027-01-01, after expansion read as too
+   fast). Friedmann with G = 1 and a Planckian vev runs at the contents' free-fall rate, so the
+   default history became matter-dominated, a(t) from H₀ = 0.01, and the closure dilutes the
+   fields by the pressure the stats measure (w from word 30), not as matter. The Damping toggle
+   went with its viscosity: the fields are conservative, and the quench is open, friction and
+   bath, only while it ramps, its work booked (word 103). Measured on the cosmos's quench before
+   the choice, to t = 480: damping on left walls at 0.019 with E falling 1152 → 161 unbooked;
+   no damping or bath let the walls annihilate within ~100 units; the bath through 2τ_Q, then
+   nothing, left two walls wrapping the torus, ripples, and E constant after the ramp. The books
+   close to 0.1% of what the quench takes, in a body's well where a booking without the metric
+   misses by 3%.
 
 ## Then: the causal sandbox (3.0)
 

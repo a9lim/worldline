@@ -362,11 +362,14 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   gravitate on itself (Known faults).
 - The field energy sums ½(Δφ)²/h² over cell edges, so its derivative is the evolution's 5-point
   Laplacian and it sees every mode, the checkerboard included.
-- The ether damping (Higgs 2m_H, dilaton g·m_χ), the Kibble–Zurek quench's ramp of the mass term and
-  its Langevin bath (⟨ξ²⟩ = 2γT·dt/cellArea) do work the ledger doesn't book. The numerical
-  viscosity that damps modes near the grid scale is part of the damping and goes off with it:
-  left on, it bled a body's dip at rest. Every open boundary reflects, and damping singles out
-  the grid frame.
+- The fields are conservative: no damping and no grid viscosity (a fixed friction singles out the
+  grid's frame, and the viscosity bled a body's dip at rest). The Kibble–Zurek quench is their one
+  open system. Its ramp moves ε at fixed φ between substeps, booked at the field it acts on,
+  ½μ²·Δε·Σe^{−2Φ}φ²·dA; while it ramps, t0 to t0 + 2τ_Q, the Higgs is in an exact
+  Ornstein–Uhlenbeck bath, φ̇ ← fφ̇ + √(T(1 − f²)/dA)·ξ with f = e^{−2m_H e^Φ dt}, metered on
+  either side as Σ½e^{−4Φ}φ̇²·dA (`field-ledger.wgsl` modes 3 and 4). Both go into stats word 103,
+  what the quench took, which the Measure tab adds back; past 2τ_Q nothing is open. Every open
+  boundary reflects.
 
 ## Expansion
 
@@ -485,8 +488,8 @@ more than half a quantum hands the debt to the nearest body in credit (`quanta-l
 `settleFind`, `settleApply`), so the pool holds what the system radiated. A merged body's pending
 energy, debts included, goes to the body that took it in (`inheritPending`). Momentum books Darwin's
 field momentum, the quanta's and what escaped, and the charge is its own account: the bodies', the
-pion pool's and what left it. Not booked: the external fields' work, damping, the bath and the
-quench, contact friction, walls and despawns, gravity between quanta and photon lensing's recoil.
+pion pool's and what left it. What the quench's ramp and bath take is its own line. Not booked:
+the external fields' work, contact friction, walls and despawns, gravity between quanta and photon lensing's recoil.
 On a torus angular momentum isn't conserved (minimum-image forces aren't central), so the Measure
 tab shows it only on open and walled domains.
 

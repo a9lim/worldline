@@ -82,7 +82,7 @@ async function getDevice() {
 const G_ORACLE = 14;
 function physicsWith(on = [], params = {}) {
     const p = {
-        yukawaMu: 0.15, higgsMass: 0.5, dilatonMass: 0.05, hubbleParam: 0.001, cosmoSchedule: 0, fieldDamping: 1,
+        yukawaMu: 0.15, higgsMass: 0.5, dilatonMass: 0.05, hubbleParam: 0.001, cosmoSchedule: 0,
         extGravity: 0, extGravityAngle: 0, extElectric: 0, extElectricAngle: 0, extBz: 0,
         bounceFriction: 0.4, collisionMode: 0, yukawaCoupling: G_ORACLE,
     };
@@ -625,7 +625,7 @@ cases.push({
             };
             const on = ['yukawaEnabled', 'relativityEnabled', 'higgsEnabled', ...(gravity ? ['gravityEnabled', 'coulombEnabled'] : [])];
             for (const tree of ['pairwise', 'tree']) {
-                const gp = await makeSim({ on, params: { fieldDamping: 0, yukawaCoupling: g, yukawaMu: mu0 }, domainW: 64, domainH: 64, tree });
+                const gp = await makeSim({ on, params: { yukawaCoupling: g, yukawaMu: mu0 }, domainW: 64, domainH: 64, tree });
                 B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.w[0], vy: b.w[1], mass: b.m, charge: b.q,
                                                   angw: b.angw ?? 0, bornAt: -Infinity }));
                 gp.update(1e-7, 1);
@@ -1458,7 +1458,7 @@ cases.push({
         const N = 1500, W = 384;
         const step = async (bh, gravity) => {
             const gp = await makeSim({ on: ['yukawaEnabled', 'relativityEnabled', 'higgsEnabled', ...(gravity ? ['gravityEnabled'] : [])],
-                                       params: { fieldDamping: 0 }, tree: bh ? 'tree' : 'pairwise', theta: 0.5, domainW: W, domainH: W,
+                                       tree: bh ? 'tree' : 'pairwise', theta: 0.5, domainW: W, domainH: W,
                                        boundary: BOUND_BOUNCE });
             const r = lcg(0x5EED1E55);
             for (let i = 0; i < N; i++) {
@@ -1805,7 +1805,7 @@ cases.push({
     async run() {
         const m = 0.1;
         const gp = await makeSim({ on: ['coulombEnabled', 'dilatonEnabled', 'expansionEnabled'],
-                                   params: { hubbleParam: 0.5, cosmoSchedule: 3, dilatonMass: m, fieldDamping: 0 },
+                                   params: { hubbleParam: 0.5, cosmoSchedule: 3, dilatonMass: m },
                                    domainW: 64, domainH: 64, boundary: BOUND_LOOP });
         gp.addParticle({ x: 32, y: 32, mass: 0.05, bornAt: -Infinity });
         gp.setField('dilaton', 1);
@@ -1881,7 +1881,7 @@ cases.push({
 // The Higgs from one action (docs/DERIVATIONS.md §5): each body's mass is m(φ) at its position, so
 // the field's pull, its source and the pairs' share (Yukawa's strength, range and contact, all
 // moving with the mass) are one energy's derivatives, and the bodies, their pairs and the field
-// keep its sum. Without damping, bath or quench nothing else enters. Four motions, each from the
+// keep its sum. Outside a quench nothing else enters. Four motions, each from the
 // vacuum, so the swing is the field's whole response: a Yukawa orbit that radiates into the field
 // (the pairs' mass and range terms), an opposite-charge pass through contact (the kernel's h moving
 // with the mass), a binary under gravity (the pairs' −m/r, and field gravity's Φ_F at each body, in
@@ -1918,7 +1918,7 @@ cases.push({
         const rows = [];
         let pass = true, worst = 0;
         for (const { label, on, frames, bodies } of runs) {
-            const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+            const gp = await makeSim({ on, domainW: 48, domainH: 48, boundary: BOUND_LOOP });
             for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
             gp.update(1e-4, 1);
             const parts = (st) => ({ kin: st.linearKE + st.spinKE, pe: st.pe, field: st.higgsFieldEnergy, pfi: st.pfiEnergy });
@@ -1953,8 +1953,7 @@ cases.push({
 cases.push({
     name: 'Field gravity: a binary orbiting through a bump in φ keeps one energy with it',
     async run() {
-        const gp = await makeSim({ on: ['higgsEnabled', 'gravityEnabled'], params: { fieldDamping: 0 },
-                                   domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+        const gp = await makeSim({ on: ['higgsEnabled', 'gravityEnabled'], domainW: 48, domainH: 48, boundary: BOUND_LOOP });
         gp._higgsCoupling = 0;
         const m1 = 2, m2 = 1.5, r = 8, vRel = Math.sqrt((m1 + m2) / r);
         gp.addParticle({ x: 24 - r * m2 / (m1 + m2), y: 24, vy: vRel * m2 / (m1 + m2), mass: m1, bornAt: -Infinity });
@@ -2002,6 +2001,48 @@ cases.push({
     },
 });
 
+// The quench is the fields' one open system (field-ledger.wgsl modes 3 and 4): its ramp moves ε at
+// fixed φ between substeps, and while it ramps its bath takes and gives φ̇ by friction and noise.
+// Both are booked, in the ledger's weights, as the energy the quench took, so the ledger's energy
+// plus that holds through the transition. At m_H = 1 and τ_Q = 40 the field orders inside the
+// ramp; the bath takes about a twelfth of the false vacuum's ¼μ²·area as it does, and past 2τ_Q it
+// closes and the field keeps the rest as walls and ripples. The body's well (Φ ≈ −0.21 at its
+// floor, e^{−4Φ} ≈ 2.3) is what a booking without the metric's weights misses: 3% against the
+// 0.1% the books close to.
+cases.push({
+    name: 'The quench books its ramp and bath: the field’s energy plus what the quench took holds',
+    async run() {
+        const gp = await makeSim({ on: ['higgsEnabled', 'gravityEnabled'], params: { higgsMass: 1 },
+                                   domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+        gp._higgsCoupling = 0;
+        gp.addParticle({ x: 24, y: 24, mass: 3, bornAt: -Infinity });
+        gp.update(1e-4, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        let seed = 12345;
+        const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+        gp.setField('higgs', () => 1e-3 * (rand() - 0.5));
+        const tau = 40;
+        gp.setHiggsQuench(tau, 1e-4);
+        const total = (st) => st.linearKE + st.spinKE + st.pe + st.higgsFieldEnergy + st.pfiEnergy;
+        const s0 = await statsNow(gp), E0 = total(s0), W0 = s0.ledger.quenchWork;
+        let peak = 0, bathDone = null;
+        for (let i = 0; i < 480; i++) {
+            gp.update(0.25, 8);
+            const st = await statsNow(gp);
+            const d = total(st) + st.ledger.quenchWork - W0 - E0;
+            peak = Math.max(peak, Math.abs(d));
+            if (bathDone === null && !gp.quenchBathOn) bathDone = { W: st.ledger.quenchWork - W0, E: total(st) };
+        }
+        const st = await statsNow(gp), W = st.ledger.quenchWork - W0, E1 = total(st);
+        gp._higgsCoupling = HIGGS_COUPLING;
+        const rel = peak / Math.abs(W);
+        const closed = bathDone && Math.abs(W - bathDone.W) < 1e-6 * Math.abs(W) + 1e-6;
+        return { expected: '|Δ(E + W)| < 0.5% of W, W frozen once the bath closes',
+                 measured: `E ${fmt(E0)} → ${fmt(E1)}, taken W ${fmt(W)} (${fmt(bathDone ? bathDone.W : NaN)} at 2τ_Q), peak |Δ(E + W)| ${fmt(peak)}`,
+                 metric: `${fmt(rel * 100, 3)}%`, pass: Math.abs(W) > 10 && rel < 5e-3 && closed };
+    },
+});
+
 // The Higgs's ∂E/∂m under Relativity with gravity: the body's own slope (the potentials' passes:
 // its h, its pairs' factor m and velocity channel, the wells' own factor, the others' Φ) and the
 // pairs' shares the pair pass sums into torques.y, which the Higgs pass adds, against src/near.js's
@@ -2039,7 +2080,7 @@ cases.push({
             });
             const S = massSlopes(B, { coulomb: true });
             for (const tree of ['pairwise', 'tree']) {
-                const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 64, domainH: 64, tree });
+                const gp = await makeSim({ on, domainW: 64, domainH: 64, tree });
                 B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.w[0], vy: b.w[1], mass: b.m, charge: b.q,
                                                   angw: b.angw, bornAt: -Infinity }));
                 gp.update(1e-4, 1);
@@ -2059,7 +2100,7 @@ cases.push({
         // (pairwise), the rest in the tree; the own slope is the same function of Φ either way
         const N = 1500, W = 384;
         const step = async (bh) => {
-            const gp = await makeSim({ on, params: { fieldDamping: 0 }, tree: bh ? 'tree' : 'pairwise', theta: 0.5,
+            const gp = await makeSim({ on, tree: bh ? 'tree' : 'pairwise', theta: 0.5,
                                        domainW: W, domainH: W, boundary: BOUND_BOUNCE });
             const r = lcg(0x5EED1E55);
             for (let i = 0; i < N; i++) {
@@ -2137,7 +2178,7 @@ cases.push({
 cases.push({
     name: 'Higgs: a merge on a ramp in φ takes its base mass from φ where it lands',
     async run() {
-        const gp = await makeSim({ on: ['higgsEnabled'], params: { collisionMode: COL_MERGE, fieldDamping: 0 },
+        const gp = await makeSim({ on: ['higgsEnabled'], params: { collisionMode: COL_MERGE },
                                    domainW: 48, domainH: 48, boundary: BOUND_LOOP });
         gp.update(1e-4, 1);
         await gp.device.queue.onSubmittedWorkDone();
@@ -2248,7 +2289,7 @@ cases.push({
         const rows = [];
         let pass = true, worst = 0;
         for (const { label, on, frames, bodies } of runs) {
-            const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+            const gp = await makeSim({ on, domainW: 48, domainH: 48, boundary: BOUND_LOOP });
             gp._dilatonCoupling = 1;
             for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
             gp.update(1e-4, 1);

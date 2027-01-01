@@ -394,7 +394,6 @@
                         <div class="scale-row sub" id="higgs-quench-row" hidden><label for="quenchInput">quench time</label><input type="range" class="scale" id="quenchInput" min="1" max="3" step="0.01" value="2.08" style="--ink: var(--ink-sap)"><output id="quenchValue" for="quenchInput">120</output></div>
                         <label class="tick" for="dilaton-toggle" style="--ink: var(--ink-indigo)"><input type="checkbox" id="dilaton-toggle"><span class="tick-frame" data-mark="dilaton"></span><span class="tick-name">Dilaton</span><button type="button" class="info-trigger law" data-info="dilaton" aria-label="Dilaton info">q²e<sup>−gχ</sup></button></label>
                         <div class="scale-row sub" id="dilaton-sliders" hidden><label for="dilatonMassInput">mass</label><input type="range" class="scale" id="dilatonMassInput" min="0.01" max="0.10" step="0.01" value="0.05" style="--ink: var(--ink-indigo)"><output id="dilatonMassValue" for="dilatonMassInput">0.05</output></div>
-                        <label class="tick sub" for="fieldDampingToggle" id="field-damping-group" hidden><input type="checkbox" id="fieldDampingToggle" checked><span class="tick-frame" data-mark="damping"></span><span class="tick-name">Damping</span><button type="button" class="info-trigger law" data-info="fieldDamping" aria-label="Field damping info">2m<sub>H</sub>, g·m<sub>χ</sub></button></label>
                     </section>
                 </div>
 
@@ -478,6 +477,7 @@
                         <div class="stat-row stat-sub"><span class="stat-label">Radiated</span><span class="stat-value" id="radiatedE">0</span></div>
                         <div class="stat-row stat-sub" id="expansion-work-row" hidden><span class="stat-label">Redshift and expansion work</span><span class="stat-value" id="expansionWork">0</span></div>
                         <div class="stat-row stat-sub" id="agent-work-row" hidden><span class="stat-label">Work by prescribed motion</span><span class="stat-value" id="agentWork">0</span></div>
+                        <div class="stat-row stat-sub" id="quench-work-row" hidden><span class="stat-label">Taken by the quench</span><span class="stat-value" id="quenchWork">0</span></div>
                         <div class="stat-row stat-sub"><span class="stat-label">Drift</span><span class="stat-value" id="energyDrift">+0.00%</span></div>
                     </section>
                     <section class="panel-section" aria-live="polite">

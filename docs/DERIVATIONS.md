@@ -1191,8 +1191,8 @@ clouds cost 8–20% of a substep at 1800 neutral bodies on the near tree.
 - **5, the tree under Relativity:** tree against pairwise, with the 1PN terms' relative error
   within θ and Newton's within θ².
 - **6, the Higgs:** two bodies at rest in a relaxed field feel equal and opposite field forces,
-  which holds only when force and source come from one m(φ). With damping, the bath and the quench
-  off, the ledger closes. In uniform φ, Yukawa's range is 1/(μ₀√φ).
+  which holds only when force and source come from one m(φ). Outside a quench the ledger
+  closes, and through one the ledger plus what its ramp and bath took. In uniform φ, Yukawa's range is 1/(μ₀√φ).
 - **9, Yukawa's Hamiltonian:** the GPU's force, Λ and Λv, drift and ∂H/∂m against `src/yukawa.js`
   past the hinges and in contact, pairwise and through the near tree; 1500 dressed bodies through
   the tree against pairwise; the eccentric binary of `binary.py`, whose swing quarters as the

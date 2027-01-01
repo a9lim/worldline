@@ -368,7 +368,7 @@ export const REFERENCE_STRINGS = {
 <h3>The field</h3>
 <p>The field $\\chi(\\mathbf{x},t)$ lives on a 128×128 grid and obeys the Klein–Gordon equation with a quadratic potential:</p>
 <p>$$\\frac{\\partial^2 \\chi}{\\partial t^2} = \\nabla^2 \\chi - m_\\chi^2\\,\\chi - \\gamma\\dot{\\chi} + \\text{source}$$</p>
-<p>The potential $V(\\chi) = \\frac{1}{2}m_\\chi^2 \\chi^2$ has its minimum at $\\chi=0$, so unlike the Higgs there is no symmetry breaking, and the field oscillates about zero at frequency $m_\\chi$. Damping $g\\,m_\\chi\\dot{\\chi}$ gives $Q = 1/g$, so resonant buildup compensates the coupling ($g \\cdot Q = 1$); in an expanding universe Hubble friction $3H\\dot{\\chi}$ adds to it.</p>
+<p>The potential $V(\\chi) = \\frac{1}{2}m_\\chi^2 \\chi^2$ has its minimum at $\\chi=0$, so unlike the Higgs there is no symmetry breaking, and the field oscillates about zero at frequency $m_\\chi$. Nothing damps it but Hubble friction $3H\\dot{\\chi}$ in an expanding universe, so a disturbance rings on and spreads.</p>
 
 <h3>Coupling to electromagnetism</h3>
 <p>The field multiplies the electromagnetic Lagrangian:</p>
@@ -416,13 +416,13 @@ export const REFERENCE_STRINGS = {
 
 <h3>Field equation</h3>
 <p>$$\\ddot{\\phi} = \\nabla^2\\phi + \\mu^2\\phi - \\lambda\\phi^3 - \\sum_a c_a\\,\\delta(\\mathbf{x} - \\mathbf{x}_a) - 2m_H\\dot{\\phi}$$</p>
-<p>Each body lowers $|\\phi|$ around itself. The source is deposited with the same cubic B-spline the force reads, so the force is the gradient of the discrete energy, and the damping term $2m_H\\dot{\\phi}$, on by default, is the only work the ledger doesn't book. The field is evolved via Störmer–Verlet (kick–drift–kick).</p>
+<p>Each body lowers $|\\phi|$ around itself. The source is deposited with the same cubic B-spline the force reads, so the force is the gradient of the discrete energy, and outside a quench the field and the bodies keep one energy. The field is evolved via Störmer–Verlet (kick–drift–kick).</p>
 
 <h3>Yukawa's range</h3>
 <p>The pion's mass squared goes as the quark masses (Gell-Mann, Oakes and Renner, 1968), which go as the body's, so each body's Yukawa range follows its mass, $\\mu = \\mu_0\\sqrt{m/m_0}$, and a pair takes the mean of its two. A body in a wall reaches about four and a half times as far.</p>
 
 <h3>The quench</h3>
-<p>The quench ramps the mass term through zero, $\\mu^2 \\to \\varepsilon\\mu^2$ with $\\varepsilon$ rising from $-1$, under a Langevin heat bath. Above the transition the only equilibrium is $\\phi = 0$ and bodies are light; as it passes, the field falls into $+v$ and $-v$ domains with walls between them, fewer the slower the quench (Kibble, 1976; Zurek, 1985).</p>
+<p>The quench ramps the mass term through zero, $\\mu^2 \\to \\varepsilon\\mu^2$ with $\\varepsilon$ rising from $-1$ to $1$ over $2\\tau_Q$. Until it finishes the field is in a heat bath: a friction $2m_H\\dot\\phi$ in each cell's proper time, critical for the field's uniform mode, and the fluctuations at temperature $T$ that balance it, which let the domains settle as they form. The Measure tab books what the ramp and the bath take, and after $2\\tau_Q$ the field is conservative again. Above the transition the only equilibrium is $\\phi = 0$ and bodies are light; as it passes, the field falls into $+v$ and $-v$ domains with walls between them, fewer the slower the quench (Kibble, 1976; Zurek, 1985).</p>
 
 <h3>Field energy</h3>
 <p>$$E = \\int\\!\\left(\\frac{1}{2}\\dot{\\phi}^2 + \\frac{1}{2}|\\nabla\\phi|^2 + V(\\phi) - V(v)\\right)dA$$</p>
@@ -608,7 +608,7 @@ export const REFERENCE_STRINGS = {
 <li><b>Radiation</b>: energy leaves the bodies for the Radiated line</li>
 <li><b>Barnes-Hut</b>: approximate force evaluation breaks exact symmetry — small drift</li>
 <li><b>Merges</b>: the merged body keeps what its mass and spin can hold and the rest leaves as a flash, so a merge keeps the total</li>
-<li><b>Scalar fields</b>: the Higgs and the dilaton are in the total; their damping, the grid's viscosity, the bath and the quench are not</li>
+<li><b>Scalar fields</b>: the Higgs and the dilaton are in the total, and what the quench's ramp and bath take is its own line</li>
 <li><b>Expansion</b>: the energy the expansion takes is the Redshift and expansion work line, which the drift includes</li>
 </ul>
 <p>The Drift line is the change in the total, expansion work included, as a percentage of the run's energy scale.</p>
@@ -652,22 +652,6 @@ export const REFERENCE_STRINGS = {
 
 <h3>Radiation reaction</h3>
 <p>The energy the reaction takes accrues in the body's account, and a pion leaves once it holds a pion's energy, carrying that energy rather than taking it from the body again. The Yukawa force is already computed directly between particles, so the pions carry the radiation channel only.</p>
-`,
-
-    'ref.fieldDamping.title': 'Field damping',
-    'ref.fieldDamping.body': `
-<p>With damping on, each field loses its motion to a friction, $\\ddot\\phi = \\nabla^2\\phi - V'(\\phi) - \\gamma\\dot\\phi$; in a body's well the rate picks up a lapse factor $e^{\\Phi}$, since it is a rate in proper time. Each rate is set against its field's mass. $\\gamma = 2m_H$ damps the Higgs critically: a disturbance sinks back to the vacuum in about $1/m_H$ without overshooting. $\\gamma = g\\,m_\\chi$ gives the dilaton a quality factor $1/g$, so at $g = 1$ it rings about once. A numerical viscosity comes with it, a dissipation of the grid's shortest waves, and goes off with it.</p>
-
-<h3>The quench's bath</h3>
-<p>A quench runs with a Langevin heat bath: random kicks whose strength the damping sets, $\\langle\\xi^2\\rangle = 2\\gamma T\\,dt/A_{\\text{cell}}$, fluctuation and dissipation as a pair, so the field cools through its transition in contact with a reservoir. With damping off there is no bath. Walls then grow from the symmetric phase's starting noise alone, and the energy the transition releases stays in the field as waves.</p>
-
-<h3>What it costs</h3>
-<ul>
-<li>It is a friction relative to the grid's rest frame, the one place the fields single out a frame.</li>
-<li>The ledger doesn't book what it removes, so with damping on the fields' energy drains into the drift; with it off, the fields conserve their energy.</li>
-<li>The fields' waves, the analog particles, die within about a cycle, and self-bound lumps dissolve.</li>
-</ul>
-<p>Hubble friction, $3H\\dot\\phi$ under expansion, is a separate term and acts either way.</p>
 `,
 
     'ref.fieldExcitation.title': 'Scalar field dynamics',

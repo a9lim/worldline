@@ -1,7 +1,7 @@
 /**
  * The scalar fields' half of GPUPhysics: the Higgs and dilaton grids' deposition, their joint
  * Störmer–Verlet step, the forces they put on the bodies, grid gravity (the Φ convolution by
- * FFT), Hubble friction, the Langevin bath and the field ledger, and the
+ * FFT), Hubble friction, the quench's bath and the field ledger, and the
  * scenes' handles on them (setField, setHiggsQuench, readHiggsField).
  *
  * The methods share GPUPhysics' state through `this`, and installFieldMethods() defines them on
@@ -14,7 +14,7 @@ import { fft2d } from '../fft.js';
 const _fieldUniformData = new ArrayBuffer(256);
 const _fieldUniformF32 = new Float32Array(_fieldUniformData);
 const _fieldUniformU32 = new Uint32Array(_fieldUniformData);
-const _fieldLedgerData = new ArrayBuffer(48);       // field-ledger.wgsl LedgerUniforms
+const _fieldLedgerData = new ArrayBuffer(64);       // field-ledger.wgsl LedgerUniforms
 const _fieldLedgerF32 = new Float32Array(_fieldLedgerData);
 const _fieldLedgerU32 = new Uint32Array(_fieldLedgerData);
 const FFT_PARAM_STRIDE = 256;
@@ -113,9 +113,9 @@ const FieldMethods = {
         f[25] = this._frameH ?? 0;
         f[26] = this.scaleA;
         f[27] = 1 / this.scaleA;
-        u[28] = this._fieldDamping ? 1 : 0;
+        u[28] = 0;
         const q = this._higgsQuench;
-        f[29] = q ? Math.min(1, Math.max(-1, (this.simTime - q.t0) / q.tau - 1)) : 1;
+        f[29] = this.higgsQuenchEpsilon;
         f[30] = q ? q.noise : 0;
         u[31] = this._noiseSeed;
         f[32] = Math.exp(-1.5 * (this._frameH ?? 0) * dt);
@@ -202,7 +202,7 @@ const FieldMethods = {
         const g = this._gravGrid;
         const entries = [
             fb.field, fb.fieldDot, otherFieldBuf, fb.source,
-            g.metricPhi, null, null, null, uBuf, fb.fieldDotPrev,
+            g.metricPhi, null, null, null, uBuf,
         ].map((buffer, binding) => ({ binding, resource: { buffer } })).filter(e => e.resource.buffer);
         this._fieldEvolveBGs[which] = this.device.createBindGroup({
             label: `fieldEvolve_${which}`,
@@ -530,9 +530,6 @@ const FieldMethods = {
         }
 
         const kick = (which, tag) => {
-            // The kick's viscosity reads its neighbours' φ̇ from before it (fieldDotPrev)
-            const fb = which === 'higgs' ? this._higgsBuffers : this._dilatonBuffers;
-            encoder.copyBufferToBuffer(fb.fieldDot, 0, fb.fieldDotPrev, 0, fb.fieldDot.size);
             pass(`halfKick${tag}_${which}`,
                 which === 'higgs' ? evo.higgsHalfKick : evo.dilatonHalfKick, [this._fieldEvolveBGs[which]], gridWG, gridWG);
         };
@@ -627,27 +624,30 @@ const FieldMethods = {
     },
 
     /**
-     * Book the fields' share of the expansion's work (field-ledger.wgsl): modes 0 and 2 bracket a
-     * substep's Hubble friction, mode 1 is the stretch by `ratio` from scale factor `aOld`, with
-     * the domain as it is when the pass is encoded.
+     * Book what acts on the fields from outside their action (field-ledger.wgsl): modes 0 and 2
+     * bracket a substep's Hubble friction, mode 1 is the stretch by `ratio` from scale factor
+     * `aOld`, with the domain as it is when the pass is encoded; modes 3 and 4 are the quench's
+     * ramp step `dEps` and its bath (`bath`), in the metric's weights.
      */
-    _dispatchFieldLedger(encoder, mode, ratio, dt, aOld = this.scaleA) {
+    _dispatchFieldLedger(encoder, mode, ratio, dt, aOld = this.scaleA, dEps = 0, bath = false) {
         const pl = this._ledgerPipelines;
         const hb = this._higgsEnabled ? this._higgsBuffers : null;
         const ab = this._dilatonEnabled ? this._dilatonBuffers : null;
         if (!pl || !pl.field || (!hb && !ab)) return;
-        // One uniform buffer and bind group per mode: modes 0 and 2 share an encoder, and a
-        // queue.writeBuffer lands before the whole encoder runs
+        // One uniform buffer and bind group per mode: modes 0 and 2 share an encoder, as do 3
+        // and 4, and a queue.writeBuffer lands before the whole encoder runs
         if (!this._fieldLedgerUniforms) {
-            this._fieldLedgerUniforms = [0, 1, 2].map(m => this.device.createBuffer({
-                label: `fieldLedgerUniforms${m}`, size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            this._fieldLedgerUniforms = [0, 1, 2, 3, 4].map(m => this.device.createBuffer({
+                label: `fieldLedgerUniforms${m}`, size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             }));
             this._fieldLedgerDummy = this.device.createBuffer({ label: 'fieldLedgerDummy', size: 16, usage: GPUBufferUsage.STORAGE });
         }
-        if (this._fieldLedgerBuffers !== hb || this._fieldLedgerDilaton !== ab || !this._fieldLedgerBGs) {
+        const grid = this._gravGrid || null;
+        if (this._fieldLedgerBuffers !== hb || this._fieldLedgerDilaton !== ab || this._fieldLedgerGrid !== grid || !this._fieldLedgerBGs) {
             const dummy = this._fieldLedgerDummy;
             this._fieldLedgerBuffers = hb;
             this._fieldLedgerDilaton = ab;
+            this._fieldLedgerGrid = grid;
             this._fieldLedgerBGs = this._fieldLedgerUniforms.map((uniform, m) => this.device.createBindGroup({
                 label: `fieldLedger${m}`,
                 layout: pl.fieldLayout,
@@ -658,15 +658,18 @@ const FieldMethods = {
                     { binding: 3, resource: { buffer: ab ? ab.field : dummy } },
                     { binding: 4, resource: { buffer: ab ? ab.fieldDot : dummy } },
                     { binding: 5, resource: { buffer: this._cosmoAccum } },
+                    { binding: 6, resource: { buffer: grid ? grid.metricPhi : dummy } },
                 ],
             }));
         }
         const cellW = this.domainW / FIELD_GRID_RES, cellH = this.domainH / FIELD_GRID_RES;
         const u = _fieldLedgerU32, f = _fieldLedgerF32;
-        u[0] = mode; u[1] = hb ? 1 : 0; u[2] = ab ? 1 : 0; u[3] = 0;
-        f[4] = aOld; f[5] = ratio; f[6] = 0;
+        u[0] = mode; u[1] = hb ? 1 : 0; u[2] = ab ? 1 : 0;
+        u[3] = (this._gravityEnabled && grid ? 1 : 0) | (bath ? 2 : 0);
+        f[4] = aOld; f[5] = ratio; f[6] = dEps;
         f[7] = cellW * cellH; f[8] = 1 / (cellW * cellW); f[9] = 1 / (cellH * cellH);
         f[10] = this._higgsMass; f[11] = this._dilatonMass;
+        f[12] = this._quenchEpsSent;
         this.device.queue.writeBuffer(this._fieldLedgerUniforms[mode], 0, _fieldLedgerData);
         const p = encoder.beginComputePass({ label: 'fieldLedger' });
         p.setPipeline(pl.field);
@@ -696,19 +699,28 @@ const FieldMethods = {
         this._dispatchFieldLedger(encoder, 2, 1, 0);
     },
 
-    /** The Higgs's Langevin bath during a quench (field-evolve.wgsl higgsLangevin). */
-    _dispatchHiggsLangevin(encoder) {
+    /**
+     * The quench at the start of a substep, before the field step: ε's step since the last
+     * substep, booked at the field it acts on, and while the quench ramps its bath
+     * (field-evolve.wgsl higgsBath), metered on either side (field-ledger.wgsl modes 3 and 4).
+     */
+    _dispatchQuenchBath(encoder) {
         const evo = this._fieldEvolve;
-        const q = this._higgsQuench;
-        if (!evo || !evo.higgsLangevin || !q || !(q.noise > 0) || !this._fieldDamping) return;
-        if (!this._higgsEnabled || !this._higgsBuffers || !this._phase5Ready) return;
+        if (!evo || !evo.higgsBath || !this._higgsEnabled || !this._higgsBuffers || !this._phase5Ready) return;
+        const eps = this.higgsQuenchEpsilon;
+        const dEps = eps - this._quenchEpsSent;
+        const bath = this.quenchBathOn;
+        if (dEps !== 0 || bath) this._dispatchFieldLedger(encoder, 3, 1, 0, this.scaleA, dEps, bath);
+        this._quenchEpsSent = eps;
+        if (!bath) return;
         this._ensureEvolveBindGroups('higgs');
         const gridWG = Math.ceil(FIELD_GRID_RES / 8);
-        const p = encoder.beginComputePass({ label: 'higgsLangevin' });
-        p.setPipeline(evo.higgsLangevin);
+        const p = encoder.beginComputePass({ label: 'higgsBath' });
+        p.setPipeline(evo.higgsBath);
         p.setBindGroup(0, this._fieldEvolveBGs.higgs);
         p.dispatchWorkgroups(gridWG, gridWG);
         p.end();
+        this._dispatchFieldLedger(encoder, 4, 1, 0, this.scaleA, 0, true);
     },
 
     /** Expose field buffers for renderer overlay drawing */
@@ -719,11 +731,19 @@ const FieldMethods = {
     /**
      * Quench the Higgs through its symmetry-breaking transition (quench.js startQuench): the
      * mass term becomes ε·μ² with ε = −1 + t/τ_Q, clamped to [−1, 1], so it crosses the critical
-     * point τ_Q after the call; `noise` is the Langevin bath's temperature on the Higgs damping.
-     * tau ≤ 0 ends the quench.
+     * point τ_Q after the call and finishes at 2τ_Q; until then the Higgs is open to a bath at
+     * temperature `noise` (quenchBathOn). tau ≤ 0 ends the quench. The caller sets the field the
+     * quench starts from, so the ε the field was last stepped at starts at the quench's.
      */
     setHiggsQuench(tau, noise = 0) {
         this._higgsQuench = tau > 0 ? { tau, t0: this.simTime, noise } : null;
+        if (tau > 0) this._quenchEpsSent = this.higgsQuenchEpsilon;
+    },
+
+    /** Whether the Higgs is open to the quench's bath: while the quench ramps, t0 to t0 + 2τ_Q. */
+    get quenchBathOn() {
+        const q = this._higgsQuench;
+        return !!q && this.simTime - q.t0 < 2 * q.tau;
     },
 
     /** The quench parameter ε now (1 without a quench). */

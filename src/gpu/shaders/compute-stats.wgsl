@@ -47,7 +47,8 @@ struct StatsUniforms {
     topologyMode: u32,   // TOPO_TORUS/TOPO_KLEIN/TOPO_RP2
     syncDt: f32,         // 48: the last substep's dt, 0 before the first
     yukawaCoupling: f32, // the forces' g (uniforms.yukawaCoupling)
-    _pad0: f32, _pad1: f32, _pad2: f32,
+    higgsQuench: f32,    // ε the Higgs was last stepped at (1 without a quench): V's mass term is ε·μ²
+    _pad1: f32, _pad2: f32,
 };
 
 // Struct definitions (ParticleState, ParticleDerived, AllForces) provided by shared-structs.wgsl.
@@ -86,7 +87,8 @@ struct StatsUniforms {
 //      dilution between readbacks (cosmology.js)
 // [96-103] cosmoAccum since the last readback: [96] expansion work; [97] escaped energy that
 //          redshifts (photons, leptons' kinetic), [98-100] its comoving a·(E, px, py) with all
-//          escaped momentum; [101] escaped leptons' rest mass, [102] their charge; [103] free
+//          escaped momentum; [101] escaped leptons' rest mass, [102] their charge; [103] the
+//          energy the Higgs's quench took through its ramp and bath (field-ledger.wgsl)
 // [104-107] the prescribed bodies' agents (prescribed.wgsl)
 // [108-110] photons that found their pool and its reserve full (PoolCount.esc): E, px, py;
 // [111-115] pions and leptons likewise: kinetic energy, px, py, charge, rest mass
@@ -575,7 +577,7 @@ fn statsField(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) 
                 let dfy = higgsField[iy * FGRID + ixp] - higgsField[iy * FGRID + ixm];
                 let ke = 0.5 * e2 * e2 * phiDot * phiDot;
                 let grad = edgeGradEnergy(true, i32(ix), i32(iy), i32(FGRID), invCellWSq, invCellHSq);
-                let pot = e2 * (muSqH * (-0.5 * phi * phi + 0.25 * phi * phi * phi * phi) + vacOffsetH);
+                let pot = e2 * (muSqH * (-0.5 * params.higgsQuench * phi * phi + 0.25 * phi * phi * phi * phi) + vacOffsetH);
                 localHiggsE += (ke + grad + pot) * cellArea;
                 localP += (ke - grad / 3.0 - pot) * cellArea;
                 localFmx -= phiDot * dfy * scaleX;

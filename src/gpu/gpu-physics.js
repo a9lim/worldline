@@ -137,9 +137,10 @@ const _ledgerAU32 = new Uint32Array(_ledgerAData.buffer);
 // relativistic law; escapedMatterE: culled leptons' rest mass; escapedP: all their momentum,
 // which falls as 1/a at any speed; escapedQ: their charge; products that found a pool and its
 // reserve full escape at once into the same accounts), the four-momentum the agents driving
-// prescribed bodies have added (prescribed.wgsl)
+// prescribed bodies have added (prescribed.wgsl), and the energy the Higgs's quench has taken
+// through its ramp and bath (quenchWork, field-ledger.wgsl)
 const EMPTY_LEDGER = Object.freeze({ escapedE: 0, escapedPx: 0, escapedPy: 0, escapedMatterE: 0, expansionWork: 0,
-                                     agentE: 0, agentPx: 0, agentPy: 0, agentL: 0, escapedQ: 0 });
+                                     agentE: 0, agentPx: 0, agentPy: 0, agentL: 0, escapedQ: 0, quenchWork: 0 });
 const _curveData = new Float32Array(CURVE_FLOATS);
 const _gripData = new Float32Array(2);
 const _prescribedListData = new Uint32Array(PRESCRIBED_CAP + 1);
@@ -377,8 +378,8 @@ export default class GPUPhysics {
         this._expansionEnabled = false;
         this._hubbleParam = 0.001;
         this._cosmoSchedule = 2;
-        this._fieldDamping = 1;
         this._higgsQuench = null;   // setHiggsQuench()
+        this._quenchEpsSent = 1;    // ε the Higgs was last stepped at (the ledger prices V at it)
         this._noiseSeed = 0;
         this._heatmapEnabled = false;
         this._heatmapMode = 'all';
@@ -2340,7 +2341,6 @@ export default class GPUPhysics {
         this._expansionEnabled = physics.expansionEnabled;
         this.cosmology.h0 = physics.hubbleParam || 0;
         this._cosmoSchedule = physics.cosmoSchedule | 0;
-        this._fieldDamping = physics.fieldDamping ?? 1;
         this.cosmology.schedule = SCHEDULE_KEYS[this._cosmoSchedule] || SCHEDULE_KEYS[0];
         this._hubbleParam = physics.hubbleParam || 0.001;
         this._heatmapEnabled = physics.heatmapEnabled || false;
@@ -2505,6 +2505,7 @@ export default class GPUPhysics {
             l.agentPx += d[105];
             l.agentPy += d[106];
             l.agentL += d[107];
+            l.quenchWork += d[103];
         }
         if (this._peScale === null) {
             L.expansionWork -= this._lnrPending * d[26];
@@ -3165,11 +3166,11 @@ export default class GPUPhysics {
             // only when there are bodies: a field alone otherwise ran its gravity at Φ ≡ 0
             if (!bodies && (this._higgsEnabled || this._dilatonEnabled)) this._writeFieldUniforms(dtSub);
             // Hubble friction, its own operator, half a step either side of the KDK (Strang),
-            // each half metered by the ledger; the Higgs's Langevin bath, once per substep
+            // each half metered by the ledger; the quench's ramp step and bath, once per substep
             const friction = this.expanding && this._frameH > 0 && this._phase5Ready;
             this._noiseSeed = (this._noiseSeed + 0x9E3779B9) >>> 0;
             if (friction) this._dispatchHubbleFriction(encoder);
-            this._dispatchHiggsLangevin(encoder);
+            this._dispatchQuenchBath(encoder);
             this._dispatchFieldStep(encoder, dtSub);
             if (friction) this._dispatchHubbleFriction(encoder);
         }
@@ -3718,6 +3719,7 @@ export default class GPUPhysics {
         this.timeEpoch = 0;
         this.cosmology.reset();
         this._higgsQuench = null;
+        this._quenchEpsSent = 1;
         this.setComovingDomain(this.comovingW, this.comovingH);
         this.ledger = Object.assign({}, EMPTY_LEDGER);
         this._peScale = null;
@@ -3934,6 +3936,7 @@ export default class GPUPhysics {
         _statsUniformU32[10] = this.topologyMode;
         _statsUniformF32[11] = this._lastSub;   // syncDt
         _statsUniformF32[12] = this._yukawaCoupling;
+        _statsUniformF32[13] = this._quenchEpsSent;
         this.device.queue.writeBuffer(this._statsUniformBuffer, 0, _statsUniformData);
 
         // Rebuild field bind group if needed (field buffers may have been lazily allocated)

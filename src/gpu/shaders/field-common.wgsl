@@ -39,13 +39,13 @@ struct FieldUniforms {
     hubble: f32,
     scaleA: f32,
     invScaleA: f32,
-    damping: u32,           // 0: no ether damping (misalignment and other free-field runs)
+    _pad28: u32,
     // A Kibble–Zurek quench (GPUPhysics.setHiggsQuench): the Higgs mass term is ε·μ², ε ramped
-    // from −1 through the transition; and a Langevin bath at temperature higgsNoise on the
-    // Higgs damping, so slow quenches have fluctuations to grow from
+    // from −1 through the transition, and while it ramps a bath at temperature higgsNoise
+    // (field-evolve.wgsl higgsBath), so slow quenches have fluctuations to grow from
     higgsQuench: f32,
     higgsNoise: f32,
-    noiseSeed: u32,         // a fresh key per substep (counter-based draws, higgsLangevin)
+    noiseSeed: u32,         // a fresh key per substep (counter-based draws, higgsBath)
     frictionFactor: f32,    // e^{−3H·dt/2}: hubbleFriction runs half a step either side of the KDK
 };
 

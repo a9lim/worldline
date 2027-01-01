@@ -23,7 +23,6 @@ export function createPhysicsSettings() {
         dilatonMass: DEFAULT_DILATON_MASS,
         hubbleParam: DEFAULT_HUBBLE,
         cosmoSchedule: 2,          // cosmology.js SCHEDULE_KEYS: matter-dominated (the closure, 0, runs at the contents' free-fall rate)
-        fieldDamping: 1,           // 0 turns off the fields' ether damping (Higgs 2m_H, dilaton g·m_χ)
         higgsMass: DEFAULT_HIGGS_MASS,
         // The Higgs quench's τ_Q (quench.js): the protocol a run follows, not a law of the
         // model, so saves leave it out with the field it shapes

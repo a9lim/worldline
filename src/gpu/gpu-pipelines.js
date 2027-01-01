@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 354;
+const SHADER_VERSION = 356;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -1085,13 +1085,12 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
         { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // source (rw for encoder compat)
         { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhi (rw for encoder compat)
         { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-        { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },  // fieldDotPrev
     ];
     const evolveGroup0Layout = device.createBindGroupLayout({ label: 'fieldEvolve_group0', entries });
     const evolveBindGroupLayouts = [evolveGroup0Layout];
     const evolvePipelineLayout = device.createPipelineLayout({ bindGroupLayouts: evolveBindGroupLayouts });
 
-    const evolveEntries = ['higgsHalfKick', 'dilatonHalfKick', 'fieldDrift', 'hubbleFriction', 'higgsLangevin'];
+    const evolveEntries = ['higgsHalfKick', 'dilatonHalfKick', 'fieldDrift', 'hubbleFriction', 'higgsBath'];
     const pipelines = {};
     for (const entry of evolveEntries) {
         pipelines[entry] = device.createComputePipeline({
@@ -1843,7 +1842,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         inherit: device.createComputePipeline({ label: 'inheritPending', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'inheritPending' } }),
     };
 
-    // The scalar fields' share (field-ledger.wgsl): uniforms, 4 field arrays, cosmoAccum
+    // The scalar fields' share (field-ledger.wgsl): uniforms, 4 field arrays, cosmoAccum, metricPhi
     const fieldLedgerCode = await fetchShader('field-ledger.wgsl', prefix);
     const fieldLedgerModule = device.createShaderModule({ label: 'fieldLedger', code: fieldLedgerCode });
     const fieldLedgerLayout = device.createBindGroupLayout({
@@ -1852,6 +1851,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
             ...[1, 2, 3, 4].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } })),
             { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+            { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
         ],
     });
     ledger.fieldLayout = fieldLedgerLayout;

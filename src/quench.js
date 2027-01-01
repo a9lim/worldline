@@ -1,13 +1,13 @@
 // ─── The Higgs quench ───
 // The Higgs quench's protocol and what it measures (the cosmos opens on one). startQuench()
-// puts the Higgs in its symmetric phase, φ ≈ 0 under a Langevin bath, and ramps its mass term
+// puts the Higgs in its symmetric phase, φ ≈ 0 under the quench's bath, and ramps its mass term
 // through the transition τ_Q later (GPUPhysics.setHiggsQuench); releasing the Higgs section's
 // quench time runs it again. QuenchPanel reads the field back a few times a second while a quench runs and
 // measures it (measureHiggs): the ordered fraction, which the caption follows, and the wall
 // density, which the Measure tab's Quench section and the caption show.
 import { GPU_SCALAR_GRID } from './config.js';
 
-const QUENCH_NOISE = 1e-4;   // the bath's temperature on the Higgs damping
+const QUENCH_NOISE = 1e-4;   // the bath's temperature while the quench ramps (GPUPhysics.quenchBathOn)
 const READ_EVERY = 250;      // ms between readbacks of the 128² grid
 
 /** (Re)start the quench from the symmetric phase, at the store's τ_Q. */
