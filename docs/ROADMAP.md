@@ -11,8 +11,8 @@ predictions live on in the oracles; what they measured on screen returns with 3.
 Steps 1, 2 and 2.5 came first and landed 2026-12-30; step 3's forks were settled the same day,
 which fixes most of step 4. Steps 5 and 6 get talked through before they're built, and the site
 deploys once step 6 lands (a9, 2026-12-31). The covariance meter that was step 7, two runs a boost
-apart compared event by event, went the same day, a9 finding it unnecessary; step 7 is now
-Yukawa's delayed field, derived before it's built.
+apart compared event by event, went the same day, a9 finding it unnecessary; step 7 became
+Yukawa's delayed field, derived before it was built, and landed 2027-01-01.
 
 1. **A step schedule from the state** landed 2026-12-30 (MODEL.md, The step): steps of STEP_GRID·2^s
    from the bodies' rates and the fields' grid, and when the budget runs out time slows and the
@@ -339,29 +339,26 @@ Yukawa's delayed field, derived before it's built.
    per-body accumulators (Larmor, Yukawa's pions, Hawking) stay: they quantize emission rather
    than wait for room. Its oracle fills each pool with live quanta and fires every event. Landed
    2026-12-31.
-7. **Yukawa's delayed field and its column** (a9, 2026-12-31, the derivation first:
-   DERIVATIONS §12, which Gemini read the same day). This does for Yukawa what §11's column does
-   for charges. The forces stay H's, and the partners' delayed fields, light cone plus the massive
-   field's tail, add what H leaves out past its first order in g. Each body's own reaction is what
-   its pions carry: the massless local term plus the tail over its own past, renormalized by
-   ½g m²μ, gapped with no frequency read and driven by whatever accelerates the body.
-   - **The own reaction first:** it fixes the gap, the large change for Yukawa's own orbits. An
-     equal pair at separation 5 radiates its kinetic energy in 17 orbits where today's rate takes
-     2, and at 10 in nearly 10⁹ where today's takes 7. It also fixes the acceleration's source.
-     - It reads a coarse history of 256 samples at 1, costs N × 256 per substep, and replaces
-       (1/3)g|F′|².
-     - Its local term is in reduced order, with its jerk from the driven acceleration along the
-       same history.
-   - **Then the partners' fields:** pairs within a few 2π/μ, each taking its partner's light cone
-     and tail less the near field's. They fix coherence.
-     - Where their work goes is a9's choice: a column as §11's, or each body's accumulator, so
-       that the pool holds the coherent rate rather than the bodies' own. For a slow tight
-       binary the bodies' own is 33 times the coherent rate.
-   - **Under Relativity only**, with pions passing through bodies in their emitter's range as
-     Larmor light passes through charges.
-   - **Oracles:** prescribed circles above, near and below the gap against the exact rates; an
-     isolated pair outside contact against the coherent total; an adiabatic boost emitting
-     nothing.
+7. **Yukawa's delayed field** (a9, 2026-12-31, the derivation first: DERIVATIONS §12, which Gemini
+   read the same day; then its choice (b), for Yukawa and the charges both). This does for Yukawa
+   what §11's fields do for charges. The forces stay H's. Each body's own reaction is what its
+   pions carry: the massless local term plus the tail over its own past, renormalized by ½g m²μ,
+   gapped with no frequency read and driven by whatever accelerates the body. The partners'
+   delayed fields add their work to each body's accumulator rather than a column, so the pool
+   holds the coherent rate, not the bodies' own (33 times it for a slow tight binary).
+   - **The charges' half** landed first: the delayed fields' work beyond Darwin's goes into each
+     charge's light, and debts settle to the nearest creditor.
+   - **Yukawa's** landed 2027-01-01 (`yukawa-react.wgsl`, DERIVATIONS §12, As built). The own
+     reaction reads a coarse history of 256 samples at 1, with each tail sum taken less uniform
+     motion's. The cloud's inertia and the reaction's force ride in the kick. The partners act
+     at dipole order within 2/μ. Prescribed circles radiate the exact own rate above, near and below
+     the gap to 10⁻³ of the massless rate; uniform motion feels nothing; a body pushed slowly keeps
+     its inertia and radiates nothing; a bound pair closes to 0.5% of what it radiates. A merged
+     body's pending energy now passes to the body that took it in, which the charges' half needed
+     too. It costs about half again the step at 4096 bodies.
+   - **Left:** the quadrupole's coherence, which dipole order leaves out (an equal pair reaches a
+     third of its exact coherent rate), and pions passing through bodies in their emitter's
+     range, as Larmor light passes through charges.
 
 ## Then: the causal sandbox (3.0)
 

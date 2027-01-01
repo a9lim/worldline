@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 318;
+const SHADER_VERSION = 332;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -203,9 +203,10 @@ export async function createPhase2Pipelines(device, wgslConstants = '') {
     // --- borisFused ---
     // Fused halfKick1 + borisRotate + halfKick2 in one pass.
     // Eliminates 2 extra dispatches + barrier overhead + redundant global memory loads.
-    // uniforms + particleState (rw) + allForces (rw) + the step's rate (rw) + potentials = 4 storage
+    // uniforms + particleState (rw) + allForces (rw) + the step's rate (rw) + potentials
+    // + yukState (read) = 5 storage
     const borisFused = await makePipeline('borisFused', 'boris-fused.wgsl', [
-        ['uniform', 'storage', 'storage', 'storage', 'storage'],
+        ['uniform', 'storage', 'storage', 'storage', 'storage', 'read-only-storage'],
     ]);
 
     // --- capture: past the metric's floor a body merges into its largest source, after the drift
@@ -504,7 +505,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     });
     const rebaseLayouts = [device.createBindGroupLayout({
         label: 'worldlineRebase_g0',
-        entries: [uniform0, storage(1), storage(2), storage(3)],
+        entries: [uniform0, storage(1), storage(2), storage(3), storage(4), storage(5)],
     })];
     const rebaseWorldLines = {
         pipeline: device.createComputePipeline({
@@ -535,7 +536,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
 
     // ── applyPrescribed (prescribed.wgsl, the curves from shared-prescribed.wgsl) ──
     // Group 0: uniform + particleState, allForces, clocks (rw) + derived, wlMeta, curves,
-    // the prescribed list (read) + agentAccum (rw)
+    // the prescribed list (read) + agentAccum, yukState (rw)
     const prescribedModule = device.createShaderModule({
         label: 'prescribed',
         code: prefix + '\n' + await fetchShader('shared-prescribed.wgsl') + '\n' + await fetchShader('prescribed.wgsl'),
@@ -543,7 +544,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     const prescribedLayouts = [device.createBindGroupLayout({
         label: 'prescribed_g0',
         entries: [uniform0, storage(1), storage(2), storage(3), storage(4, true), storage(5, true),
-                  storage(6), storage(7, true), storage(8)],
+                  storage(6), storage(7, true), storage(8), storage(9)],
     })];
     const applyPrescribed = {
         pipeline: device.createComputePipeline({
@@ -552,6 +553,33 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
             compute: { module: prescribedModule, entryPoint: 'applyPrescribed' },
         }),
         bindGroupLayouts: prescribedLayouts,
+    };
+
+    // ── yukawaCross, yukawaReact (yukawa-react.wgsl) ──
+    // Group 0: uniform + particleState (rw) + potentials, wlMeta (read) + yukRing, yukState,
+    // radiationState (rw) + allForces (read)
+    const yukawaModule = device.createShaderModule({
+        label: 'yukawaReact', code: await fetchShader('yukawa-react.wgsl', prefix),
+    });
+    const yukawaLayouts = [device.createBindGroupLayout({
+        label: 'yukawaReact_g0',
+        entries: [uniform0, storage(1), storage(2, true), storage(3, true), storage(4), storage(5), storage(6),
+                  storage(7, true)],
+    })];
+    const yukawaPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: yukawaLayouts });
+    const yukawaCross = {
+        pipeline: device.createComputePipeline({
+            label: 'yukawaCross', layout: yukawaPipelineLayout,
+            compute: { module: yukawaModule, entryPoint: 'yukawaCross' },
+        }),
+        bindGroupLayouts: yukawaLayouts,
+    };
+    const yukawaReact = {
+        pipeline: device.createComputePipeline({
+            label: 'yukawaReact', layout: yukawaPipelineLayout,
+            compute: { module: yukawaModule, entryPoint: 'yukawaReact' },
+        }),
+        bindGroupLayouts: yukawaLayouts,
     };
 
     // ── Radiation (radiation.wgsl) ──
@@ -822,7 +850,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
 
     return {
         recordWorldLines, recordBreaks, rebaseWorldLines,
-        advanceClocks, applyPrescribed,
+        advanceClocks, applyPrescribed, yukawaCross, yukawaReact,
         larmorRadiation, hawkingRadiation, pionEmission, schwingerDischarge, flushRetiredRadiation,
         ...quantumPipelines,
         ...quantumTreePipelines,
@@ -1800,6 +1828,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
             ...[0, 1, 2, 3, 4, 5, 6, 7].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } })),
             { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },   // a
             { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // allForces
+            { binding: 10, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },   // particleAux
         ],
     });
     const ledgerPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [ledgerLayout] });
@@ -1810,6 +1839,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         delayed: device.createComputePipeline({ label: 'addDelayedWork', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'addDelayedWork' } }),
         settleFind: device.createComputePipeline({ label: 'settleFind', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'settleFind' } }),
         settleApply: device.createComputePipeline({ label: 'settleApply', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'settleApply' } }),
+        inherit: device.createComputePipeline({ label: 'inheritPending', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'inheritPending' } }),
     };
 
     // The scalar fields' share (field-ledger.wgsl): uniforms, 4 field arrays, cosmoAccum

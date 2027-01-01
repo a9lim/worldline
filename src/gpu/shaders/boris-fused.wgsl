@@ -14,6 +14,9 @@
 @group(0) @binding(2) var<storage, read_write> allForces: array<AllForces>;
 @group(0) @binding(3) var<storage, read_write> stepRate: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> potentials: array<Potentials>;
+// Yukawa's reaction under Relativity with Radiation: the inertia X its own field adds and the rest
+// of the reaction's force (yukawa-react.wgsl)
+@group(0) @binding(5) var<storage, read> yukState: array<YukState>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -24,9 +27,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let m = particles[idx].mass;
     if (m < EPSILON) { return; }
     let invM = 1.0 / m;
+    // Under Relativity with Yukawa and Radiation the body answers a force with its own field's
+    // cloud, m + X, and the kick carries the rest of the reaction's force with the others (both
+    // from the last reaction pass). Kicked with m alone, the body would drift a substep at a
+    // velocity its momentum doesn't have, which dissipates ½Xm/(m+X)·|Δw|² a substep; an impulse
+    // between the drift and the next kick breaks the leapfrog's cancellation of its energy error
+    // over an orbit, leaving ½dt·F·f_R a unit of time (yukawa-react.wgsl books both shares).
+    var inertia = m;
+    var fReact = vec2(0.0);
+    if (hasToggle0(RELATIVITY_BIT) && hasToggle0(YUKAWA_BIT) && hasToggle0(RADIATION_BIT)
+        && (particles[idx].flags & FLAG_PRESCRIBED) == 0u) {
+        let ys = yukState[idx];
+        if (ys.X > 0.0) { inertia += ys.X; }
+        if (all(ys.fR == ys.fR)) { fReact = ys.fR; }
+    }
+    let invI = 1.0 / inertia;
     // The kick's span, half the last substep and half this one (gpu-physics.js _dispatchSubstep)
     let dt = uniforms.kickDt;
-    let halfDtOverM = dt * 0.5 * invM;
+    let halfDtOverM = dt * 0.5 * invI;
 
     // Load velocity once from global memory (saved: 2 extra struct loads)
     var wx = particles[idx].velWX;
@@ -35,8 +53,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Load forces once (saved: 2 extra struct loads)
     let af = allForces[idx];
-    let fx = af.totalForce.x;
-    let fy = af.totalForce.y;
+    let fx = af.totalForce.x + fReact.x;
+    let fy = af.totalForce.y + fReact.y;
 
     // ── Step 1: Half-kick ──
     wx += fx * halfDtOverM;
@@ -56,7 +74,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let totalBgz = af.bFields.y;
 
         var t: f32 = 0.0;
-        if (hasMag) { t += q * 0.5 * invM * totalBz; }
+        if (hasMag) { t += q * 0.5 * invI * totalBz; }
         if (hasGM) { t += 2.0 * totalBgz; }
 
         if (t != 0.0) {

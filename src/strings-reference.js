@@ -618,10 +618,17 @@ export const REFERENCE_STRINGS = {
 <p>The Yukawa potential was proposed in 1935 by Hideki Yukawa, who predicted that the short-range nuclear force must be mediated by a massive particle — the <b>pion</b>. In this simulation, pions are emitted automatically during Yukawa interactions as massive force carriers, analogous to how photons mediate electromagnetic radiation.</p>
 
 <h3>Emission: scalar Larmor radiation</h3>
-<p>A particle accelerating under the Yukawa force radiates pions with power:</p>
+<p>Without Relativity a particle accelerating under the Yukawa force radiates pions with power:</p>
 <p>$$P = \\frac{1}{3}\\,g\\, m^2 a^2 = \\frac{1}{3}\\,g\\, F_{\\text{Yuk}}^2$$</p>
 <p>The scalar charge is $Q = \\sqrt{g}\\,m$ (since the Yukawa coupling is proportional to mass), so $Q^2 a^2 = g\\, m^2 (F/m)^2 = g\\, F^2$. The factor of $\\frac{1}{3}$ comes from integrating the $\\cos^2\\theta$ angular pattern of spin-0 radiation over the sphere — compared to $\\frac{2}{3}$ for the $\\sin^2\\theta$ dipole pattern of spin-1 (EM) Larmor radiation. The ratio $1:2$ reflects the single polarization state of a scalar vs. two for a photon.</p>
-<p>Each body radiates alone. With the charge proportional to the mass, an isolated system's scalar dipole $\\sum_i \\sqrt{g}\\,m_i\\mathbf{x}_i$ is its centre of mass, as for gravity (see Radiation), so its coherent emission would start at the quadrupole, and the per-body sum overstates it. A massive field also carries nothing slower than $\\omega = \\mu$, which the emission waits out only as an energy threshold, a pion's rest mass.</p>
+<p>There each body radiates alone, with no gap: the per-body sum overstates what a system emits, and a slow orbit radiates as a fast one would.</p>
+
+<h3>Emission under Relativity: the delayed field</h3>
+<p>Under Relativity the pions carry each body's reaction to its own delayed field. The massive field's Green's function has a light-cone part and a tail inside the cone,</p>
+<p>$$G = \\frac{\\delta(t - R)}{R} - \\mu\\,\\theta(t - R)\\,\\frac{J_1(\\mu\\sigma)}{\\sigma}, \\qquad \\sigma^2 = t^2 - R^2,$$</p>
+<p>so a body's own field acts on it as the massless local reaction, $\\tfrac13 g m^2(\\dot a^\\alpha - a^2 u^\\alpha)$, plus the tail over its own past, which the sim reads from a record of its last 256 units of motion. The tail renormalizes the mass by $\\tfrac12 g m^2\\mu$, which the sim's masses already include, and it opens the gap: nothing slower than $\\omega = \\mu$ propagates, so below it the tail cancels the local term, and above it the tail thins it. On a slow circle of angular frequency $\\omega$ the power is</p>
+<p>$$P = \\frac{1}{3}\\,g\\,m^2 a^2\\left(1 - \\frac{\\mu^2}{\\omega^2}\\right)^{3/2}$$</p>
+<p>The gap needs no frequency read, so it holds whatever accelerates the body, gravity and the charges' fields included. With the charge proportional to the mass, an isolated system's scalar dipole $\\sum_i \\sqrt{g}\\,m_i\\mathbf{x}_i$ is its centre of mass, as for gravity (see Radiation), so its coherent emission starts at the quadrupole. The partners' delayed fields, to dipole order and within $2/\\mu$, add their share to each body's account, which cancels the dipole, so the pool holds the system's emission rather than each body's alone; the quadrupole's coherence is left out. A body whose share runs negative hands the debt to the nearest body in credit.</p>
 
 <h3>Pion mass</h3>
 <p>The pion rest mass equals the Yukawa range parameter $\\mu$:</p>
@@ -643,7 +650,7 @@ export const REFERENCE_STRINGS = {
 <p>Charged pion decay uses exact two-body kinematics: in the rest frame, the electron/positron and photon share the pion rest energy with back-to-back momenta, then both are Lorentz-boosted to the lab frame.</p>
 
 <h3>Radiation reaction</h3>
-<p>When a pion is emitted, the emitting particle's kinetic energy is reduced by the pion's total energy (rest mass + kinetic). This prevents double-counting: the Yukawa force is already computed directly between particles, so the pion emission represents the radiation channel only.</p>
+<p>The energy the reaction takes accrues in the body's account, and a pion leaves once it holds a pion's energy, carrying that energy rather than taking it from the body again. The Yukawa force is already computed directly between particles, so the pions carry the radiation channel only.</p>
 `,
 
     'ref.fieldExcitation.title': 'Scalar field dynamics',

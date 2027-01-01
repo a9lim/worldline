@@ -13,7 +13,7 @@
  */
 
 import {
-    WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
+    WORLDLINE_LEN, YUKAWA_RING_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
     GPU_SCALAR_GRID, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, PRESCRIBED_CAP, YUKAWA_COUPLING,
     GPU_PHOTON_RESERVE, GPU_PION_RESERVE,
 } from '../config.js';
@@ -62,6 +62,9 @@ export function createWorldLineStore(device, capacity) {
         // Per-pair light-cone search hints (pair-force.wgsl): the bracket's distance back from
         // the last world-line point, source-major. Any value is safe; 0 means none yet.
         wlHints: device.createBuffer({ label: 'wlHints', size: 4 * capacity * capacity, usage }),
+        // Each slot's coarse history for Yukawa's own delayed field (yukawa-react.wgsl): t, x, y on
+        // the cover and m√(1 − v²), YUKAWA_RING_LEN deep, 4 KB a slot
+        yukRing: device.createBuffer({ label: 'yukRing', size: 16 * capacity * YUKAWA_RING_LEN, usage }),
     };
 }
 
@@ -123,7 +126,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     // World lines (worldline.wgsl): WL_STRIDE f32 per sample, WORLDLINE_LEN samples per
     // particle (~25 MB at 512 particles), at the store's capacity, plus WL_META_STRIDE u32 of
     // ring metadata for every slot
-    const { wlData, wlHints } = createWorldLineStore(device, storeCapacity);
+    const { wlData, wlHints, yukRing } = createWorldLineStore(device, storeCapacity);
     const wlMeta = storageBuffer('wlMeta', WL_META_STRIDE * 4, maxParticles);
 
     // ── Radiation state (packed struct) ──
@@ -270,6 +273,9 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     // (worldline.wgsl): two vec4 per slot
     const wlPrev = storageBuffer('wlPrev', 32, maxParticles);
 
+    // Each slot's Yukawa reaction between substeps (shared-structs.wgsl YukState): 80 bytes
+    const yukState = storageBuffer('yukState', 96, maxParticles);
+
     // The step's rate since the last readback (one f32 as u32 bits, atomicMax in boris-fused.wgsl)
     const stepRateBuffer = storageBuffer('stepRate', UINT_SIZE, 1);
 
@@ -340,7 +346,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         // Color (separate — renderer only)
         color,
         // Clocks and world lines
-        clocks, wlData, wlMeta, wlHints, storeCapacity,
+        clocks, wlData, wlMeta, wlHints, yukRing, storeCapacity,
         // Prescribed bodies
         curves, prescribedList, agentAccum,
         // Forces (packed AllForces struct)
@@ -366,7 +372,7 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
         // Free stack (Phase 3: dead particle GC)
         freeStack, freeTop,
         // The potentials (Relativity), the world lines' last state
-        potentials, wlPrev,
+        potentials, wlPrev, yukState,
         // Photon pool (Phase 4, packed struct)
         photonPool, phCount,
         GPU_MAX_PHOTONS,

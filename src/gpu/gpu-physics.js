@@ -109,6 +109,8 @@ const _addParticleAuxF32 = new Float32Array(_addParticleAuxData);
 const _addParticleAuxU32 = new Uint32Array(_addParticleAuxData);
 // A new body's potentials: zero, so its first force predicts w by Newton (potentials.wgsl)
 const _zeroPotentials = new Float32Array(POTENTIALS_WORDS);
+const YUK_STATE_BYTES = 96;   // YukState (shared-structs.wgsl)
+const _zeroYukState = new Uint8Array(YUK_STATE_BYTES);
 const _addParticleColorData = new Uint32Array(1);
 const _addParticleModData = new Float32Array(1);
 const _addParticleClockData = new Float32Array(4);   // τ, ring phase, θ, lapse
@@ -332,6 +334,7 @@ export default class GPUPhysics {
         this._relativityEnabled = false;
         this._radiationEnabled = false;
         this._yukawaEnabled = false;
+        this._yukawaReacting = false;
         this._quantaInterEnabled = false;
 
         // Toggle state
@@ -678,6 +681,7 @@ export default class GPUPhysics {
                     { binding: 7, resource: { buffer: this.buffers.radiationState } },
                     { binding: 8, resource: { buffer: this._ledgerAUniform } },
                     { binding: 9, resource: { buffer: this.buffers.allForces } },
+                    { binding: 10, resource: { buffer: this.buffers.particleAux } },
                 ],
             });
             // Pool compaction packs into scratch pools the size of the pools, then copies back
@@ -1046,7 +1050,7 @@ export default class GPUPhysics {
 
         // borisFused (halfKick + rotate + halfKick in one pass)
         this._bg_borisFused = bg('borisFused', p2.borisFused.bindGroupLayouts[0],
-            [this.uniformBuffer, b.particleState, b.allForces, b.stepRateBuffer, b.potentials]);
+            [this.uniformBuffer, b.particleState, b.allForces, b.stepRateBuffer, b.potentials, b.yukState]);
 
         // borisDrift (writes vel to derived, reads/writes particleState + allForces for display
         // force reconstruction, reads the potentials for the metric)
@@ -1127,12 +1131,15 @@ export default class GPUPhysics {
         if (keep) {
             const enc = this.device.createCommandEncoder({ label: 'growStore' });
             enc.copyBufferToBuffer(b.wlData, 0, store.wlData, 0, Math.min(b.wlData.size, store.wlData.size));
+            enc.copyBufferToBuffer(b.yukRing, 0, store.yukRing, 0, Math.min(b.yukRing.size, store.yukRing.size));
             this.device.queue.submit([enc.finish()]);
         }
         b.wlData.destroy();
         b.wlHints.destroy();
+        b.yukRing.destroy();
         b.wlData = store.wlData;
         b.wlHints = store.wlHints;
+        b.yukRing = store.yukRing;
         b.storeCapacity = cap;
         this._createPhase2BindGroups();
         this._createPhase4BindGroups();
@@ -1384,14 +1391,17 @@ export default class GPUPhysics {
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
         this._phase4BindGroups.rebaseG0 = bg('worldlineRebase_g0', p4.rebaseWorldLines.bindGroupLayouts[0],
-            [this._rebaseUniformBuffer, b.wlData, b.wlMeta, b.particleAux]);
+            [this._rebaseUniformBuffer, b.wlData, b.wlMeta, b.particleAux, b.yukRing, b.yukState]);
         this._phase4BindGroups.worldLineG1 = bg('worldline_g1', p4.recordWorldLines.bindGroupLayouts[1],
             [b.wlData, b.wlMeta, b.wlPrev]);
         this._phase4BindGroups.clocksG0 = bg('clocks_g0', p4.advanceClocks.bindGroupLayouts[0],
             [this.uniformBuffer, b.particleState, b.derived, b.allForces, b.clocks, b.potentials]);
         this._phase4BindGroups.prescribedG0 = bg('prescribed_g0', p4.applyPrescribed.bindGroupLayouts[0],
             [this.uniformBuffer, b.particleState, b.allForces, b.clocks, b.derived, b.wlMeta,
-             b.curves, b.prescribedList, b.agentAccum]);
+             b.curves, b.prescribedList, b.agentAccum, b.yukState]);
+        this._phase4BindGroups.yukawaG0 = bg('yukawaReact_g0', p4.yukawaReact.bindGroupLayouts[0],
+            [this.uniformBuffer, b.particleState, b.potentials, b.wlMeta, b.yukRing, b.yukState, b.radiationState,
+             b.allForces]);
 
         // ── Radiation (larmorRadiation, hawkingRadiation, pionEmission share bind groups) ──
         this._phase4BindGroups.radG0 = bg('radiation_g0', p4.larmorRadiation.bindGroupLayouts[0],
@@ -1534,6 +1544,17 @@ export default class GPUPhysics {
      */
     _dispatchFlushRetiredRadiation(encoder) {
         if (this.aliveCount === 0 || !this._phase4?.flushRetiredRadiation) return;
+        // A merged body's pending energy first goes to the body that took it in (quanta-ledger.wgsl
+        // inheritPending), so only what left with no heir is flushed
+        if (this._ledgerPipelines) {
+            _ledgerAU32[1] = this.aliveCount;
+            this.device.queue.writeBuffer(this._ledgerAUniform, 0, _ledgerAData);
+            const heir = encoder.beginComputePass({ label: 'inheritPending' });
+            heir.setPipeline(this._ledgerPipelines.inherit);
+            heir.setBindGroup(0, this._ledgerBindGroup);
+            heir.dispatchWorkgroups(1);
+            heir.end();
+        }
         const bgs = this._phase4BindGroups;
         const pass = encoder.beginComputePass({ label: 'flushRetiredRadiation' });
         pass.setPipeline(this._phase4.flushRetiredRadiation.pipeline);
@@ -1738,6 +1759,22 @@ export default class GPUPhysics {
         pass.setBindGroup(0, this._phase4BindGroups.prescribedG0);
         pass.dispatchWorkgroups(1);
         pass.end();
+    }
+
+    /**
+     * Yukawa's delayed field under Relativity with Radiation (yukawa-react.wgsl): the partners'
+     * force at dipole order, then each body's own reaction and its history's sample.
+     */
+    _dispatchYukawaReaction(encoder) {
+        if (!this._yukawaReacting) return;
+        const groups = Math.ceil(this.aliveCount / 64);
+        for (const name of ['yukawaCross', 'yukawaReact']) {
+            const pass = encoder.beginComputePass({ label: name });
+            pass.setPipeline(this._phase4[name].pipeline);
+            pass.setBindGroup(0, this._phase4BindGroups.yukawaG0);
+            pass.dispatchWorkgroups(groups);
+            pass.end();
+        }
     }
 
     /**
@@ -2040,6 +2077,8 @@ export default class GPUPhysics {
         _addParticleAuxU32[5] = 0;            // absorber
         this.device.queue.writeBuffer(this.buffers.particleAux, idx * PARTICLE_AUX_SIZE, _addParticleAuxData);
         this.device.queue.writeBuffer(this.buffers.potentials, idx * POTENTIALS_WORDS * 4, _zeroPotentials);
+        // so the kick before its first reaction pass reads no inertia of the slot's last body
+        this.device.queue.writeBuffer(this.buffers.yukState, idx * YUK_STATE_BYTES, _zeroYukState);
 
         // The ink of its charge (update-colors refreshes it every frame)
         _addParticleColorData[0] = _inkABGR(_addParticleStateF32[5], this._isDarkTheme, this._blackHoleEnabled);
@@ -3109,6 +3148,11 @@ export default class GPUPhysics {
         // Passes 0–14, the bodies: forces, kicks, drift, clocks (skipped without bodies, whose
         // passes would all be empty; the fields and quanta below step regardless)
         const bodies = workgroups > 0;
+        // Yukawa's reaction (yukawa-react.wgsl), whose inertia the kick reads: a law turned on
+        // starts every body's history over, as uniform motion, before the kick
+        const reacting = bodies && this._relativityEnabled && this._yukawaEnabled && this._radiationEnabled;
+        if (reacting && !this._yukawaReacting) encoder.clearBuffer(this.buffers.yukState);
+        this._yukawaReacting = reacting;
         if (bodies) this._dispatchBodyStep(encoder, dtSub, workgroups, plan);
 
         // Pass 15: scalar field evolution (Higgs, Dilaton), one joint KDK.
@@ -3185,6 +3229,7 @@ export default class GPUPhysics {
         // (on the world-line clock, so under expansion the ring spans WORLDLINE_LEN·DT of η)
         const due = this.conformalTime >= this._nextWorldLineTime;
         if (bodies && this.prescribed.size > 0) this._dispatchPrescribed(encoder);
+        if (bodies) this._dispatchYukawaReaction(encoder);
         if (bodies) this._dispatchRecordWorldLines(encoder, due);
         if (due) this._nextWorldLineTime = (Math.floor(this.conformalTime / WORLDLINE_DT) + 1) * WORLDLINE_DT;
 
@@ -3616,6 +3661,7 @@ export default class GPUPhysics {
             this.device.queue.writeBuffer(b.wlMeta, 0, _dsMetaData, 0, count * WL_META_STRIDE * 4);          // ArrayBuffer, bytes
             this.device.queue.writeBuffer(b.clocks, 0, _dsClockData, 0, count * 4);                            // Float32Array, elements
             this.device.queue.writeBuffer(b.potentials, 0, new Float32Array(count * POTENTIALS_WORDS));                  // zero: each body's first force predicts by Newton
+            this.device.queue.writeBuffer(b.yukState, 0, new Uint8Array(count * YUK_STATE_BYTES));                      // zero: fresh histories
         }
         for (let idx = 0; idx < count; idx++) {
             const pd = particles[idx];
@@ -3658,6 +3704,8 @@ export default class GPUPhysics {
             enc.clearBuffer(this.buffers.stepRateBuffer, 0, 4);
             this.device.queue.submit([enc.finish()]);
         }
+        // Yukawa's reactions start over with the scene (yukawa-react.wgsl)
+        this._yukawaReacting = false;
         this._stepRate = -1;
         this._lastSub = 0;
         this._prevSub = 0;

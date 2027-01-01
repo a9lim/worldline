@@ -325,59 +325,50 @@ fn hawkingRadiation(@builtin(global_invocation_id) gid: vec3u) {
     radState[i] = rs;
 }
 
-// ─── Pion Emission (Scalar Larmor) ───
-// Yukawa's scalar charge is √g·m, so a body radiates P = (1/3)g|F′|², F′ the Yukawa force in its
-// rest frame (the oracle page checks it). Each body radiates alone: the coherent sum over a system,
-// whose dipole cancels when the charge is proportional to the mass, isn't taken (MODEL.md).
-// Requires Yukawa + Radiation.
+// ─── Pion Emission ───
+// Under Relativity the delayed field's work is already in the accumulator (yukawa-react.wgsl: each
+// body's own reaction, gapped, and its partners' at dipole order, so a system radiates its
+// coherent share), and this pass only emits from it, prescribed bodies included, whose agent paid.
+// Without Relativity a body radiates the massless scalar's P = (1/3)g|F′|², F′ the Yukawa force in
+// its rest frame (the oracle page checks it), body by body, with no gap and no coherence
+// (MODEL.md). Requires Yukawa + Radiation.
 @compute @workgroup_size(64)
 fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
     if (i >= u.aliveCount) { return; }
-    if ((particles[i].flags & (FLAG_ALIVE | FLAG_PRESCRIBED)) != FLAG_ALIVE) { return; }
+    let relOn = (u.toggles0 & RELATIVITY_BIT) != 0u;
+    if ((particles[i].flags & FLAG_ALIVE) == 0u) { return; }
+    if (!relOn && (particles[i].flags & FLAG_PRESCRIBED) != 0u) { return; }
 
     let yukawaOn = (u.toggles0 & YUKAWA_BIT) != 0u;
     let radiationOn = (u.toggles0 & RADIATION_BIT) != 0u;
     if (!yukawaOn || !radiationOn) { return; }
 
     // Read Yukawa force from packed allForces.f3.zw
-    let fYukX = allForces[i].f3.z; let fYukY = allForces[i].f3.w;
-    var fYukSq = fYukX * fYukX + fYukY * fYukY;
-    if (fYukSq < EPSILON * EPSILON) { return; }
-    // Radiated power is a Lorentz invariant set by the rest-frame force:
-    // |F'|² = F∥² + γ²F⊥² (the scalar analogue of Liénard's γ⁶[a² − (v×a)²]).
-    if ((u.toggles0 & RELATIVITY_BIT) != 0u) {
-        let wE = vec2<f32>(particles[i].velWX, particles[i].velWY);
-        let wESq = dot(wE, wE);
-        if (wESq > EPSILON * EPSILON) {
-            let fPar = dot(vec2<f32>(fYukX, fYukY), wE) * inverseSqrt(wESq);
-            fYukSq += wESq * (fYukSq - fPar * fPar); // γ² − 1 = w²
-        }
-    }
-
-    let dt = u.dt;
-    let coupling = u.yukawaCoupling;
-    var dE = coupling / 3.0 * fYukSq * dt;   // invariant power × lab dt
-
-    // Take the radiated energy from the body's kinetic energy as it radiates (as Larmor does), so
-    // the pending accumulator only ever holds energy the body has already lost; the kinetic
-    // energy is the stats' own, (γ − 1)m with Relativity and ½mw² without
+    var fYukX = allForces[i].f3.z; var fYukY = allForces[i].f3.w;
     var rs = radState[i];
-    let relOn = (u.toggles0 & RELATIVITY_BIT) != 0u;
-    let mB = particles[i].mass;
-    let wB = vec2<f32>(particles[i].velWX, particles[i].velWY);
-    let wBSq = dot(wB, wB);
-    let keBody = select(0.5 * mB * wBSq, wBSq / (sqrt(1.0 + wBSq) + 1.0) * mB, relOn);
-    let taken = min(dE, keBody);
-    if (taken > 0.0 && wBSq > EPSILON * EPSILON) {
-        let keNew = keBody - taken;
-        let gNew = 1.0 + keNew / mB;
-        let wSqNew = select(2.0 * keNew / mB, gNew * gNew - 1.0, relOn);
-        let sc = sqrt(max(wSqNew, 0.0) / wBSq);
-        particles[i].velWX *= sc;
-        particles[i].velWY *= sc;
+    if (relOn) {
+        // The emission's axis: the body's acceleration
+        fYukX = allForces[i].totalForce.x;
+        fYukY = allForces[i].totalForce.y;
+    } else {
+        let fYukSq = fYukX * fYukX + fYukY * fYukY;
+        if (fYukSq < EPSILON * EPSILON) { return; }
+        let dE = u.yukawaCoupling / 3.0 * fYukSq * u.dt;   // invariant power × lab dt
+        // Take the radiated energy from the body's kinetic energy as it radiates (as Larmor does),
+        // so the pending accumulator only ever holds energy the body has already lost
+        let mB = particles[i].mass;
+        let wB = vec2<f32>(particles[i].velWX, particles[i].velWY);
+        let wBSq = dot(wB, wB);
+        let keBody = 0.5 * mB * wBSq;
+        let taken = min(dE, keBody);
+        if (taken > 0.0 && wBSq > EPSILON * EPSILON) {
+            let sc = sqrt(max(2.0 * (keBody - taken) / mB, 0.0) / wBSq);
+            particles[i].velWX *= sc;
+            particles[i].velWY *= sc;
+        }
+        rs.yukawaRadAccum += taken;
     }
-    rs.yukawaRadAccum += taken;
     let pionMass = u.yukawaMu;
 
     if (rs.yukawaRadAccum >= pionMass + MIN_MASS) {

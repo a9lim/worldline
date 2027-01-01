@@ -39,6 +39,8 @@
 @group(0) @binding(6) var<storage, read_write> curves: array<vec4<f32>>;   // rw: the hand's state
 @group(0) @binding(7) var<storage, read> prescribedList: array<u32>;
 @group(0) @binding(8) var<storage, read_write> agentAccum: array<vec4<f32>>;   // E, Px, Py, Lz (origin)
+// What Yukawa's reaction took from the body last substep, which its agent also pays (yukawa-react.wgsl)
+@group(0) @binding(9) var<storage, read_write> yukState: array<YukState>;
 
 var<workgroup> shAgent: array<vec4<f32>, PRESCRIBED_CAP>;
 
@@ -153,6 +155,8 @@ fn applyPrescribed(@builtin(local_invocation_index) lid: u32) {
         } else {
             books = vec4(0.5 * m * (dot(v, v) - dot(wPre, wPre)), pNew - m * wPre, lz);
         }
+        books += yukState[i].agent;
+        yukState[i].agent = vec4(0.0);
 
         // Back on the curve; Newtonian mechanics stores the velocity itself
         let wStore = select(v, w, relOn);

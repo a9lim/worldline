@@ -226,9 +226,18 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   charge to 2·10⁻⁶, with and without Relativity). Field gradients along the
   path enter only through the static-form jerk. It leaves as photons of `PHOTON_QUANTUM` (0.02) emitted in the rest frame and
   boosted with recoil. Photons stay in the plane as a labelled surrogate for 3D emission.
-- **Pions** carry Yukawa radiation away at scalar Larmor's (1/3)g|F′|², F′ the Yukawa force in the
-  body's rest frame (Yukawa's scalar charge is √g·m; the oracle page checks it to 10⁻⁷), the energy
-  taken from the body as it accrues, and decay on their own clocks (half-lives 32 neutral, 64 charged); **leptons** come from Schwinger discharge,
+- **Pions** carry Yukawa radiation away. Under Relativity each body's reaction to its own delayed
+  field is what they carry (DERIVATIONS §12, As built; `yukawa-react.wgsl`): the massless local
+  term plus the tail over a coarse history of its own path, 256 units deep, renormalized so the
+  body's mass is the physical one. So the gap needs no frequency read: below μ the tail cancels
+  the local term, above it thins it, whatever accelerates the body (a body on a circle at v = 0.05
+  radiates 0.87, 0.29 and 0.001 of the massless rate at Ω = 0.5, 0.2 and 0.1). The partners'
+  delayed fields act at dipole order within 2/μ, and their work goes into the same accumulator, so
+  an isolated system's dipole cancels and the pool holds its coherent emission, a debt settling as
+  the charges' do. The cloud's inertia rides in the kick, and the reaction's force with it.
+  Without Relativity each body emits scalar Larmor's (1/3)g|F′|², F′ the Yukawa force in its rest
+  frame (Yukawa's scalar charge is √g·m; the oracle page checks it to 10⁻⁷), taken from its kinetic
+  energy. Pions decay on their own clocks (half-lives 32 neutral, 64 charged); **leptons** come from Schwinger discharge,
   extremal shedding, evaporation remnants and charged-pion decay. Photon → pair conversion is
   deliberately absent.
 - **Merges** close the ledger (a9, 2026-12-31). Under Relativity every merge but annihilation
@@ -460,9 +469,11 @@ the pool culls remove and what escapes past a full reserve). Under Relativity ea
 accumulator also takes the work Liénard–Wiechert's fields do on it beyond Darwin's equal-time
 force, so its photons carry its share of the charges' coherent emission, the cross terms its own
 Larmor power leaves out (DERIVATIONS §11; a rotating dipole's photons come within 1.4% of the exact
-dipole). A share can run negative for good (two like charges of different q/m), and a body owing
-more than half a photon hands the debt to the nearest body in credit (`quanta-ledger.wgsl`
-`settleFind`, `settleApply`), so the pool holds what the system radiated. Momentum books Darwin's
+dipole), and each body's pion accumulator takes its Yukawa reaction, its partners' share included
+(§12). A share can run negative for good (two like charges of different q/m), and a body owing
+more than half a quantum hands the debt to the nearest body in credit (`quanta-ledger.wgsl`
+`settleFind`, `settleApply`), so the pool holds what the system radiated. A merged body's pending
+energy, debts included, goes to the body that took it in (`inheritPending`). Momentum books Darwin's
 field momentum, the quanta's and what escaped, and the charge is its own account: the bodies', the
 pion pool's and what left it. Not booked: the external fields' work, damping, the bath and the
 quench, contact friction, walls and despawns, gravity between quanta and photon lensing's recoil.
@@ -500,18 +511,19 @@ tab shows it only on open and walled domains.
   first order (0.15% of the binding at g = 4, 0.3% at g = 14, where the merge releases most of the
   pair's dressing). The tidal torque's spin-up of a grazing pair (Forces) enters as drift before
   contact.
-- **The pions radiate body by body.** With the scalar charge proportional to the mass, a system's
-  dipole Σ√g·m·a is √g times its total force, zero when it is isolated, so its coherent scalar
-  emission starts at the quadrupole, v² smaller, where a Yukawa pair's per-body powers radiate
-  (2/3)gF². And the field is massive: nothing below ω = μ propagates, so an orbit slower than that
-  radiates only through harmonics past μ; the accumulator's threshold, a pion's rest energy, stands
-  in for that gap without reading the motion's frequency. And only the Yukawa force drives it,
-  though a body whose scalar charge any force accelerates radiates. DERIVATIONS §12 works out the
-  delayed field's answer, a gapped reaction from each body's own past and the partners' delayed
-  fields for the cross terms. For Yukawa's own orbits the gap is the large change: an equal pair
-  at g = 1 and separation 5, its fundamental below μ, radiates its kinetic energy in 17 orbits
-  where today's rate takes 2, and at separation 10 in nearly 10⁹ where today's takes 7 (roadmap
-  step 7).
+- **Yukawa's pions under Relativity** (DERIVATIONS §12, As built):
+  - The partners act at dipole order, so a system's quadrupole coherence is missing: an equal pair
+    opposite each other at v = 0.2, Ω = 0.5 radiates 0.145 of one body's massless rate against the
+    exact 0.422. Beyond 2/μ they don't act, which leaves each body's own emission right and drops
+    the pair's interference.
+  - A pending accumulator swings with the near field's trade, since the cloud's kinetic share of
+    a change waits there until the tail returns it; it reads as radiation over whole periods. The
+    ledger's momentum leaves out the cloud's share in the same way.
+  - A bound pair's ledger closes to 0.5% of what it radiates at 1/32, first order in the step.
+  - The field is linear in g, the Higgs's local μ enters a Green's function made for one μ, and
+    under expansion the flat kernel holds only while H ≪ μ. At ½gmμ ≈ 1 the cloud weighs as much
+    as the body.
+  - Without Relativity each body radiates alone at (1/3)g|F′|², with no gap and no coherence.
 - **Yukawa's energy under expansion:** the stretch's work leaves out the dressing's ΣΛ·dY and the
   clouds' pair terms (Relativity and Yukawa).
 - **A removed source's clouds** enter the live bodies' weights (their ∂H/∂M and ∂H/∂M^g) until

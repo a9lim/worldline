@@ -2,7 +2,7 @@
 name: Worldline
 title: Worldline — Interactive Particle Physics Simulator
 description: Explore relativistic many-body dynamics, electromagnetism, light and scalar fields in two worlds, a lab and a cosmos, and tilt the plane into spacetime to see the world lines the bodies trace.
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Worldline
@@ -79,7 +79,7 @@ With Radiation on, three kinds of radiation carry energy away:
 
 - Accelerating charges radiate by Larmor's formula (Liénard's at speed), with Landau and Lifshitz's reaction force on the whole Lorentz force, magnetic included, so a charge gyrating in a uniform field loses exactly the synchrotron power.
 - Quadrupole radiation, gravitational and electric, is withdrawn while its radiation reaction is rebuilt.
-- Bodies under Yukawa emit pions by the scalar analogue of Larmor's formula, (1/3)g|F′|² for the Yukawa force in the body's rest frame. Each body radiates alone: with the charge proportional to the mass, an isolated system's scalar dipole is its centre of mass, as for gravity, so its coherent emission would start at the quadrupole, and the per-body sum overstates it.
+- Bodies under Yukawa emit pions. Under Relativity each body reacts to its own delayed field, read from a coarse record of its last 256 units of motion, and what the reaction takes is what its pions carry. The field is massive, so nothing slower than ω = μ propagates: below that the field's tail over the body's past cancels the reaction, and above it thins it, whatever accelerates the body, gravity and the charges' fields included. The partners' delayed fields add their share to each body's account to dipole order, so an isolated system's dipole, its centre of mass, as for gravity, cancels, and the pool holds the system's emission rather than each body's alone. The quadrupole's coherence is left out. Without Relativity each body radiates alone by the scalar analogue of Larmor's formula, (1/3)g|F′|² for the Yukawa force in its rest frame.
 
 The energy leaves in quanta of 0.02. Photons are a surrogate. The rates are the 3D formulas, and each quantum then travels in the plane at c, in a direction drawn from the in-plane slice of the angular pattern (sin²θ about the acceleration, beamed forward at high γ). They carry the energy and beaming of 3D emission, but they are not planar electrodynamics. Gravitational quanta are drawn in madder, electromagnetic ones in ochre.
 

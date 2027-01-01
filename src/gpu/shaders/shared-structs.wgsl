@@ -82,6 +82,27 @@ struct AllForces {
     aux: vec4<f32>,
 };
 
+// Each slot's Yukawa reaction between substeps (yukawa-react.wgsl), 96 bytes. Vectors named for the
+// cover are on the slot's covering plane (worldline.wgsl), which worldline-rebase.wgsl maps with
+// the deck; the others are in the domain's frame.
+struct YukState {
+    agent: vec4<f32>,     // a prescribed body's reaction, which its agent pays at the next
+                          // prescribed pass: energy, momentum (domain), Lz about the origin
+    wSEnd: vec2<f32>,     // a·w as stored (the momentum per mass), on the cover, after the last pass
+    Q: vec2<f32>,         // the displacement since the ring's newest sample is u(t − t₀) − Q, u the
+                          // drift's velocity: Q sums Δu (t_prev − t₀) (world-line clock, on the cover)
+    wdot: vec2<f32>,      // the driven dw/dt at the last pass, on the cover
+    rho: vec2<f32>,       // the partners' vector m ΔK⊛z at dipole order (domain)
+    fCross: vec2<f32>,    // the partners' force this substep, g m Σ w(R) ρ (yukawaCross; domain)
+    uPass: vec2<f32>,     // u at the last pass, on the cover
+    fR: vec2<f32>,        // the reaction's force beyond the cloud's inertia, which the next kick
+                          // applies (boris-fused.wgsl; domain)
+    X: f32,               // the cloud's inertia m(ϕ_R − ½ g m μ) at the last pass, the next kick's
+    gen: u32,             // the slot's generation the state belongs to (wlMeta)
+    head: u32,            // the ring's next write (low 16 bits) and YS_HAS_* (high)
+    count: u32,           // samples in the ring
+};
+
 // Radiation accumulator state per particle.
 // 24 bytes = 6 × f32.
 struct RadiationState {

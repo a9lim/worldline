@@ -33,6 +33,13 @@
 //                     each debtor's creditor in AllForces.aux.w (slot + 1, light's in the low 16
 //                     bits, pions' in the high); settleApply moves the debts, one thread in slot
 //                     order, so no two debts race for one creditor
+//   inheritPending  — once a frame, before the retired bodies' flush (radiation.wgsl): a body a
+//                     merge took in hands what it had booked but not emitted (its light, Hawking's
+//                     and its pions', a debt included) to the body that took it in
+//                     (ParticleAux.absorber), following a frame's chain of merges to a live body.
+//                     The ledger sums pending energy over live bodies and a flushed photon can't
+//                     carry a debt, so without it a merge lost what its parents owed and, without
+//                     Radiation, what they were owed. One thread in slot order, as settleApply
 
 @group(0) @binding(0) var<storage, read_write> photons: array<Photon>;
 @group(0) @binding(1) var<storage, read_write> pions: array<Pion>;
@@ -48,6 +55,7 @@
 struct LedgerA { scaleA: f32, aliveCount: u32, wrapW: f32, wrapH: f32 };
 @group(0) @binding(8) var<uniform> la: LedgerA;
 @group(0) @binding(9) var<storage, read_write> allForces: array<AllForces>;
+@group(0) @binding(10) var<storage, read> particleAux: array<ParticleAux>;
 
 const LEDGER_WG: u32 = 64u;
 var<workgroup> wgSum: array<vec3<f32>, LEDGER_WG>;
@@ -242,5 +250,50 @@ fn settleApply(@builtin(local_invocation_index) lid: u32) {
             radState[pions - 1u].yukawaRadAccum += radState[i].yukawaRadAccum;
             radState[i].yukawaRadAccum = 0.0;
         }
+    }
+}
+
+var<workgroup> heirs: array<u32, DEBTS_MAX>;
+var<workgroup> heirCount: atomic<u32>;
+
+@compute @workgroup_size(LEDGER_WG)
+fn inheritPending(@builtin(local_invocation_index) lid: u32) {
+    let n = min(la.aliveCount, min(arrayLength(&particles), min(arrayLength(&particleAux), arrayLength(&radState))));
+    if (lid == 0u) { atomicStore(&heirCount, 0u); }
+    workgroupBarrier();
+    for (var i = lid; i < n; i += LEDGER_WG) {
+        if ((particles[i].flags & FLAG_ALIVE) != 0u || particleAux[i].absorber == 0u) { continue; }
+        let rs = radState[i];
+        if (rs.radAccum != 0.0 || rs.hawkAccum != 0.0 || rs.yukawaRadAccum != 0.0) {
+            let k = atomicAdd(&heirCount, 1u);
+            if (k < DEBTS_MAX) { heirs[k] = i; }
+        }
+    }
+    workgroupBarrier();
+    if (lid != 0u) { return; }
+    let count = min(atomicLoad(&heirCount), DEBTS_MAX);
+    for (var k = 1u; k < count; k++) {
+        let v = heirs[k];
+        var m = k;
+        while (m > 0u && heirs[m - 1u] > v) { heirs[m] = heirs[m - 1u]; m--; }
+        heirs[m] = v;
+    }
+    for (var k = 0u; k < count; k++) {
+        let i = heirs[k];
+        var j = particleAux[i].absorber;
+        for (var hop = 0u; hop < 8u && j != 0u && j <= n && (particles[j - 1u].flags & FLAG_ALIVE) == 0u; hop++) {
+            j = particleAux[j - 1u].absorber;
+        }
+        if (j == 0u || j > n || (particles[j - 1u].flags & FLAG_ALIVE) == 0u) { continue; }
+        var rs = radState[i];
+        var h = radState[j - 1u];
+        h.radAccum += rs.radAccum;
+        h.hawkAccum += rs.hawkAccum;
+        h.yukawaRadAccum += rs.yukawaRadAccum;
+        radState[j - 1u] = h;
+        rs.radAccum = 0.0;
+        rs.hawkAccum = 0.0;
+        rs.yukawaRadAccum = 0.0;
+        radState[i] = rs;
     }
 }

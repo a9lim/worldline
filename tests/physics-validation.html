@@ -901,17 +901,17 @@ cases.push({
 // The pions' power (radiation.wgsl pionEmission) is scalar Larmor. A scalar charge g_s, whose
 // static field is −g_s/r, has the far field −(n·ḋ)/R and the flux (1/4π)φ̇², so it radiates
 // P = (1/3)g_s²a′², a′ its rest-frame acceleration; Yukawa's charge is g_s = √g·m, so
-// P = (1/3)g|F′|², |F′|² the four-force's invariant norm γ²(F² − (F·v)²). Over a substep each body's
-// pending Yukawa energy grows by P·dt, and without Relativity F is the static Yukawa force of the
-// kernel. (The coherent sum, which these per-body powers leave out, is MODEL.md's.)
+// P = (1/3)g|F′|², |F′|² the four-force's rest-frame norm, F² without Relativity, where F is the
+// static Yukawa force of the kernel; over a substep each body's pending Yukawa energy grows by
+// P·dt. Under Relativity the delayed field's own reaction and its partners' take the place of this
+// rate (yukawa-react.wgsl, the cases after the next).
 cases.push({
-    name: 'Pions: each body’s Yukawa emission is (1/3)g|F′|², the four-force’s rest-frame norm',
+    name: 'Pions: without Relativity each body’s Yukawa emission is (1/3)g|F|², the massless scalar’s',
     async run() {
         // g = 1, the sim's: the power stays far under the kinetic energy it's taken from
         const g = 1, mu = 0.15, m = 1, dt = 1 / 256, h = 2 * bodyRadius(m);
         const runs = [];
-        for (const [label, on, vA] of [['Newtonian', ['yukawaEnabled', 'radiationEnabled'], [0, 0.2]],
-                                       ['Relativity', ['yukawaEnabled', 'radiationEnabled', 'relativityEnabled'], [0.3, 0.6]]]) {
+        for (const [label, on, vA] of [['Newtonian', ['yukawaEnabled', 'radiationEnabled'], [0, 0.2]]]) {
             const gp = await makeSim({ on, params: { yukawaCoupling: g, yukawaMu: mu }, domainW: 96, domainH: 96 });
             gp.addParticle({ x: 46, y: 48, vx: vA[0], vy: vA[1], mass: m, bornAt: -Infinity });
             gp.addParticle({ x: 50, y: 48, vy: -0.2, mass: m, bornAt: -Infinity });
@@ -942,10 +942,135 @@ cases.push({
             }
             runs.push({ worst, wiring, text: `${label}: P ${parts.join(', ')}` + (label === 'Newtonian' ? `, F off the kernel's by ${fmt(wiring, 1)}` : '') });
         }
-        return { expected: 'each body’s pending Yukawa energy grows at (1/3)g γ²(F² − (F·v)²)',
+        return { expected: 'each body’s pending Yukawa energy grows at (1/3)g F²',
                  measured: runs.map(r => r.text).join('; '),
                  metric: runs.map(r => fmt(r.worst, 2)).join(', '),
                  pass: runs.every(r => r.worst < 2e-3 && r.wiring < 1e-4) };
+    },
+});
+
+// Under Relativity Yukawa's pions carry what the linear delayed field does beyond H (DERIVATIONS
+// §12; yukawa-react.wgsl): each body's own reaction, whose tail over its coarse history cancels the
+// local term below the gap μ and thins it above, and its partners' at dipole order, which cancels
+// an isolated system's dipole. Bodies on prescribed circles at v = 0.05 radiate the exact own rate,
+// over the massless one 0.869 at Ω = 0.5, 0.293 at 0.2 and 0.001 at 0.1, where only the second
+// harmonic propagates; the scheme in f64 (yukawa_build.py check 1) gives 0.8687, 0.2926 and 0.0016
+// at this step. An equal pair opposite each other at v = 0.2, Ω = 0.5, whose odd harmonics cancel,
+// radiates 0.145 of one body's massless rate (check 2) where its bodies alone would radiate 1.757:
+// dipole order reaches a third of the exact coherent rate, 0.422, missing the quadrupole's
+// coherence. Each measurement runs over whole periods after 260 units, once the ring's 256 units
+// hold only the circle; the bodies sit beyond 2/μ of each other but the pair's.
+cases.push({
+    name: 'Yukawa’s delayed field: prescribed circles radiate the gapped own rate, and an equal pair its dipole-order coherent share',
+    async run() {
+        const v = 0.05, mu = 0.15;
+        const gp = await makeSim({ on: ['yukawaEnabled', 'radiationEnabled', 'relativityEnabled'],
+                                   params: { yukawaCoupling: 1, yukawaMu: mu }, domainW: 200, domainH: 40 });
+        const singles = [[0.5, 0.869], [0.2, 0.293], [0.1, 0.001]].map(([om, want], k) => ({
+            om, want, v, slots: [gp.addPrescribed({ kind: 'circle', t0: 0, cx: 20 + 40 * k, cy: 20, r: v / om, omega: om, phase: 0 }, { mass: 1 })] }));
+        const pair = { om: 0.5, want: 0.145, v: 0.2, slots: [0, Math.PI].map((phase) =>
+            gp.addPrescribed({ kind: 'circle', t0: 0, cx: 160, cy: 20, r: 0.4, omega: 0.5, phase }, { mass: 1 })) };
+        const all = [...singles, pair];
+        const pending = async () => {
+            const r = new Float32Array(await readBuffer(gp, gp.buffers.radiationState, gp.aliveCount * 24));
+            return all.map((c) => c.slots.reduce((s, i) => s + r[i * 6 + 2], 0));
+        };
+        await run(gp, 260, 0.25, 8);
+        const a0 = await pending();
+        const T = 2 * Math.PI / 0.1;
+        await run(gp, T, 0.25, 8);
+        const a1 = await pending();
+        const got = all.map((c, k) => {
+            const massless = (c.v * c.om) ** 2 / (3 * (1 - c.v * c.v) ** 2);
+            return (a1[k] - a0[k]) / T / massless;
+        });
+        const err = got.map((x, k) => Math.abs(x - all[k].want));
+        return { expected: `over the massless rate: own ${singles.map(c => fmt(c.want, 3)).join(', ')} (Ω = 0.5, 0.2, 0.1); the pair ${fmt(pair.want, 3)}`,
+                 measured: `${got.slice(0, 3).map(x => fmt(x, 3)).join(', ')}; the pair ${fmt(got[3], 3)}`,
+                 metric: err.map(e => fmt(e, 1)).join(', '), pass: err.slice(0, 3).every(e => e < 2e-3) && err[3] < 5e-3 };
+    },
+});
+
+// What the reaction takes from a free body goes into its pion accumulator, so a bound pair's energy
+// with its pending pions and their quanta stays what it was. The booking is at each change's
+// midpoint, and the kick carries the reaction with the cloud's inertia (boris-fused.wgsl): applied
+// after the drift instead, the reaction broke the leapfrog's cancellation of its energy error and
+// made 4.7% of the radiated energy from nothing at this step, and a cloud taken after the drift
+// lost 8.8%. An equal pair at g = 1 on an eccentric orbit (3 to 6 apart) radiates through the
+// partners' dipole cancellation for 384 units from a history that starts as uniform motion.
+cases.push({
+    name: 'Yukawa’s delayed field: a bound pair’s energy and its pions close through the reaction’s booking',
+    async run() {
+        const total = (st) => st.totalMass + st.linearKE + st.spinKE + st.pe + st.pfiEnergy + st.fieldEnergy
+            + st.photonE + st.pionE + st.pendingRadiation + st.ledger.escapedE + st.ledger.escapedMatterE;
+        const mu = 0.15, m = 0.5, d = 3;
+        const F = m * m * Math.exp(-mu * d) * (1 + mu * d) / (d * d), v = Math.sqrt(F * d / (2 * m)), w = v / Math.sqrt(1 - v * v);
+        const gp = await makeSim({ on: ['yukawaEnabled', 'radiationEnabled', 'relativityEnabled'],
+                                   params: { yukawaCoupling: 1, yukawaMu: mu }, domainW: 96, domainH: 96 });
+        gp.addParticle({ x: 48 - d / 2, y: 48, vy: -w, mass: m, bornAt: -Infinity });
+        gp.addParticle({ x: 48 + d / 2, y: 48, vy: w, mass: m, bornAt: -Infinity });
+        gp.update(0.25, 8);
+        const s0 = await statsNow(gp), E0 = total(s0);
+        await run(gp, 384, 0.25, 8);
+        const s1 = await statsNow(gp);
+        const light = s1.pionE + s1.pendingRadiation + s1.ledger.escapedE - (s0.pionE + s0.pendingRadiation + s0.ledger.escapedE);
+        const drift = total(s1) - E0, share = Math.abs(drift) / light;
+        return { expected: 'the total holds to a small share of what the pair radiates',
+                 measured: `ΔE ${fmt(drift, 2)} against ${fmt(light, 3)} radiated (|V| ${fmt(Math.abs(s0.pe), 3)})`,
+                 metric: `${fmt(share * 100, 2)}%`, pass: light > 0 && share < 0.02 };
+    },
+});
+
+// In uniform motion the own field's tail is the boosted Yukawa's, which exerts nothing: each of the
+// reaction's sums is taken less uniform motion's at the present velocity, so a lone free body keeps
+// its velocity and its accumulator stays empty, whatever its history's start.
+cases.push({
+    name: 'Yukawa’s delayed field: a body in uniform motion feels nothing of its own field',
+    async run() {
+        const gp = await makeSim({ on: ['yukawaEnabled', 'radiationEnabled', 'relativityEnabled'],
+                                   params: { yukawaCoupling: 1 }, domainW: 128, domainH: 128 });
+        const w0 = [0.3, 0.1];
+        gp.addParticle({ x: 30, y: 40, vx: w0[0], vy: w0[1], mass: 4, bornAt: -Infinity });
+        await run(gp, 40, 0.25, 8);
+        const [b] = await readParticles(gp);
+        const r = new Float32Array(await readBuffer(gp, gp.buffers.radiationState, 24));
+        const dw = Math.hypot(b.wx - w0[0], b.wy - w0[1]) / Math.hypot(...w0);
+        return { expected: 'w unchanged, no pions', measured: `|Δw|/|w| ${fmt(dw, 1)}, pending ${fmt(r[2], 1)}`,
+                 metric: fmt(dw, 1), pass: dw < 1e-5 && Math.abs(r[2]) < 1e-6 };
+    },
+});
+
+// The cloud renormalizes the mass once (DERIVATIONS §12, A body's own field): the sim's masses are
+// the physical ones, so the reaction's tail and its momentum term cancel the inertia X the kick
+// adds, and a body pushed slowly (a ramp of 100 ≫ 1/μ, sin² so the force and its slope start and
+// end at zero) keeps its inertia m and radiates nothing. Against the same push without Radiation:
+// a wrong renormalization moves the momentum by X/(m + X), 23% for m = 4, and books
+// ½g m²μ(γ − 1) into the pions; the reference prototype leaves 2·10⁻³ and 6·10⁻³ of those.
+cases.push({
+    name: 'Yukawa’s delayed field: a body pushed slowly keeps its inertia and radiates nothing',
+    async run() {
+        const m = 4, mu = 0.15, g0 = 0.004, T = 100, dt = 0.125;
+        const push = async (on) => {
+            const params = { yukawaCoupling: 1, yukawaMu: mu, extGravityAngle: 0 };
+            const gp = await makeSim({ on, params, domainW: 128, domainH: 128 });
+            gp.addParticle({ x: 40, y: 64, mass: m, bornAt: -Infinity });
+            for (let i = 0; i < Math.round((T + 40) / dt); i++) {
+                const t = (i + 0.5) * dt;
+                gp.setToggles(physicsWith(on, { ...params, extGravity: t < T ? g0 * Math.sin(Math.PI * t / T) ** 2 : 0 }));
+                gp.update(dt, 4);
+                if ((i & 63) === 63) await gp.device.queue.onSubmittedWorkDone();
+            }
+            const [b] = await readParticles(gp);
+            const r = new Float32Array(await readBuffer(gp, gp.buffers.radiationState, 24));
+            return { w: b.wx, pending: r[2] };
+        };
+        const bare = await push(['yukawaEnabled', 'relativityEnabled']);
+        const react = await push(['yukawaEnabled', 'radiationEnabled', 'relativityEnabled']);
+        const renorm = 0.5 * m * m * mu * (Math.sqrt(1 + bare.w * bare.w) - 1);
+        const dw = Math.abs(react.w - bare.w) / bare.w, share = react.pending / renorm;
+        return { expected: 'm·w the impulse, the accumulator ≈ 0 of ½g m²μ(γ − 1)',
+                 measured: `w ${fmt(react.w, 5)} against ${fmt(bare.w, 5)}; pending ${fmt(react.pending, 2)} of ${fmt(renorm, 3)}`,
+                 metric: `${fmt(dw, 1)}, ${fmt(share, 1)}`, pass: dw < 1e-2 && Math.abs(share) < 0.05 };
     },
 });
 
