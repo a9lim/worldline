@@ -1,8 +1,17 @@
 # Worldline's derivations
 
-The theory behind roadmap step 4, parts 3 to 8, worked out before the code (part 2). Each section
-says what is in print, what was derived here and how it was checked, and what is a choice or still
-open. A section moves into MODEL.md when its part lands. The checks are the scripts in
+The theory behind roadmap step 4, parts 3 to 8, worked out before the code (part 2). This document
+is what was derived here: each section says what it builds on, what was derived and how it was
+checked, and what is a choice or still open. What it builds on from print, each formula as printed
+with its citation and what the sim uses it for, is in [LITERATURE.md](LITERATURE.md), which a
+section cites by number (LITERATURE §6) rather than restating; where a check's target is a printed
+value, the value stands beside the check with the same pointer. The labels mark provenance:
+"derived here" and "checked" for work done here, "(synthesis)" for an argument put together here
+from standard pieces, "**Choice.**" and "(speculative)" for what no derivation fixes, and "As
+built" for what the code runs and where it departs. Where a search of print came up empty, the
+section that made it says what was searched.
+
+A section moves into MODEL.md when its part lands. The checks are the scripts in
 `derivations/` (sympy and mpmath, with numpy, scipy and torch for §9's integrations; seconds to
 a minute each). They evaluate each claim at random points,
 or by how a residual scales with the expansion parameter, so what they establish is the algebra,
@@ -21,40 +30,27 @@ with K = 1/r until §2 softens it.
 
 ## 1. The 1PN Einstein–Maxwell Lagrangian for N bodies
 
-**In print.** In harmonic and Lorenz gauge:
+**From print** (LITERATURE §1): exact kinetics, Newton and Coulomb, EIH's velocity terms and its
+static sector for N bodies, Darwin for N bodies, and the static sector with charges for two bodies.
+The N-body Lagrangian's sources aren't open access, so its mixed sector is derived here.
 
-    L = Σ_a −m_a√(1 − v_a²)
-      + Σ_{a<b} (m_a m_b − q_a q_b)/r_ab
-      + Σ_{a<b} (m_a m_b/r_ab)[(3/2)(v_a² + v_b²) − (7/2) v_a·v_b − ½(n_ab·v_a)(n_ab·v_b)]
-      + Σ_{a<b} (q_a q_b/2r_ab)[v_a·v_b + (n_ab·v_a)(n_ab·v_b)]
+**Derived here, checked.** The N-body static sector is EIH's −½Σ_aΣ_bΣ_c m_a m_b m_c/(r_ab r_ac)
+plus the mixed Σ_aΣ_bΣ_c (q_a q_b m_c − ½m_a q_b q_c)/(r_ab r_ac). In both, b and c range over the
+bodies other than a and may coincide. With Φ and Ψ the whole Lagrangian is
+
+    L = (LITERATURE §1's kinetic, Newton–Coulomb, EIH and Darwin lines)
       − ½ Σ_a m_a(Φ_a² + Ψ_a²) + Σ_a q_a Φ_a Ψ_a
 
-The lines are exact kinetics, Newton and Coulomb, EIH's velocity terms (Landau and Lifshitz,
-eq. 106.17), Darwin, and the static 1PN sector. Written out, the static sector is EIH's
-−½Σ_aΣ_bΣ_c m_a m_b m_c/(r_ab r_ac) plus the mixed Σ_aΣ_bΣ_c (q_a q_b m_c − ½m_a q_b q_c)/(r_ab r_ac).
-In both, b and c range over the bodies other than a and may coincide. For two bodies it is
-
-    −m₁m₂(m₁ + m₂)/2r² + (m₁ + m₂)q₁q₂/r² − (m₁q₂² + m₂q₁²)/2r².
-
-The two-body form is Khalil, Sennett, Steinhoff and Vines 2018 (arXiv:1809.03109, eq. 3.1, with the
-dilaton couplings α_i = β_i = 0), read in its source, and Placidi, Grilli, Orselli and Pegorin 2025
-(arXiv:2509.20432, whose L_mixed is (m₁q₁q₂ − ½m₂q₁²)/r² + (1 ↔ 2)). Placidi et al. note that
-Patil 2020's eq. 30 has the last two signs reversed, a typo its author confirmed. Julié 2018
-(arXiv:1711.10769) writes the 1PN fields as sums over any number of bodies in its appendix A,
-before specializing to two, and shows that for extremal bodies everything but
-(3/2)(m_A m_B/R)|V_A − V_B|² cancels. The N-body Lagrangian is due to
-Bażański (Acta Phys. Polon. 15, 1956; 16, 1957) and Barker and O'Connell (J. Math. Phys. 18, 1818,
-1977; erratum 19, 1231). Neither is open access, so the N-body form here is derived, not copied.
-
-**Derived here, checked.** The mixed terms come from one-graviton exchange between the stress
-tensors, ∝ ∫∫[T^μν T_μν − ½T T]/|x − y|. The electromagnetic stress is traceless, so its cross term
-with a mass carries weight 2 against a mass's ½: field energy gravitates as ρ + 3p = 2ρ. Then the
-identity ∇φ_a·∇φ_b = ½∇²(φ_aφ_b) + 2π(q_bφ_aδ_b + q_aφ_bδ_a) turns the overlap integral of two
-Coulomb fields into the star-shaped products of 1/r's. The self-energy and c = a cases were set by
-regularization. It reduces to the two-body form above and vanishes for extremal bodies (below), and
-Gemini, substituting the N-body static fields of Julié's appendix A into a third body's Lagrangian,
-reproduced every distinct three-body term with its sign and coefficient. The compact form, with Φ
-and Ψ, is a rewriting of the triple sums (`pn1n.py`).
+The mixed terms come from one-graviton exchange between the stress tensors,
+∝ ∫∫[T^μν T_μν − ½T T]/|x − y|. The electromagnetic stress is traceless, so its cross term with a
+mass carries weight 2 against a mass's ½: field energy gravitates as ρ + 3p = 2ρ (LITERATURE §3).
+Then the identity ∇φ_a·∇φ_b = ½∇²(φ_aφ_b) + 2π(q_bφ_aδ_b + q_aφ_bδ_a) turns the overlap integral of
+two Coulomb fields into the star-shaped products of 1/r's. The self-energy and c = a cases were set
+by regularization. It reduces to the printed two-body form (LITERATURE §1) and vanishes for
+extremal bodies (below), and Gemini, substituting the N-body static fields of Julié's appendix A
+(LITERATURE §1) into a third body's Lagrangian, reproduced every distinct three-body term with its
+sign and coefficient. The compact form, with Φ and Ψ, is a rewriting of the triple sums
+(`pn1n.py`).
 
 **The force as a pair sum (derived, checked).** The static sector's force on a is
 
@@ -90,26 +86,22 @@ does for charges.
 **Oracles.**
 - *Majumdar–Papapetrou:* with q_a = m_a for every body, the static sector vanishes identically,
   −½Σm(2Φ²) + ΣmΦ² = 0, and Newton cancels Coulomb pair by pair. Any static arrangement of extremal
-  bodies feels no force, three-body terms included, as in GR's Majumdar–Papapetrou solutions.
-- *Slow extremal motion:* at q = m the whole two-body interaction is (3/2)m₁m₂|v₁ − v₂|²/r. In the
-  centre-of-mass frame, L = −M + ½μv²(1 + 3M/r) + (1 − 3ν)μv⁴/8 with ν = μ/M. That is free motion on
-  the moduli-space metric of Ferrell and Eardley (PRL 59, 1617, 1987), and the conserved energy is
-  E = Σm_aγ_a + (3/2)(m₁m₂/r)|v₁ − v₂|². At q = m no electric dipole radiates (Σq x = Σm x is the
-  centre of mass), so under Liénard–Wiechert the reaction starts at quadrupole order and the
-  oracle is clean to 1PN.
+  bodies feels no force, three-body terms included, as in GR's Majumdar–Papapetrou solutions
+  (LITERATURE §2).
+- *Slow extremal motion:* at q = m the whole two-body interaction is (3/2)m₁m₂|v₁ − v₂|²/r, as Julié
+  found (LITERATURE §2). In the centre-of-mass frame, L = −M + ½μv²(1 + 3M/r) + (1 − 3ν)μv⁴/8
+  with ν = μ/M. That is free motion on Ferrell and Eardley's moduli-space metric (LITERATURE §2), and the
+  conserved energy is E = Σm_aγ_a + (3/2)(m₁m₂/r)|v₁ − v₂|². At q = m no electric dipole radiates
+  (Σq x = Σm x is the centre of mass), so under Liénard–Wiechert the reaction starts at quadrupole
+  order and the oracle is clean to 1PN.
 
 ## 2. The compact kernel and the softened Lagrangian
 
-**Choice.** K is the potential of GADGET's cubic-spline density (Springel, Yoshida and White 2001,
-arXiv:astro-ph/0003162; Springel 2005, arXiv:astro-ph/0505010), with full support h, so it is
-exactly 1/r for r ≥ h. A pair's h_ab is R_a + R_b, so softening starts at contact. With u = r/h:
-
-    h·K = 14/5 − (16/3)u² + (48/5)u⁴ − (32/5)u⁵                      0 ≤ u < ½
-    h·K = 16/5 − 1/(15u) − (32/3)u² + 16u³ − (48/5)u⁴ + (32/15)u⁵    ½ ≤ u < 1
-
-Integrating the spline density reproduces both pieces (`two_pass.py`). The kernel is applied to the
-Lagrangian rather than force by force. That puts one softened theory behind every term, so its
-forces conserve its energy, which separate per-force kernels wouldn't guarantee.
+**Choice.** K is the potential of GADGET's cubic-spline density (LITERATURE §4), with full support
+h, so it is exactly 1/r for r ≥ h. A pair's h_ab is R_a + R_b, so softening starts at contact.
+Integrating the spline density reproduces both of its pieces (`two_pass.py`). The kernel is applied
+to the Lagrangian rather than force by force. That puts one softened theory behind every term, so
+its forces conserve its energy, which separate per-force kernels wouldn't guarantee.
 
 **Derived here, checked: the velocity kernels follow from K.** Write the O(v²) cross terms with a
 second radial kernel W, so that (v_a·∇_a)(v_b·∇_b)W = −(W′/r) v_a·v_b − (W″ − W′/r)(n·v_a)(n·v_b).
@@ -125,10 +117,10 @@ the same condition for EIH and Darwin alike. Per pair, the velocity sectors are
     EIH:    m_a m_b [(3/2)(v_a² + v_b²)K − (7/2) v_a·v_b K + ½ rK′ (n·v_a)(n·v_b)]
     Darwin: (q_a q_b/2)[K v_a·v_b − rK′ (n·v_a)(n·v_b)]
 
-These reduce to §1's brackets where K = 1/r, so they are exactly point-like beyond contact, with
-no second spline: −rK′ is K's enclosed fraction over r. Scalar Breit already has this shape, since
-for Yukawa −rK′ = (1 + μr)K. The forces are C¹ for the spline, and the softened momentum is §1's P
-with K(v_a + v_b) − rK′ n(n·(v_a + v_b)) in its pair terms.
+These reduce to LITERATURE §1's brackets where K = 1/r, so they are exactly point-like beyond
+contact, with no second spline: −rK′ is K's enclosed fraction over r. Scalar Breit (LITERATURE §11)
+already has this shape, since for Yukawa −rK′ = (1 + μr)K. The forces are C¹ for the spline, and the
+softened momentum is §1's P with K(v_a + v_b) − rK′ n(n·(v_a + v_b)) in its pair terms.
 
 The tempting ∇²W = 2K comes from a form factor F(k²)/(k² − ω²) fixed in the lab frame, a smeared
 body that doesn't contract. It leaves a tail W = r + 3h²/(40r) beyond contact, from the spline's
@@ -158,8 +150,8 @@ unchecked, and the moduli oracle measures what is left.
 - **What a removed body acts from:** its death state continued in uniform motion,
   x_b,d + v_b,d(t − t_b,d), with m, q and v frozen. The near-zone field is a delayed field
   re-expanded about the source's present position, and the present position that the last light
-  implies is its uniform extrapolation (Carlip 2000). Gravity's fuller extrapolation adds
-  acceleration terms of higher order.
+  implies is its uniform extrapolation (Carlip 2000; LITERATURE §5). Gravity's fuller
+  extrapolation adds acceleration terms of higher order.
 - **One-way transients.** Gates open at different times in the two directions. A body spawned among
   old ones feels them at once, since their light has always been there, but acts on each only when
   its own light arrives. Until then Newton's third law fails, as it physically does: the momentum
@@ -202,14 +194,14 @@ unchecked, and the moduli oracle measures what is left.
 ## 4. Holes: a resummed Lagrangian
 
 **Derived here, checked; its accuracy for comparable masses beyond 1PN is open.** Each body moves
-as a test body in the Reissner–Nordström metric, in isotropic coordinates, set by the potentials of
-the others. The pair terms of §1 are kept as they are:
+as a test body in the Reissner–Nordström metric, in isotropic coordinates (LITERATURE §6), set by
+the potentials of the others. LITERATURE §1's pair velocity terms are kept as they are:
 
-    L = Σ_a [−m_a√(A_a − B_a v_a²) − q_aΨ_a/S_a] − ½Σ_a m_aΦ_a + ½Σ_a q_aΨ_a + (pair velocity terms of §1)
-    S = (1 + Φ/2)² − Ψ²/4,    B = S²,    A = (1 − (Φ² − Ψ²)/4)²/S²,
+    L = Σ_a [−m_a√(A_a − B_a v_a²) − q_aΨ_a/S_a] − ½Σ_a m_aΦ_a + ½Σ_a q_aΨ_a + (pair velocity terms)
 
-each evaluated at (Φ_a, Ψ_a). The two −½, +½ sums correct the leading order, where each pair would
-otherwise count twice. What `resummed.py` and `triangle.py` establish:
+A, B, S and the potential Ψ/S are the metric's, read at (Φ_a, Ψ_a) in place of the single hole's
+(M/r, Q/r); A = N²/S² with N = 1 − (Φ² − Ψ²)/4. The two −½, +½ sums correct the leading order,
+where each pair would otherwise count twice. What `resummed.py` and `triangle.py` establish:
 
 - **1PN for N bodies, charged:** for three bodies at random masses, charges, positions and
   velocities, L − L_§1 shrinks as ε⁸ when masses and charges scale as ε² and velocities as ε, so
@@ -217,8 +209,8 @@ otherwise count twice. What `resummed.py` and `triangle.py` establish:
   (3/2)Σm_aΦ_a v_a² and −½Σm_aΦ_a²) and the whole mixed static sector are the expansion of the
   square root and of q_aΨ_a/S_a. Only the pair velocity terms are separate.
 - **A test body about one hole is exact:** a geodesic of Schwarzschild or Reissner–Nordström, with
-  the Lorentz force. Its ISCO lands on the areal-radius cubic MR³ − 6M²R² + 9MQ²R − 4Q⁴ = 0 at
-  Q/M = 0, 0.5, 0.9 and 1, and Schwarzschild's radii fall where they should:
+  the Lorentz force. Its ISCO lands on the areal-radius cubic (LITERATURE §6) at Q/M = 0, 0.5, 0.9
+  and 1, and Schwarzschild's radii fall where they should:
 
   | | isotropic r | areal R |
   |---|---|---|
@@ -227,8 +219,8 @@ otherwise count twice. What `resummed.py` and `triangle.py` establish:
   | marginally bound | (3 + 2√2)M/2 ≈ 2.914M | 4M |
   | ISCO | (5 + 2√6)M/2 ≈ 4.949M | 6M |
 
-  A test body in a multi-centre Majumdar–Papapetrou field is exact too, since A = U⁻² and B = U²
-  with U = 1 + Φ when Ψ = Φ.
+  A test body in a multi-centre Majumdar–Papapetrou field (LITERATURE §2) is exact too, since
+  A = U⁻² and B = U² with U = 1 + Φ when Ψ = Φ.
 - **Majumdar–Papapetrou to all orders:** with every q = m, the static L is −Σm_a identically, for
   any N and any separation, not only at 1PN.
 
@@ -240,10 +232,10 @@ and an energy
 The corrections enter H with their signs flipped, +½m_aΦ_a − ½q_aΨ_a. The canonical momentum is
 P_a = p_a + ∂L_pair/∂v_a, and the pair velocity terms enter H(x, P) with the sign opposite to L's at
 leading order (as a function of v, the energy keeps L's sign). There are two ways to integrate it:
-- **Canonical:** H(x, P) by Störmer–Verlet for general Hamiltonians (Hairer, Lubich and Wanner,
-  *Geometric Numerical Integration*). Hamilton's equations then supply the pair velocity terms,
-  the gravitomagnetic turn and the source-acceleration terms with no order reduction. H is not
-  separable, so the implicit stages take a few fixed-point iterations.
+- **Canonical:** H(x, P) by Störmer–Verlet for general Hamiltonians (LITERATURE §7). Hamilton's
+  equations then supply the pair velocity terms, the gravitomagnetic turn and the
+  source-acceleration terms with no order reduction. H is not separable, so the implicit stages
+  take a few fixed-point iterations.
 - **Kinetic:** store p_a and keep Boris for the magnetic turns. The pair velocity terms are forces
   with order reduction, but the own-acceleration term −3m_aΦ_a a_a is already inside p_a. The turn
   uses the curved coordinate velocity v_a = (√A_a/B_a)p_a/√(m_a² + p_a²/B_a), not p_a/√(m_a² + p_a²);
@@ -265,26 +257,26 @@ and what runs here is the gravitational dressing, q_aΨ_a(1 − 1/S_a) in L and 
 moving inward never turns back. Every massive geodesic's turning points lie outside its effective
 potential's maximum, and the unstable circular orbits span 3M < R < 6M. So capturing there loses
 nothing for neutral bodies in the test limit, and the potential there is finite (Φ ≈ 0.536). A
-charged hole's photon sphere is R_ph = [3M + √(9M² − 8Q²)]/2, at isotropic
-r_ph = [(R_ph − M) + √((R_ph − M)² − (M² − Q²))]/2, from 1.866M at Q = 0 down to M at Q = M. The
-same argument holds there for neutral bodies. A like-charged body can be turned back by repulsion
-arbitrarily close to the horizon (an extremal pair rests at any separation), so for charged bodies
-capture at contact is a choice that cuts off real orbits. Give a hole its isotropic photon sphere
-as radius and contact becomes capture, with h_ab = R_a + R_b keeping K exactly 1/r everywhere
-outside it. The drawn disk changes little: 1.866M against today's r₊ = 2M for Schwarzschild.
-Lensing's capture disk is the impact parameter 3√3M, which doesn't depend on coordinates, so it
-stays. At capture the merged body takes the pair's canonical energy and momentum, once.
+charged hole's photon sphere (LITERATURE §6) lies at isotropic r_ph from 1.866M at Q = 0 down to M
+at Q = M. The same argument holds there for neutral bodies. A like-charged body can be turned back
+by repulsion arbitrarily close to the horizon (an extremal pair rests at any separation), so for
+charged bodies capture at contact is a choice that cuts off real orbits. Give a hole its isotropic
+photon sphere as radius and contact becomes capture, with h_ab = R_a + R_b keeping K exactly 1/r
+everywhere outside it. The drawn disk changes little: 1.866M against today's r₊ = 2M for
+Schwarzschild. Lensing's capture disk is the impact parameter 3√3M (LITERATURE §6), which doesn't
+depend on coordinates, so it stays. At capture the merged body takes the pair's canonical energy and
+momentum, once.
 
 **What it isn't.**
 - For comparable masses it is exact in the test limit and at 1PN for every mass ratio, and between
   those limits it is wrong at 2PN by an amount that grows with ν. Measured on the gauge-invariant
-  circular-orbit energy E/μ = −(x/2)[1 + c₁x + c₂x² + …], x = (Mω)^{2/3}, its c₂ is −3.373 at
-  ν = 10⁻⁴ against GR's −3.375, −1.86 at ν = 0.083 against −3.18, and +1.04 at equal masses against
-  −2.78, roughly +16ν off (`binding.py`). EIH under exact kinetics, part 4's alternative, misses by
-  more at every ν: +2.87 against −3.37 in the test limit, +2.51 at equal masses. So it improves on
-  EIH everywhere and is close only for unequal masses. Effective one-body theory (Buonanno and Damour
-  1999, arXiv:gr-qc/9811091) is the established symmetric map, deforming the metric by ν. A
-  ν-dependent 2PN pair term calibrated against c₂ is the obvious refinement (speculative).
+  circular-orbit energy E/μ = −(x/2)[1 + c₁x + c₂x² + …], x = (Mω)^{2/3}, its c₂ is −3.373 at ν =
+  10⁻⁴ against GR's −3.375 (LITERATURE §8), −1.86 at ν = 0.083 against −3.18, and +1.04 at equal
+  masses against −2.78, roughly +16ν off (`binding.py`). EIH under exact kinetics, part 4's
+  alternative, misses by more at every ν: +2.87 against −3.37 in the test limit, +2.51 at equal
+  masses. So it improves on EIH everywhere and is close only for unequal masses. Effective one-body
+  theory (LITERATURE §8) is the established symmetric map, deforming the metric by ν. A ν-dependent
+  2PN pair term calibrated against c₂ is the obvious refinement (speculative).
 - A and B are Reissner–Nordström's. Kerr in isotropic-like coordinates isn't conformally flat, so
   spin stays perturbative (gravitomagnetism, spin–orbit) and Kerr's spin-dependent ISCO is not
   reproduced. Neither are the spin-dependent photon orbits, so a spinning hole's capture radius is a
@@ -305,10 +297,9 @@ stays. At capture the merged body takes the pair's canonical energy and momentum
   By its abstract it is exact in the test limit and through 1PN, and at time symmetry it gives
   Brill–Lindquist's energy exactly; the next paragraph compares the resummed form there.
 
-**Two holes at rest (2026-12-31).** Brill and Lindquist's data (Phys. Rev. 131, 471, 1963) are
-exact for two holes momentarily at rest: conformally flat, ψ = 1 + α₁/2r₁ + α₂/2r₂, with energy
-α₁ + α₂ and each hole's mass, at its own inner asymptotic end, m_a = α_a(1 + α_b/2r). The
-resummed form at rest is Σ_a m_a(1 − Φ_a/2)/(1 + Φ_a/2) + ½Σ_a m_aΦ_a in the same isotropic
+**Two holes at rest (2026-12-31).** Brill and Lindquist's data (LITERATURE §8) are exact for two
+holes momentarily at rest, with energy α₁ + α₂ and masses m_a = α_a(1 + α_b/2r). The resummed form
+at rest is Σ_a m_a(1 − Φ_a/2)/(1 + Φ_a/2) + ½Σ_a m_aΦ_a in the same isotropic
 coordinates (the shared well's χ vanishes for two bodies, and `ledgerEnergy` equals it to 10⁻¹⁶).
 Less m₁ + m₂, the two agree through 1PN, −m₁m₂/r + m₁m₂M/2r², and to first order in either mass at
 every r, where both are the isotropic Schwarzschild test body, −m₁m₂/(r + m₁/2). At 2PN they part
@@ -316,7 +307,7 @@ every r, where both are the isotropic Schwarzschild test body, −m₁m₂/(r + 
 
     resummed          −m₁m₂(m₁² + m₂²)/4r³
     Brill–Lindquist   −m₁m₂(m₁² + 3m₁m₂ + m₂²)/4r³
-    ADM at p = 0      −m₁m₂(m₁² + 5m₁m₂ + m₂²)/4r³    (Buonanno and Damour 1999, eq. 2.6c)
+    ADM at p = 0      −m₁m₂(m₁² + 5m₁m₂ + m₂²)/4r³    (Buonanno and Damour 1999, eq. 2.6c; LITERATURE §8)
 
 The resummed energy at rest is m₁g(m₂/r) + m₂g(m₁/r), each term linear in one mass, so it has no
 m₁²m₂² term, nor any mixed term past linear in one mass, at any order; Brill–Lindquist has them
@@ -502,16 +493,14 @@ on the deposit's stencil is the merge's mass to 2·10⁻⁷.
 
 ## 6. Yukawa with the Higgs's range
 
-**In print:** Gell-Mann, Oakes and Renner (Phys. Rev. 175, 2195, 1968) give m_π² ∝ m_q⟨q̄q⟩. The
-quark masses scale with the vev, so at a fixed condensate μ_a = μ₀√max(|φ_a|, f). The floor keeps
-the range at most 1/√f ≈ 4.5 times its vacuum value in the symmetric phase, and the cutoff 6/μ
-grows with it.
+**From print:** GMOR's m_π² ∝ m_q⟨q̄q⟩ (LITERATURE §9). The quark masses scale with the vev, so at
+a fixed condensate μ_a = μ₀√max(|φ_a|, f). The floor keeps the range at most 1/√f ≈ 4.5 times its
+vacuum value in the symmetric phase, and the cutoff 6/μ grows with it.
 
 **The pair rule (derived; the amplitude result reported).** At leading WKB order the static Green's
-function of −∇² + μ(x)² is A·e^{−∫μ dl}. The exponent is the line integral along the path that
-minimizes it, which is the straight segment at first order in ∇μ. The amplitude's correction is
-second order in Δμ/μ̄. The semiclassical Green's function is in Richardson, Bauer and Thoss 2015
-(arXiv:1508.04919), and the first-order cancellation was checked here for a linear profile:
+function of −∇² + μ(x)² is A·e^{−∫μ dl} (LITERATURE §10). The path that minimizes the exponent is
+the straight segment at first order in ∇μ. The amplitude's correction is second order in Δμ/μ̄,
+and the first-order cancellation was checked here for a linear profile:
 4π√(μ_aμ_b)∫dz/μ = 4πr(1 − δ²/24) with δ = Δμ/μ̄. The trapezoid rule for the line integral is the
 arithmetic mean, μ̄_ab = (μ_a + μ_b)/2, exact on a linear profile. The geometric mean differs from
 it by (√μ_a − √μ_b)²/2, second order, so both are right to first order. More strongly, −∇² + μ²
@@ -548,8 +537,8 @@ the next substep's pair force agree with m(φ₀) and μ₀√(m/baseMass) to 3�
 **Before.** The fields evolved in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱² with Φ = Φ_F + Φ_P, both through the
 sheet kernel G(r) = −1/√(r² + ℓ²): Φ_P from the bodies' rest mass, Φ_F from the fields' energy
 density ρ = ½φ̇² + ½|∇φ|² + V. The bodies felt −m∇Φ_F. But the field's action couples it to Φ
-through −∂L/∂Φ, which at Φ = 0 is 2φ̇² − 2V: with the isotropic pressure p = ½φ̇² − ⅙|∇φ|² − V
-that is ρ + 3p, the active mass of general relativity, not ρ. So the field felt the bodies through
+through −∂L/∂Φ, which at Φ = 0 is 2φ̇² − 2V: with the field's isotropic pressure that is ρ + 3p,
+the active mass of general relativity (LITERATURE §3), not ρ. So the field felt the bodies through
 one source and pulled them through another, and no energy held both directions.
 
 **One energy (derived).** A cell's energy in the bodies' metric, with momentum π = e^{−4Φ}φ̇, is
@@ -629,47 +618,44 @@ Relativity it would need Liénard–Wiechert in a medium.
 ## 9. Yukawa's Hamiltonian under Relativity
 
 **Derived here, checked, and adopted for part 6's Relativity with Yukawa (a9, 2026-12-31); the
-dressing past Y = ½ is a choice (speculative).** Today Yukawa's O(v²)
-sector under Relativity is scalar Breit (Chen, Tu and Wang 2021, arXiv:2111.00211) order-reduced
-onto d(γv)/dt, which isn't Hamiltonian. On the eccentric binary below the booked energy swings
-by 0.353% of peak |V| over an orbit, the same at DOP853 to 10⁻¹², 8 and 32 substeps a unit, so the
-fault is structural, as gravity's 3.4% was until §4. The Hamiltonian here reduces to CTW at
-O(g v²), is CTW's exact test body below Y = ½, adds to §4's gravity with the 1PN gravity–scalar
-term of print, and has closed-form forces, drift and ∂H/∂m. Gemini read it (2026-12-31): it
+dressing past Y = ½ is a choice (speculative).** Today Yukawa's O(v²) sector under Relativity is
+scalar Breit (Chen, Tu and Wang 2021; LITERATURE §11) order-reduced onto d(γv)/dt, which isn't
+Hamiltonian. On the eccentric binary below the booked energy swings by 0.353% of peak |V| over an
+orbit, the same at DOP853 to 10⁻¹², 8 and 32 substeps a unit, so the fault is structural, as
+gravity's 3.4% was until §4. The Hamiltonian here reduces to CTW at O(g v²), is CTW's exact test
+body below Y = ½, adds to §4's gravity with the 1PN gravity–scalar term of print (LITERATURE §12),
+and has closed-form forces, drift and ∂H/∂m. Gemini read it (2026-12-31): it
 confirmed the reading of the print and the star-shaped N-body term, found the velocity coupling's
 radial failure that the gate on Yv below fixes, and sized the massive scalar's omitted term.
 
-### In print
+### From print
 
-- **The theory is the linear coupling (standard).** CTW's matter action is −∫(m + gφ)dτ, with φ
-  sourced by g√(1 − v²)δ (their eqs. 43, 49), so the static energy is exactly pairwise,
-  −Σ g m_a m_b K_Y, the sim's Newtonian Yukawa. The two-body Lagrangian is their eq. (63) and its
-  O(1/c²) Hamiltonian eq. (65):
-
-      H = Σ√(m_a² + p_a²) + V₀ − p₁V₀p₁/2m₁² − p₂V₀p₂/2m₂² + [p₁V₀p₂ + (p₁·r)(V₀′/r)(r·p₂)]/2m₁m₂,
-
-  V₀ = −g m₁m₂K_Y. (The code's comments cite "eq. 59"; in the version on arXiv now that is a step of
-  the field expansion, and (63) is the Lagrangian.)
-- **A test body is exact to all orders in v:** L = −m(1 − Y)√(1 − v²), Y = g Σ_b m_b K_Y, so
-  H = √(m²(1 − Y)² + p²). Its inertia vanishes at Y = 1 and is negative past it.
-- **The gravity–scalar cross term at 1PN** (Damour and Esposito-Farèse; Khalil, Sennett, Steinhoff
-  and Vines 2018, arXiv:1809.03109, eq. 3.1 at q = 0, read in source): L ⊃ −(m₁m₂/2r²)[(1 + 2α₁α₂)
-  (m₁ + m₂) + m₁α₁²(α₂² + β₂) + m₂α₂²(α₁² + β₁)], α = d ln m/dφ, β = dα/dφ. With the scalar's
-  Newtonian term α₁α₂m₁m₂/r read as g m₁m₂K, the cross term is −g m₁m₂(m₁ + m₂)/r² = −Σ_a m_aΦ_aY_a,
-  and the pure-scalar O(g²) term vanishes for the linear coupling (α² + β = m″/m = 0). The velocity
-  bracket's α₁α₂ part is scalar Breit at μ = 0.
+The theory is CTW's linear coupling, with its exactly pairwise statics, its two-body Lagrangian
+(63) and Hamiltonian (65), and its test body, exact to all orders in v, whose inertia m(1 − Y)
+vanishes at Y = 1 (LITERATURE §11). The 1PN gravity–scalar cross term, the seagull, is KSSV's eq.
+3.1 at q = 0 (LITERATURE §12), where the pure-scalar O(g²) term vanishes for the linear coupling.
 
 ### The regime
 
-At g = 14, the coupling when this was derived, with masses from 0.05 to 5, Y is large in ordinary use: for m = 1 at
-μ = 0.15, Y = 0.31 at r = 10, 1.3 at 5, 3.0 at 3, and 17.6 in contact (h = 2). The binary under Numbers
-(masses 0.1 and 0.05) stays below Y = 0.2. Two consequences, both standard algebra:
+The sim runs at g = 1 (a9, 2026-12-31), with masses from 0.05 to 5. There a unit pair (h = 2,
+μ₀ = 0.15) reaches Y ≈ 0.37 at the edge of contact (K = 0.5, μρ = 0.3) and Y ≈ 1.26 fully
+overlapping (K = 1.40, μρ = 0.107), past the hinge at ½; farther out Y is 0.21 at r = 3, 0.094 at 5
+and 0.022 at 10. So for unit masses Y passes ½ at r ≈ 1.6, ⅔ at 1.2 and 1 at 0.7, all inside
+contact, while a pair of 5 (h ≈ 3.4) reaches 0.87 at the edge of contact and passes ½ at r ≈ 4.8,
+⅔ at 4.1 and 1 at 3.1.
+
+**The strong-coupling regime** is g = 14, the coupling when this was derived and the one the oracle
+page pins, where Y is large in ordinary use: for m = 1 at μ = 0.15, Y = 0.31 at r = 10, 1.3 at 5,
+3.0 at 3, and 17.6 in contact (h = 2). The binary under Numbers (masses 0.1 and 0.05) stays below
+Y = 0.2. Two consequences, both standard algebra:
 - CTW's test-body inertia m(1 − Y) is gone by r ≈ 6 for m = 1.
 - (63)'s velocity Hessian for an equal pair moving transversely is m[[1 − Y, ½Y], [½Y, 1 − Y]],
-  singular at Y = ⅔ (moving along n, at Y = 1/(1 + ½μr), Gemini's), so past r ≈ 10 the
-  Lagrangian has no Legendre transform at all. Order
-  reduction hides this; a Hamiltonian can't. So the strong-coupling completion is the main design
-  question, not an edge case.
+  singular at Y = ⅔ (moving along n, at Y = 1/(1 + ½μr), Gemini's), which m = 1 reaches at
+  r ≈ 7.2 (7.3 along n), so inside r ≈ 7 the Lagrangian has no Legendre transform at all.
+
+Order reduction hides this; a Hamiltonian can't. So at g = 14 the strong-coupling completion is the
+main design question, not an edge case, and at g = 1 it is still met in contact, and around the
+heaviest bodies a little outside it.
 
 ### The Hamiltonian (derived here)
 
@@ -706,19 +692,19 @@ theory itself fails at Y = 1, so F and G are chosen for behaviour:
 - F > 0 keeps the inertia positive; ¼/Y is the hinge's C¹ continuation, falling like the
   self-consistent exponential coupling's W(Y)/Y ~ ln Y/Y up to the logarithm.
 - G bounds the velocity coupling. At first order the drift is v_a − J_a𝒟_a, J = ∂v/∂P. With bare
-  charges a light body beside a heavy one gets a drag up to ½Y_a/F_a·|v_b|, which with the hinge's
-  F is 2Y²|v_b| (at Y = 25 it passes c once v_b ≈ 0.001). The coupling's coefficient is K_Y across
-  n and K_Y − r²g3_Y = −μrK_Y along it (outside contact), and |K_Y − r²g3_Y| ≤ (1 + μ̄ρ)K_Y
+  charges a light body beside a heavy one gets a drag up to ½Y_a/F_a·|v_b|, which with the hinge's F
+  is 2Y²|v_b| (at Y = 25 it passes c once v_b ≈ 0.001). The coupling's coefficient is K_Y across n
+  and K_Y − r²g3_Y = −μrK_Y along it (outside contact), and |K_Y − r²g3_Y| ≤ (1 + μ̄ρ)K_Y
   everywhere, since −rK′ ≤ K for the spline. So G reads Yv, not Y, and F(Y) ≥ F(Yv) bounds every
-  pair in both directions: the drag stays below max ½uG/F = 0.73|v_b|, under the 4/(3√3) ≈ 0.77
-  at which ẋ = v + (1 − v²)^{3/2}β can pass c, and the pair's Hessian in P below max ½uG²/F = 0.62
-  of its diagonal, so H stays convex. Gating on Y alone was Gemini's catch: an equal pair of 5 at
-  r ≈ 14 (μr ≈ 2, Y ≈ 0.6) had a negative eigenvalue (bodies drifting against their momenta), and
-  a body of 0.05 beside a 5 moving at 0.9 reached |ẋ| = 1.45 (`convexity.py`).
+  pair in both directions: the drag stays below max ½uG/F = 0.73|v_b|, under the 4/(3√3) ≈ 0.77 at
+  which ẋ = v + (1 − v²)^{3/2}β can pass c, and the pair's Hessian in P below max ½uG²/F = 0.62 of
+  its diagonal, so H stays convex. Gating on Y alone was Gemini's catch: at g = 14 an equal pair of
+  5 at r ≈ 14 (μr ≈ 2, Y ≈ 0.6) had a negative eigenvalue (bodies drifting against their momenta),
+  and a body of 0.05 beside a 5 moving at 0.9 reached |ẋ| = 1.45 (`convexity.py`).
 - What it costs: past Yv = ½ the cross term is suppressed, a second departure from boost invariance
   at O(Y²v²) beside the one above; through O(g v²) it holds.
 
-**Considered and set aside.** Each, with its reason:
+**Considered and set aside** (the numbers at g = 14). Each, with its reason:
 - *Self-consistent exponential coupling* (m(φ) = m e^{−φ}, stationary at s = M/γ). E > 0,
   monotone, ∂E/∂m = e^{−Φ} > 0, but without self-fields the point-particle problem has several
   stationary branches once Φ ≳ 1. For an equal pair at x = 17.6 the symmetric (E = 0.46) and a
@@ -740,10 +726,10 @@ theory itself fails at Y = 1, so F and G are chosen for behaviour:
 
 ### With gravity
 
-Gravity reads the dressed mass as source and as test mass. Expanding h_a to O(gG) at rest,
-−½Σ M_aΦ_a = −½Σ m_am_bK(1 − Y_a − Y_b) gives the seagull +Σ m_aΦ_aY_a in H, the printed cross term.
-`yukawa_breit.py` checks the whole Lagrangian against EIH + scalar Breit + seagull for three bodies.
-Two alternatives fail:
+Gravity reads the dressed mass as source and as test mass. Expanding h_a to O(gG) at rest, −½Σ
+M_aΦ_a = −½Σ m_am_bK(1 − Y_a − Y_b) gives the seagull +Σ m_aΦ_aY_a in H, the printed cross term
+(LITERATURE §12). `yukawa_breit.py` checks the whole Lagrangian against EIH + scalar Breit + seagull
+for three bodies. Two alternatives fail:
 - **Bare sources, M as test mass, ½MΦ correction** (cheapest). Half the seagull is missing (ε⁶ in
   the check), and the pair force −½(M_am_b + M_bm_a)∇K breaks universal free fall: a far test
   body falls toward a screened source at half strength.
@@ -758,23 +744,21 @@ at the seagull's order; the next subsection derives it and puts it in the passes
 
 ### The scalar's mass term
 
-**The two-body static sector is in print; the N-body form is derived here and checked; the
-bond's exponent, gravity's charge past W = ½ and the clouds' spread are choices.** At O(Gg) the
-massive field's own energy gravitates. Without it a bound Yukawa pair pulls a distant body as if
-it were heavier by μr|V|, which breaks the equivalence principle at 1PN; the seagull alone is the
-massless theory's sector. With μ₀ = 0.15 it is 0.2 of the seagull for a pair of 1 at the edge of
+**The two-body static sector is in print (LITERATURE §13); the N-body form is derived here and
+checked; the bond's exponent, gravity's charge past W = ½ and the clouds' spread are choices.** At
+O(Gg) the massive field's own energy gravitates. Without it a bound Yukawa pair pulls a distant body
+as if it were heavier by μr|V|, which breaks the equivalence principle at 1PN; the seagull alone is
+the massless theory's sector. With μ₀ = 0.15 it is 0.2 of the seagull for a pair of 1 at the edge of
 contact, 1.0 at r = 5 and 2.9 at r = 10, and in crowds about half the seagull, mostly three-body.
-Against the Yukawa bond itself it is μ̄(M_a + M_b)(γ + ln 2μ̄r) far out, of order one for bodies
-of 2–3 at μ̄ = 0.15 though the field is weak there, so the bond takes it as an exponent.
+Against the Yukawa bond itself it is μ̄(M_a + M_b)(γ + ln 2μ̄r) far out, of order one for bodies of
+2–3 at μ̄ = 0.15 though the field is weak there, so the bond takes it as an exponent.
 
 #### What it is
 
-- **One vertex (standard).** The field's action is −(1/8π)∫√−g[g^{μν}∂φ∂φ + μ²φ²]. In isotropic
-  1PN coordinates √−g g^{ij} = δ^{ij} + O(U²), so the gradient term has no 1PN vertex (as for
-  the massless field), while √−g = 1 + 2U gives ΔL = −(μ²/4π)∫Uφ² d³x. Equivalently ½h_μνT^μν =
-  U(ρ + 3p): a static massive field has ρ + 3p = −μ²φ²/4π, a negative active mass, the gradient
-  part's ρ + 3p being zero. So "gravity attracts the field's positive energy" has the sign wrong:
-  the active mass is ρ + 3p, not ρ.
+- **One vertex** (standard; LITERATURE §13): the mass term's √−g = 1 + 2U gives
+  ΔL = −(μ²/4π)∫Uφ² d³x, and the gradient term has none at 1PN. A static massive field's active
+  mass is negative, so "gravity attracts the field's positive energy" has the sign wrong: the
+  active mass is ρ + 3p, not ρ (LITERATURE §3).
 - **First order is the vertex on the flat-space fields** (Fokker stationarity): with αφ = −Y,
   ΔH = +(μ²/4πg)∫U Y² d³x > 0, the seagull's sign. The source's √(−g₀₀) in its own action is the
   seagull, and the field equation's change near the masses enters only at second order. There is
@@ -785,27 +769,23 @@ of 2–3 at μ̄ = 0.15 though the field is weak there, so the bond takes it as 
   μr|V| far out, which is the virial piece of the pair's Tolman mass: for a circular pair
   2T = −(1 + μr)V_Y, and 3T + 2V_grav + (2 + μr)V_Y = E, the seagull supplying the 2.
 
-#### In print
+#### Against print
 
-- **Diedrichs, Schmitt and Sagunski 2024** (Phys. Rev. D 110, 104073; arXiv:2311.04274, read in
-  source) give the two-body
-  1PN Lagrangian of exactly this theory by EFT diagrams in momentum space, eq. (64), with
-  8Gq₁q₂ = g m₁m₂: the seagull, their (M₁q₂² + M₂q₁²) term, which is A below, and their q₁q₂M
-  term, which is C below without its γ. App. E shows γ_E present before eq. (66) absorbs it into
-  q_phys, and eq. (65)'s M_phys = M + m_s q²/8πM_Pl² = M + ½gμm² is the cloud's tail below. Their
-  cubic (c₃) and quadratic (p) couplings are zero here.
-- **Hohmann, Järv, Kuusk and Randla 2013** (Phys. Rev. D 88, 084054, erratum 89, 069901;
-  arXiv:1309.0031v2; read in source)
-  give β(r) for a point mass in a general massive scalar-tensor theory, eq. (36). Mapped through
-  the frame change (ω₀ = (1 − 3g)/2g, ω₁ = −1/2g, V₃/V₂ = ½, m_ψ = μ), the test-body energy's U²
-  term is ours with ln μr in place of γ + ln 2μr. The difference, (γ + ln 2)g x e^{−x}U², is a
-  homogeneous e^{−μr}/r piece in their ψ⁽⁴⁾, a point source −8πμ(γ + ln 2)δ³ that their
-  antiderivative picks up without the condition at r = 0 (Gemini, by sympy on their eqs. (31)–(32);
-  the 1/r pole is visible in (32)). It equals a finite shift of the source's scalar charge, the
-  convention DSS make explicit. Two routes here take the regular solution and agree with γ + ln 2x:
-  the field solve's c = b case at x = 2 gives 0.996 of it, where ln x would read 0.41, and the
-  heavy body's exact field below matches it to seven digits.
-- The seagull is KSSV's (above). The three-centre integral, the N-body form and a bound
+The two-body sector is in print twice (LITERATURE §13), and both match:
+
+- **Diedrichs, Schmitt and Sagunski's eq. (64):** their (M₁q₂² + M₂q₁²) term is A below, and their
+  q₁q₂M term is C below without its γ, which their App. E shows present before eq. (66) absorbs it
+  into q_phys; eq. (65)'s M_phys = M + ½gμm² is the cloud's tail below. `print_compare.py` matches
+  A and C to 12 digits.
+- **Hohmann et al.'s eq. (36),** mapped through the frame change (ω₀ = (1 − 3g)/2g, ω₁ = −1/2g,
+  V₃/V₂ = ½, m_ψ = μ), gives the test-body energy's U² term as ours with ln μr in place of γ + ln
+  2μr. The difference, (γ + ln 2)g x e^{−x}U², is a homogeneous e^{−μr}/r piece in their ψ⁽⁴⁾, a
+  point source −8πμ(γ + ln 2)δ³ that their antiderivative picks up without the condition at r = 0
+  (Gemini, by sympy on their eqs. (31)–(32); the 1/r pole is visible in (32)). It equals a finite
+  shift of the source's scalar charge, the convention DSS make explicit. Two routes here take the
+  regular solution and agree with γ + ln 2x: the field solve's c = b case at x = 2 gives 0.996 of
+  it, where ln x would read 0.41, and the heavy body's exact field below matches it to seven digits.
+- The seagull is KSSV's (LITERATURE §12). The three-centre integral, the N-body form and a bound
   system's Tolman mass under a Yukawa force weren't found in print (a search by Gemini, and the two
   papers above, which treat binaries and a point source).
 
@@ -1032,7 +1012,8 @@ g(m₁ + m₂), periapsis ≈ 9 at a relative speed near 0.6), over 2.2 orbits (
 - **Variants on the binary:** F = 1/(1 + Y) with ν = mF² gives −5.8°; the hinge with ν = mF²,
   −10.6°; bare ν, −15.1°, the same as G here, since Yv < ½ throughout.
 
-Strong coupling at the sim's defaults (g = 14, μ₀ = 0.15), Störmer–Verlet (`strong.py`):
+Strong coupling (g = 14, μ₀ = 0.15, the sim's defaults until 2026-12-31 and still the oracle
+page's g), Störmer–Verlet (`strong.py`):
 
 | Case | swing at 1/32, 1/128 of peak \|V\| | 1 − max \|ẋ\| | max Y | min F | ∂H/∂m at the deepest point |
 |---|---|---|---|---|---|
@@ -1060,8 +1041,9 @@ Strong coupling at the sim's defaults (g = 14, μ₀ = 0.15), Störmer–Verlet 
   carries a fitted spread (κ = 3), and the bond's exponent and gravity's charge are resummations,
   all choices past O(Gg).
 - At rest ∂E/∂m is Newtonian Yukawa's, so it is negative past Y ≈ 1 (−13 for the equal pair in
-  contact), and the Higgs there pushes masses up as it does without Relativity. Making it positive
-  needs a nonlinear static sector, whose point-particle form has no unique state at g = 14 (above).
+  contact at g = 14), and the Higgs there pushes masses up as it does without Relativity. Making it
+  positive needs a nonlinear static sector, whose point-particle form has no unique state at g = 14
+  (above).
 - The cutoff μ̄r < 6 still jumps the energy by g m_am_b e^{−6}K at each crossing. That is today's
   fault, unchanged.
 - The shared well's χ on dressed masses is §4's formula with m → M, not rederived for a
@@ -1094,7 +1076,7 @@ weights, and every one of §4's terms on M.
   - MP for N ≥ 3 at rest, which tests the three-body terms.
   - The equal-mass rotating triangle, which tests them in motion. In harmonic coordinates ω² =
     (M/a³)[1 − (73/24)M/a], from `triangle.py`, whose method reproduces the binary's −(3 − ν)M/r. It
-    agrees with Ichita, Yamada and Asada 2011 (arXiv:1011.3886, eq. 28: 57/12 − 41/24 = 73/24), as
+    agrees with Ichita, Yamada and Asada 2011's eq. 28 (LITERATURE §14, with the binary's), as
     Gemini found. Under exact kinetics the 2PN remainder at m/a = 0.005 is 0.13% of ω², against the
     1PN shift of 4.6%. Launched at that ω the triangle stays rigid; launched at Newton's it
     breathes.

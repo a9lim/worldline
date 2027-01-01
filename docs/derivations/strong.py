@@ -1,4 +1,4 @@
-# §9, strong coupling. g = 14, μ₀ = 0.15 (the sim's defaults), on the compact kernel:
+# §9, strong coupling. g = 14, μ₀ = 0.15 (the defaults when derived; the sim runs g = 1), on the compact kernel:
 #   a. two bodies of mass 1 released at rest 20 apart, offset 0.5, falling through each other
 #      (Y reaches ≈ 17 in contact);
 #   b. a body of 0.05 thrown at 0.3 through a body of 5 (the heavy–light case);

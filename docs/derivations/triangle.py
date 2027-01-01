@@ -1,4 +1,4 @@
-# DERIVATIONS.md §8. Equal masses on a rigidly rotating equilateral triangle (circumradius ρ, side a = √3ρ,
+# DERIVATIONS.md §10. Equal masses on a rigidly rotating equilateral triangle (circumradius ρ, side a = √3ρ,
 # angular velocity ω), and the equal-mass binary as a check of the method. By symmetric criticality a rigid
 # rotation needs ∂L/∂ρ = 0 at fixed ω. Prints ω²a³/M for EIH with exact kinetics (what the sim runs), for the
 # resummed Lagrangian of §4, and the 1PN coefficient c in ω² = (M/a³)(1 + c·M/a).

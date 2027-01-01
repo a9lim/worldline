@@ -1,4 +1,4 @@
-# §9, the velocity terms' bounds. For pairs across the sim's range (g = 14, μ₀ = 0.15,
+# §9, the velocity terms' bounds. For pairs across the strong-coupling range (g = 14, μ₀ = 0.15,
 # masses to 5, optionally gravity), the least eigenvalue of ∂ẋ/∂P (H's Hessian in P) at rest and
 # at speed, and the fastest drift a light body reaches beside a moving heavy one: with the gate on
 # Y (gate_v=False) and on Yv = g Σ m (1 + μ̄ρ)K_Y (DERIVATIONS.md §9's).

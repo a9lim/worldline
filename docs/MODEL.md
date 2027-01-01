@@ -27,8 +27,9 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 ## Forces
 
 - **The compact kernel** (`shared-kernel.wgsl`, `src/kernel.js`, DERIVATIONS §2): every pair law
-  replaces 1/r by K(r; h), the potential of the GADGET cubic spline with support h = R_a + R_b, so
-  each is exactly its unsoftened law from contact outward and finite inside, where K(0) = 2.8/h.
+  replaces 1/r by K(r; h), the potential of the GADGET cubic spline (LITERATURE §4) with support
+  h = R_a + R_b, so each is exactly its unsoftened law from contact outward and finite inside,
+  where K(0) = 2.8/h.
   K is C³ at both joints; a force reads g3 = −K′/r (1/r³ outside), a dipole or a jerk g5 = −g3′/r
   and g7, and a Liénard–Wiechert field the enclosed fraction u³G3. It replaced Plummer's
   ε = 8 (2026-12-30), which left gravity 20% short of Newton's at r = 20.
@@ -126,8 +127,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   exact for one) up to Y = ½ and ¼/Y past it (C¹, so M never reaches zero), h = √(M² + P²) − M + m;
   and the pairs' velocity terms −½gν_aν_b[K_Y v_a·v_b − g3_Y (r·v_a)(r·v_b)] ride on charges
   ν = m G(Yv), gated on Yv = gΣm_b(1 + μ̄ρ)K_Y, which bounds both directions of the coupling, so
-  the drift stays under c and H convex in P however strong Yukawa gets (at g = 14 a unit pair in
-  contact has Y ≈ 5). The force is −∂H/∂x: the static term weighted by the bodies' Λ = ∂H/∂Y and
+  the drift stays under c and H convex in P however strong Yukawa gets (at g = 1, the sim's, a unit
+  pair reaches Y ≈ 0.37 at contact and 1.3 overlapping; the oracles run at g = 14, where it passes 17). The force is −∂H/∂x: the static term weighted by the bodies' Λ = ∂H/∂Y and
   Λv = ∂H/∂Yv, which the potentials' weights pass computes, the gate's term and the velocity
   terms' gradient. With gravity on as well it keeps scalar Breit (Chen, Tu and Wang 2021's O(v²)
   terms, order-reduced: a direct force beside the Hamiltonian that breaks Newton's third law at

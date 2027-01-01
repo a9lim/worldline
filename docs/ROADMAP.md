@@ -9,7 +9,9 @@ predictions live on in the oracles; what they measured on screen returns with 3.
 ## Next: the model (2.5)
 
 Steps 1, 2 and 2.5 came first and landed 2026-12-30; step 3's forks were settled the same day,
-which fixes most of step 4. Steps 5 to 7 get talked through before they're built.
+which fixes most of step 4. Steps 5 and 6 get talked through before they're built, and the site
+deploys once step 6 lands (a9, 2026-12-31). The covariance meter that was step 7, two runs a boost
+apart compared event by event, went the same day, a9 finding it unnecessary.
 
 1. **A step schedule from the state** landed 2026-12-30 (MODEL.md, The step): steps of STEP_GRID·2^s
    from the bodies' rates and the fields' grid, and when the budget runs out time slows and the
@@ -86,8 +88,9 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
       per-body buffer is one f32 (χ² at a hole, superradiance's only reader). The magnetism and
       clock-effect oracles moved under Relativity (0.002% and 2.0%; the clock's 2% is the same
       start-up eccentricity the Newtonian case showed at −1.4%).
-   2. **Research and derivation for everything after,** written into `docs/DERIVATIONS.md`, checked
-      independently before any code, and moved into MODEL.md as each part lands:
+   2. **Research and derivation for everything after,** written into `docs/DERIVATIONS.md` (its
+      printed inputs since in `docs/LITERATURE.md`), checked independently before any code, and
+      moved into MODEL.md as each part lands:
       - the N-body Bažański terms from the literature, reducing to the shaders' two-body force; the
         oracle is Majumdar–Papapetrou, under which any static arrangement of extremal bodies
         (q = m) feels no force, exactly in GR and so at 1PN with every three-body term;
@@ -240,8 +243,9 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
           Higgs closure's gravity run 0.084%; the slopes match finite differences of the booked
           energy to 6·10⁻¹⁰ on the CPU and the CPU to 1.7·10⁻⁶ on the GPU; a merge's
           baseMass·ratio(φ) is its mass to 2·10⁻⁷.
-        - Yukawa under Relativity as a Hamiltonian (DERIVATIONS §9): at g = 14 Yukawa is strong
-          in ordinary use and scalar Breit's Lagrangian has no Legendre transform past Y = ⅔. The
+        - Yukawa under Relativity as a Hamiltonian (DERIVATIONS §9): at the old g = 14 Yukawa was
+          strong in ordinary use, and scalar Breit's Lagrangian has no Legendre transform past
+          Y = ⅔. a9 then dropped g to 1 (2026-12-31), where a unit pair reaches Y ≈ 1.3 overlapping. The
           static energy stays pairwise; the inertia is dressed, M = mF(Y), Chen–Tu–Wang's test
           body below Y = ½ and C¹ past it; the velocity terms ride on charges gated by Yv, so the
           drift stays under c. Without gravity it runs (`src/yukawa.js` the CPU copy; the weights
@@ -275,8 +279,6 @@ which fixes most of step 4. Steps 5 to 7 get talked through before they're built
    carries Yukawa's radiation or the charge that discharge and evaporation shed.
 6. **The pools' transactional saturation:** a full pool defers an event or keeps a conserved
    reservoir, and a decay never consumes its parent before its products are secured.
-7. **The covariance meter:** two headless runs, one boosted, compared event by event per law
-   (Newtonian laws miss at O(v²), near-zone PN agrees to its order, Liénard–Wiechert agrees).
 
 ## Then: the causal sandbox (3.0)
 

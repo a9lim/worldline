@@ -5,7 +5,10 @@ electromagnetism, gravitomagnetism, Yukawa and two scalar fields, with black hol
 quanta, on a plate that tilts into spacetime. Vanilla ES modules on WebGPU (compute and instanced
 rendering, no CPU fallback). A submodule of a9l.im; the root `AGENTS.md` covers the shared layer,
 design system, build and deployment. `docs/MODEL.md` is the physics and its known faults,
-`docs/ROADMAP.md` what's next, `about.md` the visitor's account.
+`docs/ROADMAP.md` what's next, `about.md` the visitor's account. `docs/DERIVATIONS.md` is what was
+derived here and how it was checked (its scripts in `docs/derivations/`), and `docs/LITERATURE.md`
+the formulae taken from print, each with its citation; code and docs cite DERIVATIONS by section
+number and heading ("§4, As built"), so its sections keep their numbers.
 
 ## Running and checking
 

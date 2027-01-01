@@ -130,7 +130,7 @@ for r in [40, 10, 4, 1.5, 0.5]:
     print(f"   r = {r:<4} e^{{−Φ}} = {np.exp(-exact(m, C)[1][1]):.4f}   " + "  ".join(out))
 
 # ── 5. Random clusters: relative binding error and the sign of every pair's radial force ────
-print("5. random clusters, N = 3..8, masses 0.05..5, g = 14 (as the sim's), unit-scale boxes:")
+print("5. random clusters, N = 3..8, masses 0.05..5, g = 14 (the strong-coupling regime), unit-scale boxes:")
 worst = {k: 0.0 for k in CANDS}
 repulsive = {k: 0 for k in CANDS}
 trials = 0; unsolved = 0
