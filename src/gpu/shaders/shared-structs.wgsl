@@ -54,9 +54,12 @@ struct Potentials {
     yukLam: f32,          // the static force's weights Λ = ∂H/∂Y and Λv = ∂H/∂Yv
     yukLamV: f32,
     yukYMid: f32,         // Y and Yv at the drift's midpoint, the drift's dressing
-    massSlope: f32,       // ∂h/∂m less 1, F·∂H/∂M + G·∂H/∂ν, the Higgs's (field-forces.wgsl)
+    massSlope: f32,       // ∂h/∂m less 1, F·∂H/∂M + F(W)·∂H/∂M^g + G·∂H/∂ν, the Higgs's (field-forces.wgsl)
     yukYvMid: f32,
-    _pad: f32,
+    // With gravity, the scalar's mass term: gravity's charge M^g = m F(Y + ½Z) (src/near.js)
+    yukZ: f32,            // Z = g Σ m μ̄e^{−μ̄ρ} at the force's time (the ledger's: now), 0 without gravity
+    yukZMid: f32,         // at the drift's midpoint
+    yukLamZ: f32,         // its static weight Λ_Z = ∂H/∂Z
 };
 
 // All force/torque/bField accumulators in one struct (160 bytes per particle).

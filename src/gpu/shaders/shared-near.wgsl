@@ -23,7 +23,7 @@ const AG_YMU: u32 = 4u;   // Σm μ, Yukawa's range mass-weighted (yukawaMuOf), 
 const AG_N: u32 = 5u;     // how many
 const AG_PX: u32 = 6u;    // ΣM u at the force's time; at the midpoint, of the kicked momenta
 const AG_PY: u32 = 7u;
-const AG_PHI: u32 = 8u;   // the M-weighted means of Φ and Ψ at the force's time
+const AG_PHI: u32 = 8u;   // the M^g-weighted means of Φ and Ψ at the force's time
 const AG_PSI: u32 = 9u;
 const AG_LAM: u32 = 10u;  // Σλ, Σκ: the static force's weights
 const AG_KAP: u32 = 11u;
@@ -35,7 +35,10 @@ const AG_NUVX: u32 = 15u; // Σν v at the force's time; at the midpoint, of the
 const AG_NUVY: u32 = 16u;
 const AG_YLAM: u32 = 17u; // ΣΛ, ΣΛv: the static force's weights
 const AG_YLAMV: u32 = 18u;
-const AG_MD: u32 = 19u;   // ΣM, the dressed masses gravity reads (Σm without Yukawa; at the midpoint, its dressing)
+const AG_MD: u32 = 19u;   // ΣM, the inertias the velocity terms read (Σm without Yukawa; at the midpoint, its dressing)
+const AG_MG: u32 = 20u;   // ΣM^g, gravity's charges (ΣM without gravity; Σm without Yukawa)
+const AG_M2: u32 = 21u;   // Σm², the clouds' remainder (with Yukawa)
+const AG_LAMZ: u32 = 22u; // ΣΛ_Z, the clouds' static weight (with gravity and Yukawa)
 
 fn nearAgg(node: u32, w: u32) -> f32 { return bitcast<f32>(near[NEAR_AGG_AT + node * NEAR_AGG + w]); }
 

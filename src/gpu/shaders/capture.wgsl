@@ -162,13 +162,13 @@ fn closure(M: f32) -> vec2<f32> {
         let here = vec2(pot.phiMid, pot.psiMid);
 
         // Its own h, exactly; its other pairs' terms through its weights, to first order
-        g += metricEnergy(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed, 1.0)
-           - metricEnergy(po.mass, po.charge, wo, here.x, here.y, cDressed, 1.0);
-        let lamNew = metricWeights(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed, 1.0);
+        g += metricEnergy(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed, 1.0, 0.0)
+           - metricEnergy(po.mass, po.charge, wo, here.x, here.y, cDressed, 1.0, 0.0);
+        let lamNew = metricWeights(po.mass, po.charge, wo, here.x + dPhi, here.y + dPsi, cDressed, 1.0, 0.0);
         // (the pairs' share of κ is κ less its one-body part at today's momentum, which the
         // weights took half a kick earlier: close enough where Ψ is small, as it is past the floor)
         var rest = vec2(pot.pairsLambda, 0.0);
-        if (cDressed) { rest.y = pot.kappa - metricWeights(po.mass, po.charge, wo, pot.phi, pot.psi, true, 1.0).y; }
+        if (cDressed) { rest.y = pot.kappa - metricWeights(po.mass, po.charge, wo, pot.phi, pot.psi, true, 1.0, 0.0).y; }
         g -= rest.x * dPhi + rest.y * dPsi;
         gM -= (lamNew.x + rest.x) * kN.x;
 
@@ -194,7 +194,7 @@ fn closure(M: f32) -> vec2<f32> {
     // The merged body's h in the others' field at K, its radius's change included
     let phiK = cPhiO + dPhiK;
     let psiK = select(0.0, cPsiO + dPsiK, cDressed);
-    g += metricEnergy(M, cQ, w, phiK, psiK, cDressed, 1.0);
+    g += metricEnergy(M, cQ, w, phiK, psiK, cDressed, 1.0, 0.0);
     gM += cSnO.y / (S * G) - 1.0 + 0.5 * phiK;
     return vec2(g, gM);
 }
@@ -312,8 +312,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
 
     // The pair's own terms in H: their energies less rest mass, their pair's terms, their spins
     let chi = wellChi(cK.mass, cK.charge, cD.mass, cD.charge, cPotK, cPotD, kr.x, cDressed);
-    cOwn = metricEnergy(cK.mass, cK.charge, wK, cPotK.x, cPotK.y, cDressed, 1.0)
-         + metricEnergy(cD.mass, cD.charge, wD, cPotD.x, cPotD.y, cDressed, 1.0)
+    cOwn = metricEnergy(cK.mass, cK.charge, wK, cPotK.x, cPotK.y, cDressed, 1.0, 0.0)
+         + metricEnergy(cD.mass, cD.charge, wD, cPotD.x, cPotD.y, cDressed, 1.0, 0.0)
          - pairVelocityLagrangian(ro, cVD, cVK, cK.mass * cD.mass, kr) + chi.x * kr.x
          + spinEnergy(cK.mass, cK.angW, cHoles) + spinEnergy(cD.mass, cD.angW, cHoles);
 

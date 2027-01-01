@@ -573,13 +573,15 @@ cases.push({
 // The motion the GPU applies under Relativity and Yukawa is the Hamiltonian's (src/near.js, which
 // tests/yukawa.test.mjs checks against a finite difference of H): each body's dressing F(Y) and
 // gate G(Yv), the static force weighted by Λ and Λv, the velocity charges' terms, and with gravity
-// the resummed Hamiltonian on the dressed masses M = m F(Y), Φ = Σ M K; the drift's F·D^G + G·D^Y
-// and, under the Higgs, ∂H/∂m (torques.y, the own share and the pairs', held at 0 where it would
-// turn negative). Alone, three sets past the dressing's hinges (Y and Yv over ½): two loose, where
-// every slope is positive, and a light body in a heavy one's contact, where the kernel's core and
-// its h move with the masses. With gravity, three more: a charged pair inside contact at g = 14,
-// screened to F ≈ 0.04; four bodies at the sim's g = 1 around Φ ≈ 0.35; and three charged ones
-// at g = 0.25 sharing a well past the floor (Φ ≈ 2.2). Each pairwise and through the near tree
+// the resummed Hamiltonian, its static terms on gravity's charges M^g = m F(Y + ½Z), Φ = Σ M^g K,
+// its velocity terms on the inertias M = m F(Y), and the scalar's mass term (Z through Λ_Z, the
+// clouds' remainder and spread); the drift's F·D^G + G·D^Y and, under the Higgs, ∂H/∂m
+// (torques.y, the own share and the pairs', held at 0 where it would turn negative). Alone, three
+// sets past the dressing's hinges (Y and Yv over ½): two loose, where every slope is positive, and
+// a light body in a heavy one's contact, where the kernel's core and its h move with the masses.
+// With gravity, three more: a charged pair inside contact at g = 14, screened to F ≈ 0.04; four
+// bodies at the sim's g = 1 around Φ ≈ 0.35; and three charged ones at g = 0.2 sharing a well
+// past the floor (Φ ≈ 2.06). Each pairwise and through the near tree
 // (its few bodies all leaves of one list; the charged stay pairwise). The drift is the
 // midpoint's, after the kick, so the substep is short: the screened pair's 𝒟 moves by 1.6·10⁻⁴ of
 // the largest in half of 10⁻⁶, and by a tenth of that at 10⁻⁷.
@@ -598,9 +600,9 @@ cases.push({
             { gravity: true, g: 1, mu0: 0.15, set: [
                 { m: 1.5, x: [0, 0], w: [0.1, 0.05], angw: 0.2 }, { m: 1, x: [1.6, 0.5], w: [-0.2, 0.35] },
                 { m: 0.8, x: [-0.9, 1.7], w: [0.3, -0.2], angw: 0.3 }, { m: 0.5, x: [0.7, -1.9], w: [-0.1, -0.3] }] },
-            { gravity: true, g: 0.25, mu0: 0.5, set: [
-                { m: 2.5, q: 3 * Q, x: [0, 0], w: [0.8, 2.4], angw: 0.4 }, { m: 3, x: [0.9, 0.2], w: [-1.7, 0.3] },
-                { m: 2.2, q: -6 * Q, x: [0.3, -1.0], w: [1.4, -1.8], angw: -0.3 }] },
+            { gravity: true, g: 0.2, mu0: 0.5, set: [
+                { m: 2.9, q: 3 * Q, x: [0, 0], w: [0.8, 2.4], angw: 0.4 }, { m: 3.5, x: [0.9, 0.2], w: [-1.7, 0.3] },
+                { m: 2.55, q: -6 * Q, x: [0.3, -1.0], w: [1.4, -1.8], angw: -0.3 }] },
         ];
         const worst = { f: 0, lam: 0, drift: 0, slope: 0 };
         const rows = [];
@@ -615,7 +617,7 @@ cases.push({
             deepest = Math.max(deepest, ...S.phi);
             const scale = {
                 f: Math.max(...F.map((f) => Math.hypot(...f))),
-                lam: Math.max(...S.Lam.map(Math.abs), ...S.LamV.map(Math.abs), ...S.lambda.map(Math.abs)),
+                lam: Math.max(...S.Lam.map(Math.abs), ...S.LamV.map(Math.abs), ...S.LamZ.map(Math.abs), ...S.lambda.map(Math.abs)),
                 drift: Math.max(...S.Dm.map((d) => Math.hypot(...d))),
                 slope: Math.max(...slopes.map((s) => Math.abs(s.own + s.pairs - s.body))),
             };
@@ -636,7 +638,7 @@ cases.push({
                     const got = [af[A] + af[A + 8] + af[A + 14], af[A + 1] + af[A + 9] + af[A + 15]];
                     worst.f = Math.max(worst.f, Math.hypot(got[0] - F[i][0], got[1] - F[i][1]) / scale.f);
                     worst.lam = Math.max(worst.lam, Math.abs(pot[P + 14] - S.Lam[i]) / scale.lam, Math.abs(pot[P + 15] - S.LamV[i]) / scale.lam,
-                                         Math.abs(pot[P + 2] - S.lambda[i]) / scale.lam);
+                                         Math.abs(pot[P + 21] - S.LamZ[i]) / scale.lam, Math.abs(pot[P + 2] - S.lambda[i]) / scale.lam);
                     worst.drift = Math.max(worst.drift, Math.hypot(pot[P + 6] - S.Dm[i][0], pot[P + 7] - S.Dm[i][1]) / scale.drift);
                     const want = Math.max(slopes[i].own + slopes[i].pairs, 0);
                     worst.slope = Math.max(worst.slope, Math.abs(af[A + 25] - want) / scale.slope);
@@ -646,7 +648,7 @@ cases.push({
         }
         const top = Math.max(worst.f, worst.lam, worst.drift, worst.slope);
         return { expected: 'GPU = src/near.js',
-                 measured: `largest differences: force ${fmt(worst.f, 3)}, λ, Λ ${fmt(worst.lam, 3)}, 𝒟/m ${fmt(worst.drift, 3)}, `
+                 measured: `largest differences: force ${fmt(worst.f, 3)}, λ, Λ, Λv, Λ_Z ${fmt(worst.lam, 3)}, 𝒟/m ${fmt(worst.drift, 3)}, `
                          + `∂H/∂m ${fmt(worst.slope, 3)} of their largest; deepest Φ ${fmt(deepest, 3)}; ∂H/∂m ${rows.join('; ')}`,
                  metric: fmt(top, 3), pass: top < 2e-4 && treeRan && deepest > 1.95 };
     },
@@ -753,6 +755,46 @@ cases.push({
         return { expected: '−16.58° an orbit (periapsis 9.164)',
                  measured: `${apses.length} periapses at r ${apses.map((p) => fmt(p.r, 5)).join(', ')}; advances ${adv.map((d) => fmt(d, 4) + '°').join(', ')}`,
                  metric: `${fmt(mean, 4)}°`, pass: adv.length >= 2 && Math.abs(mean + 16.58) < 0.3 && apses.every((p) => Math.abs(p.r - 9.164) < 0.02) };
+    },
+});
+
+// The scalar's mass term, as the equivalence principle sees it (DERIVATIONS §9, The scalar's mass
+// term; docs/derivations/tolman.py): a bound Yukawa pair gravitates as its energy. For a circular
+// orbit the Tolman mass m₁ + m₂ + 3T + 2V_grav + (2 + μr)V_Y equals E; Yukawa's seagull alone
+// carries 2V_Y and the field's own (negative) active mass μr·V_Y, so without the mass term the pair
+// pulls as E + μr|V_Y|. Measured as yh_grav.py's: a far test body's pull D²|F|/m_t (D = 300,
+// beyond Yukawa's range, so gravity alone reaches it), over four orientations of the pair so its
+// quadrupole cancels, against src/near.js's H of the pair alone (rest masses in). The reference
+// reads (M_grav − E)/(μr|V_Y|) = −0.003; the seagull alone, +0.9985.
+cases.push({
+    name: 'Tolman: a bound Yukawa pair pulls a far body as its energy (the scalar’s mass term)',
+    async run() {
+        const g = G_ORACLE, mu = 0.3, m = 0.005, r = 3, D = 300, mt = 1e-5, W = 720, c = [200, 360];
+        const opts = { gravity: true, yukawa: true, coulomb: false, g, mu0: mu };
+        const VY = -g * m * m * Math.exp(-mu * r) / r, gap = mu * r * Math.abs(VY);
+        const pulls = [], energies = [];
+        for (const th of [0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4]) {
+            const n = [Math.cos(th), Math.sin(th)], t = [-Math.sin(th), Math.cos(th)];
+            const x = [[-0.5 * r * n[0], -0.5 * r * n[1]], [0.5 * r * n[0], 0.5 * r * n[1]], [D, 0]];
+            const Fr = m * m / r ** 2 + g * m * m * (1 + mu * r) * Math.exp(-mu * r) / r ** 2;
+            const v = Math.sqrt(Fr * 0.5 * r / m), v0 = [[-v * t[0], -v * t[1]], [v * t[0], v * t[1]], [0, 0]];
+            let B = [m, m, mt].map((mi, i) => ({ m: mi, q: 0, x: x[i], P: [mi * v0[i][0], mi * v0[i][1]] }));
+            for (let it = 0; it < 300; it++) {
+                const V = nearVelocity(B, opts), S = nearState(B, opts);
+                B = B.map((b, i) => ({ ...b, P: [b.P[0] - (V[i][0] - v0[i][0]) * S.M[i] * 0.5, b.P[1] - (V[i][1] - v0[i][1]) * S.M[i] * 0.5] }));
+            }
+            energies.push(nearHamiltonian(B.slice(0, 2), opts));
+            const gp = await makeSim({ on: ['gravityEnabled', 'yukawaEnabled', 'relativityEnabled'], params: { yukawaCoupling: g, yukawaMu: mu },
+                                       domainW: W, domainH: W, boundary: BOUND_BOUNCE });
+            B.forEach((b) => gp.addParticle({ x: c[0] + b.x[0], y: c[1] + b.x[1], vx: b.P[0] / b.m, vy: b.P[1] / b.m, mass: b.m, bornAt: -Infinity }));
+            gp.update(1e-7, 1);
+            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 3 * 160));
+            pulls.push(-(af[80] + af[88] + af[94]) * D * D / mt);
+        }
+        const Mg = pulls.reduce((a, b) => a + b) / 4, E = energies.reduce((a, b) => a + b) / 4, ratio = (Mg - E) / gap;
+        return { expected: '(M_grav − E)/(μr|V_Y|) near 0 (the seagull alone: 1)',
+                 measured: `M_grav − E = ${fmt(Mg - E, 4)} against μr|V_Y| = ${fmt(gap, 4)} (E − 2m = ${fmt(E - 2 * m, 4)})`,
+                 metric: fmt(ratio, 3), pass: Math.abs(ratio) < 0.05 };
     },
 });
 
@@ -1006,7 +1048,8 @@ cases.push({
 
 // Yukawa's Hamiltonian through the near zone's tree: a node carries Σm, ΣΛ, ΣΛv and Σν v, in which
 // every Yukawa term is linear, at its centre of mass and its sources' mean μ, and with gravity ΣM,
-// ΣM u and Σλ, κ, the dressed masses' sums. 1500 neutral bodies dressed past the hinges, under the
+// ΣM^g, ΣM u, Σm², ΣΛ_Z and Σλ, κ, the dressed masses' sums (the clouds' bond at its mean body's
+// M^g). 1500 neutral bodies dressed past the hinges, under the
 // Higgs, so ∂H/∂m goes through the nodes too (with gravity its share through the others' Φ, ζ),
 // against the pairwise sum, alone and with gravity. The drift's 𝒟 sums random velocities, which
 // cancel in a node's Σν v, so the node's dipole order is a larger part of it: it is measured
@@ -1052,7 +1095,10 @@ cases.push({
                 weights: rms((s, i) => [s.P[i * Q + 14], s.P[i * Q + 15]]),
                 slope: rms((s, i) => [s.F[i * 40 + 25] - 1, 0]),
             };
-            if (gravity) err.lambda = rms((s, i) => [s.P[i * Q + 2], 0]);
+            if (gravity) {
+                err.lambda = rms((s, i) => [s.P[i * Q + 2], 0]);
+                err.Z = rms((s, i) => [s.P[i * Q + 19], s.P[i * Q + 21]]);
+            }
             let dD = 0, w2 = 0, maxY = 0;
             for (let i = 0; i < N; i++) {
                 dD += (tree.P[i * Q + 6] - pair.P[i * Q + 6]) ** 2 + (tree.P[i * Q + 7] - pair.P[i * Q + 7]) ** 2;
@@ -1064,7 +1110,7 @@ cases.push({
                        && maxY > 0.5 && tree.mode === 1 && pair.mode === 0;
             results.push({ gravity, err, maxY, ok });
         }
-        return { expected: 'force rms < 0.5%; Y, λ, Λ and ∂H/∂m < 1%; the drift’s 𝒟 < 1% of the velocities',
+        return { expected: 'force rms < 0.5%; Y, λ, Λ, Z and Λ_Z and ∂H/∂m < 1%; the drift’s 𝒟 < 1% of the velocities',
                  measured: results.map((r) => `${r.gravity ? 'with gravity' : 'alone'}: `
                                               + Object.entries(r.err).map(([k, v]) => `${k} ${fmt(v * 100, 3)}%`).join(', ')
                                               + `, Y up to ${fmt(r.maxY, 3)}`).join('; '),

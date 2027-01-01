@@ -27,14 +27,15 @@ test('the dressing is C¹ at its hinges', () => {
 });
 
 // With gravity: the scenes above with charges, and three bodies sharing a well, two of them past
-// the floor's hinge (Φ > 1.9). A strong coupling drains the well (M ≈ m/4Y past the hinge caps
-// each partner's M K near e^{μ̄ρ}/4g), so the deep one takes g = 0.25 at a shorter range.
+// the floor's hinge (Φ > 1.9). A strong coupling drains the well (M^g ≈ m/4W past the hinge caps
+// each partner's M^g K near e^{μ̄ρ}/4g), so the deep one takes g = 0.2 at a shorter range. With
+// gravity and Yukawa both, the clouds' terms (Z, M^g, the remainder and the spread) are in H.
 const CHARGED = [
     [{ m: 1, q: 0.4, x: [0, 0], P: [0.3, -0.1], J: 0.2 }, { m: 0.8, q: -0.3, x: [1.4, 0.3], P: [-0.2, 0.5], J: -0.1 }],
     [{ m: 5, q: 1, x: [0, 0], P: [0.4, 0], J: 0.5 }, { m: 0.3, q: 0.1, x: [3.1, 0.6], P: [-0.05, 0.4] },
      { m: 1.2, q: -0.5, x: [-2, 2.5], P: [0.6, -0.9], J: 0.3 }],
-    [{ m: 2.5, q: 0.3, x: [0, 0], P: [0.2, 0.6], J: 0.4 }, { m: 3, q: 0, x: [0.9, 0.2], P: [-0.5, 0.1] },
-     { m: 2.2, q: -0.6, x: [0.3, -1.0], P: [0.3, -0.4], J: -0.3 }],
+    [{ m: 2.9, q: 0.3, x: [0, 0], P: [0.2, 0.6], J: 0.4 }, { m: 3.4, q: 0, x: [0.9, 0.2], P: [-0.5, 0.1] },
+     { m: 2.5, q: -0.6, x: [0.3, -1.0], P: [0.3, -0.4], J: -0.3 }],
 ];
 
 test('v, the force and ∂H/∂m are H’s derivatives, with gravity and without', () => {
@@ -43,7 +44,7 @@ test('v, the force and ∂H/∂m are H’s derivatives, with gravity and without
     for (const higgs of [false, true]) {
         for (const B of SCENES) runs.push([B, { yukawa: true, gravity: false, coulomb: false, g: 14, mu0: 0.15, higgs }]);
         for (const [i, B] of CHARGED.entries()) {
-            const [g, mu0] = i === 2 ? [0.25, 0.5] : [14, 0.15];
+            const [g, mu0] = i === 2 ? [0.2, 0.5] : [14, 0.15];
             for (const coulomb of [true, false]) runs.push([B, { yukawa: true, gravity: true, coulomb, g, mu0, higgs }]);
         }
     }
@@ -71,8 +72,9 @@ test('v, the force and ∂H/∂m are H’s derivatives, with gravity and without
         }
     }
     // The deep scene reaches the floor
-    const deep = nearState(CHARGED[2], { yukawa: true, gravity: true, g: 0.25, mu0: 0.5 });
+    const deep = nearState(CHARGED[2], { yukawa: true, gravity: true, g: 0.2, mu0: 0.5 });
     assert.ok(Math.max(...deep.phi) > 1.95, `Φ = ${Math.max(...deep.phi)}`);
+    assert.ok(Math.max(...deep.Y.map((y, a) => y + 0.5 * deep.Z[a])) > 0.5, 'gravity’s charge past its hinge');
 });
 
 test('without Yukawa the dressing is idle and gravity is metric.js’s', () => {
@@ -88,4 +90,28 @@ test('the drift stays under c however strong the coupling', () => {
             assert.ok(Math.hypot(...v) < 1, `|ẋ| = ${Math.hypot(...v)}`);
         }
     }
+});
+
+// The scalar's mass term, as the equivalence principle sees it (DERIVATIONS §9; tolman.py): a
+// bound Yukawa pair pulls a far test body, beyond Yukawa's range, as its energy E. Without the
+// term it pulls as E + μr|V_Y|, Yukawa's seagull carrying 2V_Y and the field its own active mass.
+test('a bound Yukawa pair gravitates as its energy (Tolman)', () => {
+    const g = 14, mu = 0.3, m = 0.005, r = 3, D = 300, mt = 1e-7;
+    const opts = { gravity: true, yukawa: true, coulomb: false, g, mu0: mu };
+    const gap = mu * r * g * m * m * Math.exp(-mu * r) / r;
+    let Mg = 0, E = 0;
+    for (const th of [0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4]) {
+        const n = [Math.cos(th), Math.sin(th)], t = [-Math.sin(th), Math.cos(th)];
+        const Fr = m * m / r ** 2 + g * m * m * (1 + mu * r) * Math.exp(-mu * r) / r ** 2;
+        const v = Math.sqrt(Fr * 0.5 * r / m), v0 = [[-v * t[0], -v * t[1]], [v * t[0], v * t[1]], [0, 0]];
+        const x = [[-0.5 * r * n[0], -0.5 * r * n[1]], [0.5 * r * n[0], 0.5 * r * n[1]], [D, 0]];
+        let B = [m, m, mt].map((mi, i) => ({ m: mi, q: 0, x: x[i], P: [mi * v0[i][0], mi * v0[i][1]] }));
+        for (let it = 0; it < 300; it++) {
+            const V = nearVelocity(B, opts), S = nearState(B, opts);
+            B = B.map((b, i) => ({ ...b, P: [b.P[0] - (V[i][0] - v0[i][0]) * S.M[i] * 0.5, b.P[1] - (V[i][1] - v0[i][1]) * S.M[i] * 0.5] }));
+        }
+        Mg += -nearForce(B, opts)[2][0] * D * D / mt / 4;
+        E += nearHamiltonian(B.slice(0, 2), opts) / 4;
+    }
+    assert.ok(Math.abs(Mg - E) < 0.02 * gap, `M_grav − E = ${Mg - E}, μr|V_Y| = ${gap}`);
 });

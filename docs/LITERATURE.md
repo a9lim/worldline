@@ -186,8 +186,8 @@ Chen, Tu and Wang 2021 (arXiv:2111.00211), the linear coupling:
   H = √(m²(1 − Y)² + p²). Its inertia vanishes at Y = 1 and is negative past it.
 
 **Used for** Yukawa's velocity terms under Relativity: scalar Breit's kernel shape in DERIVATIONS
-§2, order-reduced scalar Breit before §9 and still with gravity on, and §9's Hamiltonian, which
-reduces to (63) at O(g v²) and to the exact test body below Y = ½.
+§2, order-reduced scalar Breit before §9, and §9's Hamiltonian, which reduces to (63) at O(g v²)
+and to the exact test body below Y = ½.
 
 ## 12. Gravity and a scalar at 1PN
 

@@ -1,34 +1,37 @@
 // ─── The potentials, before the forces and before the drift (Relativity only) ───
 // The near zone's sums (src/near.js is their CPU copy, term for term): each body's Yukawa Y and
-// Yv, gravity's Φ = Σ M K from the masses they dress (M = m F(Y), m without Yukawa) and Ψ = Σ q K,
-// over the sources whose light has reached it, at equal times (shared-metric.wgsl's nearSource:
-// a new body acts once the light of its creation arrives, a removed one from its death state
-// until the light of its removal passes).
+// Yv, with gravity the clouds' Z, gravity's Φ = Σ M^g K from the charges they make (M^g = m F(Y + ½Z),
+// m without Yukawa) and Ψ = Σ q K, over the sources whose light has reached it, at equal times
+// (shared-metric.wgsl's nearSource: a new body acts once the light of its creation arrives, a
+// removed one from its death state until the light of its removal passes). The inertia M = m F(Y)
+// carries the kinetics and the pairs' velocity terms.
 //
 // At the force's time:
-//   `dress`, with Yukawa: Y and the gate's Yv, from the bare masses.
+//   `dress`, with Yukawa: Y, the gate's Yv and (with gravity) Z, from the bare masses.
 //   `main`: Φ, Ψ, their gradients and the spin's Lense–Thirring sum, and from them, per body,
-//     - the leading acceleration a⁽⁰⁾ = F∇Φ − (q/m)∇Ψ + g + (q/m)E, from which forceTimeW
+//     - the leading acceleration a⁽⁰⁾ = F(W)∇Φ − (q/m)∇Ψ + g + (q/m)E, from which forceTimeW
 //       (shared-metric.wgsl) predicts w at the force's time;
 //     - the velocity there in Φ and Ψ and the dressing, which derived.vel takes: the pairs'
 //       terms read it, and the velocity-dependent laws until the drift writes the body's own;
-//     - the static force's weights λ, κ at that momentum, and the body's own share of ∂H/∂M,
-//       (N/S)F/G − 1 + ½Φ, into Yukawa's weight Λ = m F′·∂H/∂M and the mass's slope F·∂H/∂M.
+//     - the static force's weights λ, κ at that momentum, and the body's own shares of ∂H/∂M,
+//       (N/S)(F/G − 1), and of ∂H/∂M^g, N/S − 1 + ½Φ, into Yukawa's weights
+//       Λ = m[F′(Y)·∂H/∂M + F′(W)·∂H/∂M^g] and Λ_Z = ½m F′(W)·∂H/∂M^g, W = Y + ½Z, and the mass's
+//       slope F(Y)·∂H/∂M + F(W)·∂H/∂M^g.
 //   `weights`, with gravity or Yukawa: gravity's D^G = Σ_c M_c(αK v_c + βK′/r (r·v_c) r) and
 //     Yukawa's D^Y = ½g Σ ν_c[K_Y v_c − g3_Y r(r·v_c)] from those velocities; the pairs' share of
 //     the weights, m(w·𝒟/m)·∂f/∂(Φ, Ψ) with 𝒟/m = F D^G + G D^Y, less the shared well's ξ and η
 //     (shared-metric.wgsl wellChi), which every body's force reads; and the pairs' shares of
-//     ∂H/∂M (their factor M and the velocity channel, the wells' own mass factor) and ∂H/∂ν,
-//     into Λ, Λv and the slope.
-//   `zeta`, with gravity and Yukawa or the Higgs: ∂H/∂M through the others' Φ, −Σ_c λ_c K.
+//     ∂H/∂M (the velocity channel, the clouds' spread), ∂H/∂M^g (the wells' own mass factor,
+//     the clouds' terms) and ∂H/∂ν, into Λ, Λ_Z, Λv and the slope.
+//   `zeta`, with gravity and Yukawa or the Higgs: ∂H/∂M^g through the others' Φ, −Σ_c λ_c K.
 // At the drift's midpoint, after the kick, every body carried half the substep along at its
-// velocity in the field: `midDress` (with Yukawa) Y and Yv there; `midpoint` Φ, Ψ and 𝒟/m from
+// velocity in the field: `midDress` (with Yukawa) Y, Yv and Z there; `midpoint` Φ, Ψ and 𝒟/m from
 // the kicked momenta, each source's velocity read in its force-time Φ, Ψ and dressing (in its
 // midpoint's, the pass would need to be two, and the step is second order either way), which
 // the drift, the world lines and the clocks read. 𝒟 taken before the kick, with the sources'
 // momenta predicted from a⁽⁰⁾, left the step first order: an eccentric binary at M/r = 0.1
 // swung by 1.2% of its energy on steps of 1/16, against Newton's 0.01%.
-// For the stats, where the bodies are now: `ledgerDress` Y and Yv, then `ledger` Φ and Ψ.
+// For the stats, where the bodies are now: `ledgerDress` Y, Yv and Z, then `ledger` Φ and Ψ.
 // Tiled like pair-force.wgsl: OBSERVERS_PER_GROUP bodies a workgroup, their sources split over lanes.
 // While the near zone's tree runs (near-tree.wgsl), every entry but the ledger's takes its bodies
 // in the tree's sorted order and its sources from their group's list and then the pairwise list,
@@ -43,7 +46,7 @@ const AT_FORCE: u32 = 0u;
 const AT_LEDGER: u32 = 1u;
 const AT_MIDPOINT: u32 = 2u;
 const AT_WEIGHTS: u32 = 3u;
-const AT_DRESS: u32 = 4u;          // Y and Yv at the force's time
+const AT_DRESS: u32 = 4u;          // Y, Yv and Z at the force's time
 const AT_MIDDRESS: u32 = 5u;       // at the drift's midpoint
 const AT_LEDGER_DRESS: u32 = 6u;   // now
 const AT_ZETA: u32 = 7u;
@@ -57,12 +60,14 @@ struct PotSource {
     velX: f32, velY: f32, // a live body's flat ũ (the gate's uniform motion back), a removed one's last v
     pvX: f32, pvY: f32,   // the velocity D reads: in the metric, a removed one's last v
     mass: f32, charge: f32,   // the bare mass, Yukawa's source (a node's Σm)
-    dmass: f32,           // the dressed mass M = m F(Y) at the pass's time, gravity's (a node's ΣM)
+    dmass: f32,           // the inertia M = m F(Y) at the pass's time, D^G's (a node's ΣM)
+    gmass: f32,           // gravity's charge M^g = m F(Y + ½Z), Φ's (a node's ΣM^g)
+    m2: f32,              // m², the clouds' remainder (a node's Σm²)
     angMomentum: f32, radius: f32,
     tMark: f32,           // creation time, or a removed body's death time
     kind: u32,            // 0 none, or SRC_*
     phi: f32, psi: f32,   // its own potentials at the force's time, for the weights' shared well
-    wellM: f32, wellQ: f32, // its share of a partner's potentials, per body (wellChiBar)
+    wellM: f32, wellQ: f32, // its share of a partner's potentials, per body (wellChiBar): M^g and q
     slot: u32,            // a body's, or NEAR_NO_SLOT
     yukMu: f32,           // Yukawa's μ (a node's mass-weighted mean)
     nuPvX: f32, nuPvY: f32, // ν times the velocity D reads, Yukawa's velocity charge (a node's Σν v)
@@ -70,9 +75,9 @@ struct PotSource {
 };
 
 // The sums a body takes, in lane order: Φ (ζ's Σλ K), Ψ, s2, s4, Lense–Thirring, (Y, Yv), D^Y,
-// the wells' own share of ∂H/∂M
-const SUM_WORDS: u32 = 12u;
-const SUM_ROUND: u32 = 6u;
+// the wells' own share of ∂H/∂M^g, and the clouds' shares of ∂H/∂M^g and ∂H/∂M (Z in the dress entries)
+const SUM_WORDS: u32 = 14u;
+const SUM_ROUND: u32 = 7u;
 
 var<workgroup> tile: array<PotSource, TILE_SIZE>;
 var<workgroup> laneSums: array<array<f32, SUM_ROUND>, WG_SIZE>;
@@ -218,8 +223,11 @@ fn bodySource(j: u32, at: u32) -> PotSource {
         }
         // The dressing at the pass's time (a removed body keeps its slot's last)
         let mid = atMidpoint(at);
-        s.dmass = s.mass * yukawaDressF(select(pj.yukY, pj.yukYMid, mid)).x;
-        s.wellM = s.dmass;
+        let Y = select(pj.yukY, pj.yukYMid, mid);
+        s.dmass = s.mass * yukawaDressF(Y).x;
+        s.gmass = s.mass * yukawaDressF(Y + 0.5 * select(pj.yukZ, pj.yukZMid, mid)).x;
+        s.m2 = s.mass * s.mass;
+        s.wellM = s.gmass;
         s.wellQ = s.charge;
         s.slot = j;
         s.yukMu = yukawaMuOf(s.mass, sp.baseMass, uniforms.yukawaMu, hasToggle0(HIGGS_BIT));
@@ -232,10 +240,10 @@ fn bodySource(j: u32, at: u32) -> PotSource {
 }
 
 /**
- * A far node of the near zone's tree as one source: its tree sources' bare and dressed mass and
- * charge at their centre of mass (carried, at the midpoint), their ΣM u over ΣM, their spins,
- * their M-weighted mean Φ and Ψ, the mean body's dressed mass and charge for the shared well's
- * background, and Σν u and Σλ (near-tree.wgsl).
+ * A far node of the near zone's tree as one source: its tree sources' bare mass, inertia,
+ * gravity's charge and charge at their centre of mass (carried, at the midpoint), their Σm², their
+ * ΣM u over ΣM, their spins, their M^g-weighted mean Φ and Ψ, the mean body's M^g and charge for
+ * the shared well's background and the clouds' bond, and Σν u and Σλ (near-tree.wgsl).
  */
 fn nodeSource(node: u32) -> PotSource {
     var s: PotSource;
@@ -253,13 +261,15 @@ fn nodeSource(node: u32) -> PotSource {
     s.pvY = u.y;
     s.mass = m;
     s.dmass = M;
+    s.gmass = nearAgg(node, AG_MG);
+    s.m2 = nearAgg(node, AG_M2);
     s.charge = nearAgg(node, AG_Q);
     s.angMomentum = nearAgg(node, AG_J);
     s.radius = nearAgg(node, AG_R);
     s.kind = SRC_NODE;
     s.phi = nearAgg(node, AG_PHI);
     s.psi = nearAgg(node, AG_PSI);
-    s.wellM = M / count;
+    s.wellM = s.gmass / count;
     s.wellQ = s.charge / count;
     s.slot = NEAR_NO_SLOT;
     s.yukMu = nearAgg(node, AG_YMU) / m;
@@ -284,6 +294,7 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
     let coulOn = hasToggle0(COULOMB_BIT);
     let gmOn = hasToggle0(GRAVITOMAG_BIT);
     let yukOn = hasToggle0(YUKAWA_BIT);
+    let clouds = gravOn && yukOn;   // the scalar's mass term
     let gy = uniforms.yukawaCoupling;
     let periodic = uniforms.boundaryMode == BOUND_LOOP;
     let dressing = at == AT_DRESS || at == AT_MIDDRESS || at == AT_LEDGER_DRESS;
@@ -302,7 +313,8 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
         let count = workgroupUniformLoad(&wgHeader[2]);
         var obs = vec2(0.0);
         var obsR = 0.0;
-        var obsMQ = vec2(0.0);   // the dressed mass and the charge, for the shared well
+        var obsMQ = vec2(0.0);   // gravity's charge and the charge, for the shared well
+        var obsMass = 0.0;
         var obsPot = vec2(0.0);
         var obsMu = 0.0;
         if (alive) {
@@ -310,7 +322,8 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
             let opot = potentials[idx];
             obs = carried(idx, at);
             obsR = particleAux[idx].radius;
-            obsMQ = vec2(op.mass * potDressF(opot), op.charge);
+            obsMass = op.mass;
+            obsMQ = vec2(op.mass * potGravF(opot), op.charge);
             obsPot = vec2(opot.phi, opot.psi);
             obsMu = yukawaMuOf(op.mass, op.baseMass, uniforms.yukawaMu, hasToggle0(HIGGS_BIT));
         }
@@ -318,7 +331,8 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
 
         // At the force's time Φ, Ψ, ∇Φ (s2), ∇Ψ (s4) and Lense–Thirring; for the weights and at the
         // midpoint Φ, Ψ, D^G (s2), and for the weights the shared well's ξ, η (s4) and its own
-        // share of ∂H/∂M; in the dress entries Y and Yv; in ζ's, Σλ K
+        // share of ∂H/∂M^g, and the clouds' shares of ∂H/∂M^g and ∂H/∂M (cl); in the dress entries
+        // Y and Yv, and Z (cl.x); in ζ's, Σλ K
         var phi = 0.0;
         var psi = 0.0;
         var s2 = vec2(0.0);
@@ -327,6 +341,7 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
         var yy = vec2(0.0);
         var dy = vec2(0.0);
         var wm = 0.0;
+        var cl = vec2(0.0);
 
         let numTiles = (count + TILE_SIZE - 1u) / TILE_SIZE;
         for (var t: u32 = 0u; t < numTiles; t++) {
@@ -360,7 +375,10 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                     let mu = 0.5 * (obsMu + s.yukMu);
                     let inRange = yukOn && mu * mu * dot(g.xy, g.xy) < 36.0;
                     if (dressing) {
-                        if (inRange) { yy += gy * s.mass * vec2(kernelYukawa(kr, mu).x, yukawaGate(kr.x, mu).x); }
+                        if (inRange) {
+                            yy += gy * s.mass * vec2(kernelYukawa(kr, mu).x, yukawaGate(kr.x, mu).x);
+                            if (clouds) { cl.x += gy * s.mass * cloudZ(kr.x, mu).x; }
+                        }
                         continue;
                     }
                     if (at == AT_ZETA) {
@@ -368,16 +386,24 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                         if (s.kind != SRC_REMOVED) { phi += s.lambda * kr.x; }
                         continue;
                     }
-                    phi += s.dmass * kr.x;
+                    phi += s.gmass * kr.x;
                     psi += s.charge * kr.x;
                     if (pairs) {
                         s2 += pairD(-g.xy, vec2(s.pvX, s.pvY), s.dmass, kr);
                         if (well) {
-                            let chi = wellChiMass(obsMQ.x, obsMQ.y, s.dmass, s.charge, obsPot, vec2(s.phi, s.psi), kr.x,
+                            let chi = wellChiMass(obsMQ.x, obsMQ.y, s.gmass, s.charge, obsPot, vec2(s.phi, s.psi), kr.x,
                                                   s.wellM, s.wellQ, coulOn);
                             s4 += 0.5 * kr.x * chi.yz;
-                            // ∂(χK)/∂M_o at the pair's background, less this pair's part of ζ's λ_s
+                            // ∂(χK)/∂M^g_o at the pair's background, less this pair's part of ζ's λ_s
                             if (s.kind != SRC_REMOVED) { wm += kr.x * (chi.w - 0.5 * kr.x * chi.y); }
+                            // The clouds' terms' ∂/∂M^g_o, g m_s²u_A − g m_o m_s ∂f/∂Σ + M_s q, and
+                            // ∂/∂M_o, (M^g_s − 2M_s)q (a node's bond at its mean body's M^g)
+                            if (clouds && inRange) {
+                                let cp = cloudPair(kr.x, mu, obsMQ.x + s.wellM);
+                                let q = cloudQ(kr.x, mu).x;
+                                cl += vec2(gy * s.m2 * cp.uA.x - gy * obsMass * s.mass * cp.f.y + s.dmass * q,
+                                           (s.gmass - 2.0 * s.dmass) * q);
+                            }
                         }
                         if (inRange) {
                             let ky = kernelYukawa(kr, mu);
@@ -385,7 +411,7 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                             dy += 0.5 * gy * (ky.x * nv - ky.y * dot(g.xy, nv) * g.xy);
                         }
                     } else {
-                        s2 += s.dmass * kr.y * g.xy;
+                        s2 += s.gmass * kr.y * g.xy;
                         s4 += s.charge * kr.y * g.xy;
                         lt -= s.angMomentum * kr.y;
                     }
@@ -395,7 +421,7 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
         }
 
         let sums = sumLanes(lid.x, localIdx, lane, array<f32, SUM_WORDS>(
-            phi, psi, s2.x, s2.y, s4.x, s4.y, lt, yy.x, yy.y, dy.x, dy.y, wm));
+            phi, psi, s2.x, s2.y, s4.x, s4.y, lt, yy.x, yy.y, dy.x, dy.y, wm, cl.x, cl.y));
 
         if (alive && lane == 0u) {
             let p = particles[idx];
@@ -406,24 +432,29 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
             let sPsi = select(0.0, sums[1], gravOn && coulOn);
             if (dressing) {
                 let Y = select(vec2(0.0), vec2(sums[7], sums[8]), yukOn);
-                if (Y.x == Y.x && Y.y == Y.y) {
+                let Z = select(0.0, sums[12], clouds);
+                if (Y.x == Y.x && Y.y == Y.y && Z == Z) {
                     if (at == AT_MIDDRESS) {
                         potentials[idx].yukYMid = Y.x;
                         potentials[idx].yukYvMid = Y.y;
+                        potentials[idx].yukZMid = Z;
                     } else {
                         potentials[idx].yukY = Y.x;
                         potentials[idx].yukYv = Y.y;
+                        potentials[idx].yukZ = Z;
                     }
                 }
             } else if (at == AT_ZETA) {
-                // ∂H/∂M through the others' Φ, which the body's mass sources
+                // ∂H/∂M^g through the others' Φ, which the body's gravity's charge sources
                 let pot = potentials[idx];
-                let fd = yukawaDressF(pot.yukY);
+                let fg = yukawaDressF(pot.yukY + 0.5 * pot.yukZ);
                 let z = sums[0];
-                let lam = pot.yukLam - m * select(0.0, fd.y, yukOn) * z;
-                let slope = pot.massSlope - fd.x * z;
-                if (lam == lam && slope == slope) {
+                let lam = pot.yukLam - m * select(0.0, fg.y, yukOn) * z;
+                let lamZ = pot.yukLamZ - 0.5 * m * select(0.0, fg.y, clouds) * z;
+                let slope = pot.massSlope - fg.x * z;
+                if (lam == lam && lamZ == lamZ && slope == slope) {
                     potentials[idx].yukLam = lam;
+                    potentials[idx].yukLamZ = lamZ;
                     potentials[idx].massSlope = slope;
                 }
             } else if (at == AT_LEDGER) {
@@ -435,6 +466,7 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 let pot = potentials[idx];
                 let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
                 let fd = yukawaDressF(pot.yukY);
+                let fg = yukawaDressF(pot.yukY + 0.5 * pot.yukZ);
                 let gd = yukawaDressG(pot.yukYv);
                 let DG = select(vec2(0.0), vec2(sums[2], sums[3]), gravOn);
                 let DY = select(vec2(0.0), vec2(sums[9], sums[10]), yukOn);
@@ -452,25 +484,28 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                         potentials[idx].pairsLambda = dlk.x;
                     }
                 }
-                // The pairs' shares of ∂H/∂M: their factor M and, through ∂v/∂M = −vF/(mG²) at
-                // fixed P, the velocity channel, −(1 − F²/G²)v·D^G + (FG/G²)v·D^Y; the wells' own
-                // mass factor; and ∂H/∂ν = −v·D^Y. A prescribed body's velocity is its curve's,
-                // which no mass moves: the wells' share alone
+                // The pairs' shares of ∂H/∂M: through ∂v/∂M = −vF/(mG²) at fixed P, the velocity
+                // channel, −(1 − F²/G²)v·D^G + (FG/G²)v·D^Y, and the clouds' spread; of ∂H/∂M^g, the
+                // wells' own mass factor and the clouds' terms; and ∂H/∂ν = −v·D^Y. A prescribed
+                // body's velocity is its curve's, which no mass moves: the static shares alone
                 let v = vec2(derived[idx].velX, derived[idx].velY);
                 let GF = metricGF(w, metricSN(pot.phi, pot.psi), fd.x);
-                var HM = select(0.0, sums[11], gravOn);
+                let HMg = select(0.0, sums[11], gravOn) + select(0.0, sums[12], clouds);
+                var HM = select(0.0, sums[13], clouds);
                 var Hnu = 0.0;
                 if (!prescribed) {
                     let c = fd.x / GF;
                     HM += -(1.0 - c * c) * dot(v, DG) + c * gd.x / GF * dot(v, DY);
                     Hnu = -dot(v, DY);
                 }
-                let lam = vec3(pot.yukLam + m * select(0.0, fd.y, yukOn) * HM, m * select(0.0, gd.y, yukOn) * Hnu,
-                               pot.massSlope + fd.x * HM + gd.x * Hnu);
-                if (lam.x == lam.x && lam.y == lam.y && lam.z == lam.z) {
+                let lam = vec4(pot.yukLam + m * select(0.0, fd.y * HM + fg.y * HMg, yukOn), m * select(0.0, gd.y, yukOn) * Hnu,
+                               pot.massSlope + fd.x * HM + fg.x * HMg + gd.x * Hnu,
+                               pot.yukLamZ + 0.5 * m * select(0.0, fg.y, clouds) * HMg);
+                if (lam.x == lam.x && lam.y == lam.y && lam.z == lam.z && lam.w == lam.w) {
                     potentials[idx].yukLam = lam.x;
                     potentials[idx].yukLamV = lam.y;
                     potentials[idx].massSlope = lam.z;
+                    potentials[idx].yukLamZ = lam.w;
                 }
             } else if (at == AT_MIDPOINT) {
                 // The drift's 𝒟/m = F D^G + G D^Y at the midpoint's dressing
@@ -493,9 +528,12 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 // until the midDress entry writes it
                 out.yukY = select(0.0, last.yukY, yukOn);
                 out.yukYv = select(0.0, last.yukYv, yukOn);
+                out.yukZ = select(0.0, last.yukZ, clouds);
                 out.yukYMid = out.yukY;
                 out.yukYvMid = out.yukYv;
+                out.yukZMid = out.yukZ;
                 let fd = yukawaDressF(out.yukY);
+                let fg = yukawaDressF(out.yukY + 0.5 * out.yukZ);
                 let gradPhi = select(vec2(0.0), vec2(sums[2], sums[3]), gravOn);
                 let gradPsi = select(vec2(0.0), vec2(sums[4], sums[5]), coulOn);
                 out.lenseThirring = select(0.0, sums[6], gmOn);
@@ -504,7 +542,7 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 // so does the force's dependence on w, so predicting by Newton made each kick wrong
                 // at O(dt²) and the step first order (equal masses at Φ ≈ 1.4 gained 1% of their
                 // binding a pass on steps of 1/16). A new body's slot holds zero, and Newton's leads.
-                let newton = fd.x * gradPhi - (p.charge / mm) * gradPsi
+                let newton = fg.x * gradPhi - (p.charge / mm) * gradPsi
                            + vec2(uniforms.extGx, uniforms.extGy) + (p.charge / mm) * vec2(uniforms.extEx, uniforms.extEy);
                 let kicked = (last.accel.x != 0.0 || last.accel.y != 0.0) && last.accel.x == last.accel.x && last.accel.y == last.accel.y;
                 out.accel = select(newton, last.accel, kicked);
@@ -514,18 +552,22 @@ fn sumPotentials(wid: vec3<u32>, nwg: vec3<u32>, lid: vec3<u32>, at: u32) {
                 let sn = metricSN(out.phi, out.psi);
                 var v = metricVelF(w, sn, fd.x);
                 if (prescribed) { v = flatVel(w); }
-                let lk = select(vec2(0.0), metricWeights(m, p.charge, w, out.phi, out.psi, coulOn, fd.x), gravOn);
+                let lk = select(vec2(0.0), metricWeights(m, p.charge, w, out.phi, out.psi, coulOn, fd.x, m * (fg.x - fd.x)), gravOn);
                 out.lambda = lk.x;
                 out.kappa = lk.y;
                 out.phiMid = out.phi;
                 out.psiMid = out.psi;
                 out.drift = vec2(0.0);
                 out.pairsLambda = 0.0;
-                // The body's own ∂H/∂M, from h = m[(N/S)G − F + 1 + ½FΦ], G = √(F² + w²/S²)
-                let HM = sn.y / sn.x * fd.x / metricGF(w, sn, fd.x) - 1.0 + 0.5 * out.phi;
-                out.yukLam = m * select(0.0, fd.y, yukOn) * HM;
+                // The body's own ∂H/∂M and ∂H/∂M^g, from h = (N/S)√(M² + P²/S²) − M + m
+                // + (M^g − M)(N/S − 1) + ½M^gΦ: (N/S)(F/G − 1), G = √(F² + w²/S²), and N/S − 1 + ½Φ
+                let GF = metricGF(w, sn, fd.x);
+                let HM = -sn.y / sn.x * (dot(w, w) / (sn.x * sn.x)) / ((GF + fd.x) * GF);
+                let HMg = (sn.y - sn.x) / sn.x + 0.5 * out.phi;
+                out.yukLam = m * select(0.0, fd.y * HM + fg.y * HMg, yukOn);
                 out.yukLamV = 0.0;
-                out.massSlope = fd.x * HM;
+                out.yukLamZ = 0.5 * m * select(0.0, fg.y, clouds) * HMg;
+                out.massSlope = fd.x * HM + fg.x * HMg;
                 let bad = out.phi != out.phi || out.lambda != out.lambda || v.x != v.x || v.y != v.y
                        || out.massSlope != out.massSlope;
                 if (!bad) {

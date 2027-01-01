@@ -8,12 +8,13 @@
 // Without Relativity the laws are Newton, Coulomb and Yukawa at rest-frame order, from present
 // positions. With it they split by regime (MODEL.md, Aims 2):
 //   - near zone, at equal times (src/near.js is its CPU copy): gravity as the resummed
-//     Hamiltonian (shared-metric.wgsl) between the masses Yukawa dresses, M = m F(Y), its static
-//     force weighted by the bodies' λ and κ (potentials.wgsl, the pairs' share and the shared
-//     well's in), each pair's shared-well term and its velocity terms beside it, at the
-//     velocities in the metric; Yukawa as its Hamiltonian (docs/DERIVATIONS.md §9: the static
-//     force weighted by the bodies' Λ and Λv, potentials.wgsl, and the velocity charges' terms);
-//     the spin dipoles. A source acts once the light
+//     Hamiltonian (shared-metric.wgsl), its static force between gravity's charges
+//     M^g = m F(Y + ½Z) weighted by the bodies' λ and κ (potentials.wgsl, the pairs' share and the
+//     shared well's in), each pair's shared-well term, and its velocity terms between the
+//     inertias M = m F(Y) at the velocities in the metric; Yukawa as its Hamiltonian
+//     (docs/DERIVATIONS.md §9: the static force weighted by the bodies' Λ and Λv, potentials.wgsl,
+//     and the velocity charges' terms) and, with gravity, the scalar's mass term (Z through Λ_Z,
+//     the clouds' remainder and spread); the spin dipoles. A source acts once the light
 //     of its creation has reached the observer, and a removed one from its death state until
 //     the light of its removal has passed (nearSource);
 //   - charges through their Liénard–Wiechert fields, from their delayed states on their world
@@ -42,7 +43,9 @@ struct TileParticle {
                               // v, a node's Σm u/Σm): the near-zone laws' and the pairs' terms'
     flatX: f32, flatY: f32,   // w's flat reading there, Darwin's velocity in the ledger (with the Higgs)
     mass: f32,                // the bare mass, Yukawa's source (a node's Σm)
-    dmass: f32,               // the dressed mass m F(Y), gravity's (m without Yukawa; a node's ΣM)
+    dmass: f32,               // the inertia m F(Y), the velocity terms' (m without Yukawa; a node's ΣM)
+    gmass: f32,               // gravity's charge m F(Y + ½Z), the static terms' (a node's ΣM^g)
+    m2: f32,                  // m², the clouds' remainder (a node's Σm²)
     charge: f32,
     lambda: f32,              // the static force's weights (potentials.wgsl)
     kappa: f32,
@@ -55,12 +58,13 @@ struct TileParticle {
     tMark: f32,               // creation time, or a removed body's death time
     srcIdx: u32,              // global index for the world-line search (NEAR_NO_SLOT for a node)
     kind: u32,
-    wellM: f32,               // its share of a partner's potentials, per body (wellChiBar)
+    wellM: f32,               // its share of a partner's potentials, per body (wellChiBar): M^g and q
     wellQ: f32,
     yukMu: f32,               // Yukawa's μ at the source (yukawaMuOf; a node's mass-weighted mean)
     nuVX: f32, nuVY: f32,     // Yukawa's velocity charge times the velocity, ν v (a node's Σν v)
-    yLam: f32,                // Yukawa's static weights Λ, Λv (potentials.wgsl; a node's sums)
+    yLam: f32,                // Yukawa's static weights Λ, Λv, Λ_Z (potentials.wgsl; a node's sums)
     yLamV: f32,
+    yLamZ: f32,
 };
 const SRC_NONE: u32 = 0u;
 const SRC_ALIVE: u32 = 1u;
@@ -101,7 +105,8 @@ struct Observer {
     u: vec2<f32>,      // the velocity in the metric at the force's time
     flat: vec2<f32>,   // w's flat reading w/√(1 + w²) there (Darwin's, in the ledger)
     mass: f32,
-    dmass: f32,        // the dressed mass m F(Y), gravity's
+    dmass: f32,        // the inertia m F(Y)
+    gmass: f32,        // gravity's charge m F(Y + ½Z)
     charge: f32,
     angVel: f32,
     magMoment: f32,
@@ -116,9 +121,10 @@ struct Observer {
     dRdm: f32,         // its radius's slope against its mass (kernelRadiusSlope), for ∂V/∂m in contact
     invGam2: f32,      // 1/(1 + w²): the flat velocity's slope at fixed P, −v/(m(1 + w²)) (with the Higgs)
     dmu: f32,          // ∂μ/∂m at fixed J (with the Higgs)
-    nu: f32,           // Yukawa's velocity charge m G(Yv), and its static weights Λ, Λv
+    nu: f32,           // Yukawa's velocity charge m G(Yv), and its static weights Λ, Λv, Λ_Z
     yLam: f32,
     yLamV: f32,
+    yLamZ: f32,
 };
 
 struct Laws {
@@ -126,6 +132,7 @@ struct Laws {
     relOn: bool, yukawaOn: bool, radOn: bool,
     higgsOn: bool,     // the pairs' ∂V/∂m, the Higgs's share of each body's charge (field-forces.wgsl)
     yukH: bool,        // Yukawa's Hamiltonian (under Relativity; src/near.js)
+    clouds: bool,      // and with gravity, the scalar's mass term
 };
 
 // A near-zone source, at equal time
@@ -136,6 +143,8 @@ struct NearSource {
     flat: vec2<f32>,   // w's flat reading there (a body's, with the Higgs and Coulomb)
     mass: f32,
     dmass: f32,
+    gmass: f32,
+    m2: f32,
     charge: f32,
     lambda: f32,
     kappa: f32,
@@ -144,12 +153,13 @@ struct NearSource {
     magMoment: f32,
     angMomentum: f32,
     radius: f32,
-    wellM: f32,        // a body's dressed mass and charge, a node's mean body's (wellChiBar)
+    wellM: f32,        // a body's M^g and charge, a node's mean body's (wellChiBar)
     wellQ: f32,
     yukMu: f32,
-    nuV: vec2<f32>,    // ν v, and Λ, Λv (Yukawa's Hamiltonian; a removed body's weights are 0)
+    nuV: vec2<f32>,    // ν v, and Λ, Λv, Λ_Z (Yukawa's Hamiltonian; a removed body's weights are 0)
     yLam: f32,
     yLamV: f32,
+    yLamZ: f32,
     spin: bool,        // its spin acts (a live source, a node)
     removed: bool,     // a removed body, acting from its death state
 };
@@ -197,29 +207,30 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
     let dKdh = select(0.0, kernelDh(rLen, h, kr), L.higgsOn);
     let dG3dh = select(0.0, kernelG3Dh(rLen, h, kr), L.higgsOn);
 
-    // -- Gravity: Newton, and under Relativity the resummed Lagrangian's excess over it, between
-    //    the dressed masses --
+    // -- Gravity: Newton, and under Relativity the resummed Lagrangian's excess over it, the
+    //    static terms between gravity's charges and the velocity terms between the inertias --
     if (L.gravOn) {
+        let mmG = o.gmass * s.gmass;
         let mm = o.dmass * s.dmass;
-        let fDir = mm * g3;
+        let fDir = mmG * g3;
         (*accum).gravX += r.x * fDir;
         (*accum).gravY += r.y * fDir;
-        (*accum).tide += mm * ahead;
-        var wStatic = mm;   // the static pair energy's −w·K
+        (*accum).tide += mmG * ahead;
+        var wStatic = mmG;   // the static pair energy's −w·K
         if (L.relOn) {
-            let chi = wellChiBar(o.dmass, o.charge, s.dmass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x,
+            let chi = wellChiBar(o.gmass, o.charge, s.gmass, s.charge, vec2(o.phi, o.psi), vec2(s.phi, s.psi), kr.x,
                                  s.wellM, s.wellQ, L.coulOn);
-            let w = o.lambda * s.dmass + o.kappa * s.charge + s.lambda * o.dmass + s.kappa * o.charge
-                  + wellPairCoefficient(o.dmass, o.charge, s.wellM, s.wellQ, chi, kr.x);
+            let w = o.lambda * s.gmass + o.kappa * s.charge + s.lambda * o.gmass + s.kappa * o.charge
+                  + wellPairCoefficient(o.gmass, o.charge, s.wellM, s.wellQ, chi, kr.x);
             let pv = pairPositionForce(-r, o.u, s.u, mm, kr);
-            (*accum).pnX += r.x * g3 * (w - mm) + pv.x;
-            (*accum).pnY += r.y * g3 * (w - mm) + pv.y;
+            (*accum).pnX += r.x * g3 * (w - mmG) + pv.x;
+            (*accum).pnY += r.y * g3 * (w - mmG) + pv.y;
             wStatic = w;
         }
         if (L.higgsOn) {
             // ∂V/∂m_o at fixed momenta and spins. Without Relativity, Newton's −m_s K; under it,
-            // what moves with M_o (the source's energy in the Φ it makes, the wells' own factor,
-            // the velocity channel) is ∂H/∂M's, which the potentials' passes sum into the body's
+            // what moves with M_o and M^g_o (the source's energy in the Φ it makes, the wells' own
+            // factor, the velocity channel) is ∂H/∂M's and ∂H/∂M^g's, which the potentials' passes sum into the body's
             // own slope (field-forces.wgsl, src/near.js). Here, in contact, the pair's energy
             // through the radius, −w·∂K/∂h and the velocity term's own ∂/∂h; a removed source
             // books no pair, only its share of the observer's own Φ.
@@ -228,7 +239,7 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             if (L.relOn) {
                 dV = 0.0;
                 if (s.removed) {
-                    dEdh = (o.lambda * s.dmass + o.kappa * s.charge) * dKdh;
+                    dEdh = (o.lambda * s.gmass + o.kappa * s.charge) * dKdh;
                 } else {
                     let ro = -r;
                     dEdh += mm * (PAIR_ALPHA * dKdh * dot(o.u, s.u) - PAIR_BETA * dG3dh * dot(ro, o.u) * dot(ro, s.u));
@@ -245,7 +256,7 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         // quadratic in the source's coupling (a node's Σ of its square from its mean body)
         let wOrbit = (r.x * vr.y - r.y * vr.x) * rLen * g3;
         let dw = o.angVel - wOrbit;
-        var coupling = s.dmass;
+        var coupling = s.gmass;
         var couplingBar = s.wellM;
         if (L.coulOn && o.mass > EPSILON) {
             coupling += o.charge * s.charge / o.mass;
@@ -328,6 +339,32 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             let dKy = e * (1.0 + mu / kr.x);
             (*accum).dVdm -= uniforms.yukawaCoupling * s.mass * (ky.x - 0.25 * o.yukMu * e)
                            + k * dKy * dKdh * o.dRdm;
+        }
+        if (L.clouds) {
+            // The scalar's mass term (src/near.js nearForce), gravity's and so in the PN slot: Z
+            // through gravity's charge, −Λ·∂Z/∂x with Λ_Z; the remainder and the spread at fixed
+            // masses; all on K, so each is −∂/∂K·∂K/∂x_o = ∂/∂K·g3·(x_o − x_s). A node's bond is its
+            // mean body's
+            let cz = cloudZ(kr.x, mu);
+            let cq = cloudQ(kr.x, mu);
+            let cp = cloudPair(kr.x, mu, o.gmass + s.wellM);
+            let rem = o.mass * o.mass * s.gmass + s.m2 * o.gmass;
+            let spread = o.gmass * s.dmass + o.dmass * s.gmass - 2.0 * o.dmass * s.dmass;
+            let lamZ = o.yLamZ * s.mass + s.yLamZ * o.mass;
+            let c = gy * (lamZ * cz.y + rem * cp.uA.y - o.mass * s.mass * cp.f.z) + spread * cq.y;
+            (*accum).pnX -= r.x * g3 * c;
+            (*accum).pnY -= r.y * g3 * c;
+            if (L.higgsOn) {
+                // ∂H/∂m_o through the pair (src/near.js massSlopes): Z_s moves with m_o, the
+                // clouds' bare masses, and μ̄ and, in contact, h move every kernel
+                let dK = dKdh * o.dRdm;
+                let dmuY = 0.25 * o.yukMu / max(o.mass, EPSILON);
+                var dV = gy * (cz.x * s.yLamZ + (cz.z * dmuY + cz.y * dK) * lamZ);
+                dV += gy * (2.0 * o.mass * s.gmass * cp.uA.x - s.mass * cp.f.x);
+                dV += gy * (rem * (cp.uA.z * dmuY + cp.uA.y * dK) - o.mass * s.mass * (cp.f.z * dK + cp.f.w * dmuY));
+                dV += spread * (cq.z * dmuY + cq.y * dK);
+                (*accum).dVdm += dV;
+            }
         }
         (*accum).yukX += f.x;
         (*accum).yukY += f.y;
@@ -470,11 +507,13 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
             // weights (a live one's)
             let m = select(aux.deathMass, sp.mass, live);
             s.dmass = m * potDressF(pot);
+            s.gmass = m * potGravF(pot);
             let nuV = m * yukawaDressG(pot.yukYv).x * vec2(sd.velX, sd.velY);
             s.nuVX = nuV.x;
             s.nuVY = nuV.y;
             s.yLam = select(0.0, pot.yukLam, live);
             s.yLamV = select(0.0, pot.yukLamV, live);
+            s.yLamZ = select(0.0, pot.yukLamZ, live);
             // Darwin's velocity in the ledger, for the Higgs's ∂E/∂m
             if (live && sp.charge != 0.0 && hasToggle0(HIGGS_BIT) && hasToggle0(COULOMB_BIT)) {
                 let f = flatVel(forceTimeW(sp, pot.accel, uniforms.kickDt, uniforms.dt));
@@ -497,8 +536,12 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
             let acts = (sp.flags & FLAG_ABSORBED) == 0u && aux.deathMass > EPSILON;
             s.kind = select(SRC_ABSORBED, SRC_REMOVED, acts);
         }
-        if (!relOn) { s.dmass = s.mass; }
-        s.wellM = s.dmass;
+        if (!relOn) {
+            s.dmass = s.mass;
+            s.gmass = s.mass;
+        }
+        s.m2 = s.mass * s.mass;
+        s.wellM = s.gmass;
         s.wellQ = s.charge;
         s.yukMu = yukawaMuOf(s.mass, sp.baseMass, uniforms.yukawaMu, hasToggle0(HIGGS_BIT));
     }
@@ -520,6 +563,8 @@ fn nodeTile(node: u32) -> TileParticle {
     s.velY = u.y;
     s.mass = m;
     s.dmass = M;
+    s.gmass = nearAgg(node, AG_MG);
+    s.m2 = nearAgg(node, AG_M2);
     s.charge = nearAgg(node, AG_Q);
     s.lambda = nearAgg(node, AG_LAM);
     s.kappa = nearAgg(node, AG_KAP);
@@ -530,13 +575,14 @@ fn nodeTile(node: u32) -> TileParticle {
     s.radius = nearAgg(node, AG_R);
     s.srcIdx = NEAR_NO_SLOT;
     s.kind = SRC_NODE;
-    s.wellM = M / count;
+    s.wellM = s.gmass / count;
     s.wellQ = s.charge / count;
     s.yukMu = nearAgg(node, AG_YMU) / m;
     s.nuVX = nearAgg(node, AG_NUVX);
     s.nuVY = nearAgg(node, AG_NUVY);
     s.yLam = nearAgg(node, AG_YLAM);
     s.yLamV = nearAgg(node, AG_YLAMV);
+    s.yLamZ = nearAgg(node, AG_LAMZ);
     return s;
 }
 
@@ -573,6 +619,7 @@ fn main(
     laws.radOn = hasToggle0(RADIATION_BIT);
     laws.higgsOn = hasToggle0(HIGGS_BIT);
     laws.yukH = laws.relOn && laws.yukawaOn;
+    laws.clouds = laws.yukH && laws.gravOn;
     let relOn = laws.relOn;
     let isPeriodic = uniforms.boundaryMode == BOUND_LOOP;
     let domW = uniforms.domainW;
@@ -611,6 +658,7 @@ fn main(
             o.vel = vec2(d.velX, d.velY);
             o.mass = p.mass;
             o.dmass = p.mass;
+            o.gmass = p.mass;
             o.charge = p.charge;
             o.angVel = d.angVel;
             o.magMoment = d.magMoment;
@@ -627,9 +675,11 @@ fn main(
                 o.psi = pot.psi;
                 o.u = o.vel;   // potentials.wgsl's, in the metric at the force's time
                 o.dmass = p.mass * potDressF(pot);
+                o.gmass = p.mass * potGravF(pot);
                 o.nu = p.mass * yukawaDressG(pot.yukYv).x;
                 o.yLam = pot.yukLam;
                 o.yLamV = pot.yukLamV;
+                o.yLamZ = pot.yukLamZ;
                 if (laws.higgsOn) {
                     // w at the force's time, as potentials.wgsl took it for u
                     let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
@@ -679,6 +729,8 @@ fn main(
                     ns.flat = vec2(s.flatX, s.flatY);
                     ns.mass = s.mass;
                     ns.dmass = s.dmass;
+                    ns.gmass = s.gmass;
+                    ns.m2 = s.m2;
                     ns.charge = s.charge;
                     ns.lambda = s.lambda;
                     ns.kappa = s.kappa;
@@ -693,6 +745,7 @@ fn main(
                     ns.nuV = vec2(s.nuVX, s.nuVY);
                     ns.yLam = s.yLam;
                     ns.yLamV = s.yLamV;
+                    ns.yLamZ = s.yLamZ;
                     ns.spin = s.kind == SRC_ALIVE || node;
                     ns.removed = s.kind == SRC_REMOVED;
 

@@ -121,8 +121,8 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   a pair takes the mean (μ_a + μ_b)/2, symmetric and exact on a linear profile (DERIVATIONS §6),
   and the cutoff μ̄r < 6 is the pair's; a tree node carries Σmμ (near-zone) or takes the
   observer's μ (Newtonian), and the heatmap's nodes μ₀. The pion's own mass stays μ₀.
-  Under Relativity without gravity it is a Hamiltonian (DERIVATIONS §9; `src/yukawa.js` the CPU
-  copy): the static energy stays the pairwise −g m m K_Y; each body's inertia is dressed by the
+  Under Relativity it is a Hamiltonian (DERIVATIONS §9; `src/yukawa.js` the CPU copy, and
+  `src/near.js` with gravity): the static energy stays the pairwise −g m m K_Y; each body's inertia is dressed by the
   potential it sits in, Y = gΣm_b K_Y, as M = m F(Y), F = 1 − Y (Chen, Tu and Wang's test body,
   exact for one) up to Y = ½ and ¼/Y past it (C¹, so M never reaches zero), h = √(M² + P²) − M + m;
   and the pairs' velocity terms −½gν_aν_b[K_Y v_a·v_b − g3_Y (r·v_a)(r·v_b)] ride on charges
@@ -130,9 +130,16 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   the drift stays under c and H convex in P however strong Yukawa gets (at g = 1, the sim's, a unit
   pair reaches Y ≈ 0.37 at contact and 1.3 overlapping; the oracles run at g = 14, where it passes 17). The force is −∂H/∂x: the static term weighted by the bodies' Λ = ∂H/∂Y and
   Λv = ∂H/∂Yv, which the potentials' weights pass computes, the gate's term and the velocity
-  terms' gradient. With gravity on as well it keeps scalar Breit (Chen, Tu and Wang 2021's O(v²)
-  terms, order-reduced: a direct force beside the Hamiltonian that breaks Newton's third law at
-  O(v²)) until gravity reads the dressed mass, the second half of §9.
+  terms' gradient.
+  With gravity on as well, gravity reads the dressed masses, and the massive field's own energy
+  gravitates (§9, With gravity and The scalar's mass term). Each body sits in its pairs' clouds,
+  Z = gΣm_b μ̄e^{−μ̄ρ}, and gravitates as M^g = m F(Y + ½Z): Φ's source, the static terms' and
+  the shared well's test mass. The inertia M = m F(Y) carries the kinetics and the pairs'
+  velocity terms, so a body's gravitating and inertial masses differ by the cloud it sits in. Each
+  pair within μ̄r < 6 adds the clouds' remainder and their spread (`cloudPair` in
+  `shared-kernel.wgsl`). So a bound pair gravitates as its energy: a far body feels
+  M_grav − E = −0.003 μr|V_Y|, where the dressed masses alone give +μr|V_Y|. At 1800 neutral
+  bodies on the near tree the clouds cost 8–20% of a substep, most of it in the pair pass.
 - **External fields:** uniform g, E and B_z, independent of the force toggles, doing work the ledger
   doesn't book.
 - **Tidal locking** is a phenomenological torque toward synchronous rotation; no conservative
@@ -149,10 +156,11 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   sorted bodies gets one list of leaves and nodes, judged once a substep, and every charge, new
   body and removed one is summed pairwise beside it from its own state. A node is one source: its
   mass, charge, Σm u, spin, μ and the static weights λ and κ summed, and for Yukawa's Hamiltonian
-  ΣΛ, ΣΛv and Σν v, so every term linear in a source is exact up to the node's position; the dipole of what isn't mass-weighted (λ, κ, the
+  ΣΛ, ΣΛv and Σν v, and with gravity ΣM, ΣM^g, Σm² and ΣΛ_Z, so every term linear in a source is
+  exact up to the node's position; the dipole of what isn't mass-weighted (λ, κ, the
   spins) is dropped, O(θ) of terms already of 1PN size; the shared well's coefficients read the
-  node's mean Φ and Ψ, and what is quadratic in one source's mass (the well's share of its own
-  background, scalar Breit's order-reduced terms, the tidal torque) its mean body, exact when the
+  node's mean Φ and Ψ, and what depends on one source's mass otherwise (the well's share of its own
+  background, the clouds' bond, the tidal torque) its mean body, exact when the
   bodies are alike. At θ = 0.5 among 2000 bodies the force is 0.1% from the pairwise sum and Φ
   0.15%, going as θ² and θ; D, the drift's correction, is 3% off, its dipole, at θ = 0.5. The
   ledger's energy stays a pairwise sum. The near tree runs 2.7× the pairwise speed at 4000 neutral
@@ -403,10 +411,10 @@ Each law as it runs, the approximation it makes and why, and where the model is 
 
 E is rest plus kinetic, spin, each force's conserved energy (T + V; with Relativity, Darwin's
 +(q₁q₂/2r)[v₁·v₂ + (n̂·v₁)(n̂·v₂)] for charges; for Yukawa its Hamiltonian, the dressed bodies'
-m w²/(G_F + F) as kinetic and the static and velocity-charge pair terms as potential, or with
-Gravity scalar Breit's; and with Gravity the Hamiltonian itself: each body's h − m less Newton's
-−½mΦ as kinetic, Newton's pair energy and the pairs' velocity terms as potential, all at the
-momenta synced to the positions), the
+m w²/(G_F + F) as kinetic and the static and velocity-charge pair terms as potential; and with
+Gravity the Hamiltonian itself: each body's h − m less Newton's −½M^gΦ as kinetic (M^g = m
+without Yukawa), Newton's pair energy, the pairs' velocity terms and with Yukawa the clouds' pair
+terms as potential, all at the momenta synced to the positions), the
 fields' slab energy, and radiated energy (the pools, pending accumulators, and what the pool culls
 remove). Not booked: the external fields' work, damping, the bath and the quench, contact friction,
 walls and despawns, gravity between quanta, photon lensing's recoil, and charge (there is no charge
@@ -436,10 +444,15 @@ drift there means nothing.
 - **A spawn stores w = γv** of the velocity asked for, the flat reading, so near a mass a body
   launches slower than the drag asked, and in a Yukawa well, where its inertia is dressed to
   M = mF, faster (w/√(F² + w²)).
-- **Yukawa's energy is outside two closures:** a merge (collision.wgsl, capture.wgsl) prices the
-  pair's gravity but not its Yukawa binding or the dressing, so a merge under Yukawa moves the
-  ledger by that pair's share; and under expansion the stretch's work leaves out the dressing's
-  ΣΛ·dY (Relativity and Yukawa without gravity).
+- **Yukawa's energy is outside two closures:** a merge (collision.wgsl) prices the pair's
+  gravity but not its Yukawa binding, the dressing or the clouds, so a merge under Yukawa moves
+  the ledger by that pair's share, and capture (capture.wgsl), which has to close H and can't
+  price those, waits under Yukawa, so a body past the floor there stays frozen; and under
+  expansion the stretch's work leaves out the dressing's ΣΛ·dY and the clouds' pair terms
+  (Relativity and Yukawa).
+- **A removed source's clouds** enter the live bodies' weights (their ∂H/∂M and ∂H/∂M^g) until
+  its last light passes, though the ledger books no energy for them, like the rest of its one-way
+  action (the gate's transients, above).
 - **The ledger reads a binary's swing about 7× the step's own:** it syncs the stored momentum, half
   a kick behind, with the last substep's force, taken at the previous positions (a Yukawa binary
   at 8 substeps a unit reads 2.7·10⁻³% of its peak |V| where the step holds 3.3·10⁻⁴%, oracle
@@ -464,10 +477,9 @@ drift there means nothing.
     cosmos, on the old tree as on this one);
   - a bounce off a wall moves it by a few hundredths whatever the step: the Hertz wall's energy
     isn't booked and its radius moves with the mass;
-  - terms not derived, which a combination with them leaves out: scalar Breit's φ-derivatives
-    and mass slope (Yukawa with gravity under Relativity; without gravity its Hamiltonian's slope
-    is the Higgs's charge, which a bound body's ∂H/∂m turns negative past Y ≈ 1, where it is held
-    at 0 as above); and the pion's mass, which stays μ₀;
+  - a bound body's ∂H/∂m under Yukawa's Hamiltonian, which is the Higgs's charge, turns negative
+    past Y ≈ 1 (gravity and the clouds included), and is held at 0 there as above;
+  - a term not derived, which a combination with it leaves out: the pion's mass, which stays μ₀;
   - with gravity, the step's split between the bodies and the field is first order: each steps
     with the other's state at the substep's start, 0.08% of the Higgs's swing for a binary at
     8 substeps a grid unit.
@@ -475,7 +487,9 @@ drift there means nothing.
   bends their metric, from one energy (DERIVATIONS §7), but a field's own Φ_F doesn't enter its
   motion: the linear completion's kinetic factor 1 − 4Φ turns over at Φ = ¼, past which the
   quenched cosmos's |Φ_F| reaches 0.5, and the exact one is an implicit equation for Φ. The bodies'
-  Φ is their rest mass, without their motion's share, and under expansion no closure is claimed.
+  Φ on the grid is their bare rest mass, without their motion's share or, under Yukawa, the
+  dressing the near zone's Φ reads (M^g); the grid's pull takes the same mass, so the energy still
+  closes. Under expansion no closure is claimed.
 
 ## Aims for new work
 

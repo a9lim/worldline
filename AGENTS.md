@@ -153,11 +153,12 @@ tools/                   benchmarks, screenshots, colour-vision checks
   makes things worse.
 - **The Higgs's charge is m′(φ)·∂E/∂m** (`field-forces.wgsl`), so every term of the energy that
   depends on a body's mass enters it: the body's own in `bodyMassSlope` (under Relativity
-  1 + F·∂H/∂M + G·∂H/∂ν, which the potentials' passes sum into `massSlope`: its h, its pairs'
-  factor M and velocity channel, the wells' own factor, and the others' Φ through ζ), each
+  1 + F·∂H/∂M + F(W)·∂H/∂M^g + G·∂H/∂ν, which the potentials' passes sum into `massSlope`: its h,
+  its pairs' factor M and velocity channel, the wells' own factor, the clouds' terms, and the
+  others' Φ through ζ), each
   pair's ∂V/∂m in the pair pass's `torques.y` (`pair-force` and `forces-tree` alike, the contact
-  terms through the kernel's h included; under Relativity the support terms, Yukawa's and the
-  charges'), the two together `src/near.js`'s `massSlopes` term for term, and
+  terms through the kernel's h included; under Relativity the support terms, Yukawa's, the
+  clouds' and the charges'), the two together `src/near.js`'s `massSlopes` term for term, and
   field gravity's Φ_F at the body, which `field-particle-grav.wgsl` adds to `torques.y` before the
   Higgs's pass. A mass-dependent term left out there lets the field move that energy with nothing
   to pay, which the closure oracle shows as a drift.
@@ -187,14 +188,15 @@ tools/                   benchmarks, screenshots, colour-vision checks
 - A force-law change touches `pair-force`, `forces-tree`, `compute-stats` (its energy) and
   `heatmap.wgsl`, and `effective-potential.js`, and if its energy moves with a body's mass, its
   ∂V/∂m in the pair pass's D. The near zone under Relativity lives in `shared-metric.wgsl`,
-  `potentials.wgsl` and `pair-force.wgsl`: Yukawa's Y and Yv, gravity's Φ on the masses they
-  dress, the weights λ, κ, Λ and Λv, the shared well's χ, the pairs' terms. `src/near.js` is its
+  `potentials.wgsl` and `pair-force.wgsl`: Yukawa's Y and Yv, the clouds' Z, gravity's Φ on the
+  masses they dress (M^g, the inertia being M), the weights λ, κ, Λ, Λv and Λ_Z, the shared
+  well's χ, the pairs' terms (the clouds' in `cloudPair`, `shared-kernel.wgsl`). `src/near.js` is its
   CPU copy (with `metric.js` and `yukawa.js`): the two agree term for term, and
   `tests/yukawa.test.mjs` and `tests/metric.test.mjs` check the copy against finite differences
   of H, which is where a sign slip in a derivative shows (the GPU then agrees with a wrong
   reference). `capture.wgsl` prices every term of H to close a merge's energy, so a
   term added to H without it there makes a capture create or lose that term's energy (under
-  Yukawa it captures nothing, since it doesn't price the dressing). A near-zone
+  Yukawa it captures nothing, since it doesn't price the dressing or the clouds). A near-zone
   law also has a node form: `nodeSource` and `nodeTile` read the aggregates that `near-tree.wgsl`
   sums, so a law that reads a new property of its source needs that property summed there (and a
   word in `shared-near.wgsl`), or the tree silently feeds it zero.

@@ -103,6 +103,90 @@ fn yukawaGate(K: f32, mu: f32) -> vec2<f32> {
     return vec2((K + mu) * e, e * (1.0 + x + x * x));
 }
 
+// ── The scalar's mass term with gravity (DERIVATIONS §9, The scalar's mass term; src/yukawa.js) ──
+// The massive field's own energy gravitates: beside Y each body sums Z = g Σ m_b z, z = μ̄e^{−μ̄ρ},
+// and gravity's charge is M^g = m F(Y + ½Z); each pair adds the remainder the trapezoid doesn't
+// hold, g(m_a²M^g_b + m_b²M^g_a)K²A(x) − g m_a m_b f, and the clouds' spread,
+// (M^g_a M_b + M_a M^g_b − 2M_aM_b)K e^{−κx}, at x = μ̄ρ, ρ = 1/K, κ = CLOUD_SPREAD.
+const CLOUD_SPREAD: f32 = 3.0;
+const EULER_GAMMA: f32 = 0.5772157;
+
+// e^y E1(y) and γ + ln y + e^y E1(y), y > 0: the series to 1 (the second without its logs'
+// cancellation), Abramowitz and Stegun's 5.1.56 past it (relative error 2e-8)
+fn cloudE1(y: f32) -> vec2<f32> {
+    if (y <= 1.0) {
+        var sum = 0.0;
+        var term = 1.0;
+        for (var k = 1; k <= 12; k++) {
+            term *= -y / f32(k);
+            sum += term / f32(k);
+        }
+        let ey = exp(y);
+        let L = EULER_GAMMA + log(y);
+        return vec2(ey * (-L - sum), L * (1.0 - ey) - ey * sum);
+    }
+    let num = ((((y + 8.5733287401) * y + 18.0590169730) * y + 8.6347608925) * y + 0.2677737343);
+    let den = ((((y + 9.5733223454) * y + 25.6329561486) * y + 21.0996530827) * y + 3.9584969228);
+    let s = num / (den * y);
+    return vec2(s, EULER_GAMMA + log(y) + s);
+}
+
+// u = K² f(μρ) from (f, f′): (u, ∂u/∂K, ∂u/∂μ)
+fn cloudU(f: vec2<f32>, K: f32, mu: f32) -> vec3<f32> {
+    return vec3(K * K * f.x, 2.0 * K * f.x - mu * f.y, K * f.y);
+}
+
+// z = μe^{−μρ}, Z's kernel: (z, ∂z/∂K, ∂z/∂μ)
+fn cloudZ(K: f32, mu: f32) -> vec3<f32> {
+    let x = mu / K;
+    let e = select(0.0, exp(-x), x < 80.0);
+    return vec3(mu * e, x * x * e, e * (1.0 - x));
+}
+
+// The spread's kernel q = K e^{−κμρ}: (q, ∂q/∂K, ∂q/∂μ)
+fn cloudQ(K: f32, mu: f32) -> vec3<f32> {
+    let x = CLOUD_SPREAD * mu / K;
+    let e = select(0.0, exp(-x), x < 80.0);
+    return vec3(K * e, e * (1.0 + x), -CLOUD_SPREAD * e);
+}
+
+// A pair's cloud terms at K and μ̄: uA = K²A, A(x) = x²E1(2x) − (x/2)e^{−2x}, each body's cloud less
+// its tail in the other's K; and the bond's f = K_Y(e^{−ε} − 1) + Σ u_Z, with ε = Σ K C(x) e^x at
+// Σ = M^g_a + M^g_b, C = x e^{−x}(γ + ln 2x + e^{2x}E1(2x)) and u_Z = K²(x/2)e^{−x}(1 − e^{−κx}),
+// the share M^g's ½Z and the spread already carry: (f, ∂f/∂Σ, ∂f/∂K, ∂f/∂μ)
+struct CloudPair {
+    uA: vec3<f32>,
+    f: vec4<f32>,
+};
+
+fn cloudPair(K: f32, mu: f32, Sg: f32) -> CloudPair {
+    let x = mu / K;
+    let e = exp(-x);
+    let e2 = e * e;
+    let s = cloudE1(2.0 * x);          // (e^{2x}E1(2x), γ + ln 2x + e^{2x}E1(2x))
+    let L = s.y - s.x;                  // γ + ln 2x
+    let A = e2 * vec2(x * x * s.x - 0.5 * x, 2.0 * x * s.x - 0.5);
+    let C = x * e * s.y;
+    let Cp = e * (s.y - x * (L - s.x));
+    let k = exp(-CLOUD_SPREAD * x);
+    let Zs = 0.5 * x * e * (1.0 - k);
+    let Zsp = 0.5 * (1.0 - x) * e * (1.0 - k) + 0.5 * x * e * CLOUD_SPREAD * k;
+    let uZ = cloudU(vec2(Zs, Zsp), K, mu);
+    let w = cloudU(vec2(C, Cp), K, mu);          // K²C = u_C̃ + u_Z
+    let KY = K * e;
+    let KYK = e * (1.0 + x);
+    let KYmu = -e;
+    let eps = Sg * w.x / KY;
+    let ee = exp(-eps);
+    let epsK = Sg * (w.y * KY - w.x * KYK) / (KY * KY);
+    let epsMu = Sg * (w.z * KY - w.x * KYmu) / (KY * KY);
+    var out: CloudPair;
+    out.uA = cloudU(A, K, mu);
+    out.f = vec4(KY * (ee - 1.0) + Sg * uZ.x, -w.x * ee + uZ.x,
+                 KYK * (ee - 1.0) - KY * ee * epsK + Sg * uZ.y, KYmu * (ee - 1.0) - KY * ee * epsMu + Sg * uZ.z);
+    return out;
+}
+
 // Yukawa's range under the Higgs: m_π² ∝ the quark masses (Gell-Mann–Oakes–Renner), which scale
 // as the body's mass does, so μ = μ₀√(m/baseMass); a pair takes its two bodies' mean (docs/MODEL.md,
 // Scalar fields). Without the Higgs every body has μ₀.

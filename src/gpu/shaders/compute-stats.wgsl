@@ -214,13 +214,15 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
             let w = vec2(p.velWX, p.velWY) + fSync * (0.5 * params.syncDt / m);
             if (relOn) {
                 // The body's energy in the others' field, h − m (shared-metric.wgsl) at the ledger's
-                // Yukawa dressing F (1 without it), less the −½MΦ of Newton's pair energy between
-                // the dressed masses, which statsPE books: what remains is the kinetic energy and
-                // the metric's terms beyond Newton (½MΦ² at rest, the charge's dressing); statsPE
-                // also books Yukawa's static −g m m K_Y and its velocity charges'
+                // Yukawa dressing, inertia M = mF and gravity's charge M^g = mF_g (m without it),
+                // less the −½M^gΦ of Newton's pair energy between gravity's charges, which statsPE
+                // books: what remains is the kinetic energy and the metric's terms beyond Newton
+                // (½M^gΦ² at rest, the charge's dressing); statsPE also books Yukawa's static
+                // −g m m K_Y, its velocity charges' and the clouds' terms
                 let pot = potentials[i];
                 let F = potDressF(pot);
-                kin.x = metricEnergy(m, p.charge, w, pot.phi, pot.psi, toggle(COULOMB_BIT), F) + 0.5 * m * F * pot.phi;
+                let Fg = potGravF(pot);
+                kin.x = metricEnergy(m, p.charge, w, pot.phi, pot.psi, toggle(COULOMB_BIT), F, m * (Fg - F)) + 0.5 * m * Fg * pot.phi;
                 let srSq = p.angW * p.angW * d.bodyRSq;
                 let gammaRot = sqrt(1.0 + srSq);
                 kin.y = INERTIA_K * m * srSq / (gammaRot + 1.0);
@@ -278,7 +280,8 @@ const PE_TILE: u32 = 128u;   // at most PE_WG
 
 struct PEBody {
     posX: f32, posY: f32, mass: f32, charge: f32,
-    dmass: f32,               // the dressed mass m F(Y) at the ledger's Y, gravity's (m without Yukawa)
+    dmass: f32,               // the inertia m F(Y) at the ledger's Y (m without Yukawa)
+    gmass: f32,               // gravity's charge m F(Y + ½Z) there
     velX: f32, velY: f32, angVel: f32, angMomentum: f32,
     magMoment: f32, radius: f32,
     uX: f32, uY: f32,         // the synced w's velocity in the metric, the gravity pairs' (shared-metric.wgsl),
@@ -311,6 +314,7 @@ fn loadPEBody(i: u32, n: u32) -> PEBody {
     b.uX = u.x;               b.uY = u.y;
     b.phi = pot.phi;          b.psi = pot.psi;
     b.dmass = select(p.mass, p.mass * potDressF(pot), toggle(RELATIVITY_BIT));   // the potentials run under Relativity
+    b.gmass = select(p.mass, p.mass * potGravF(pot), toggle(RELATIVITY_BIT));
     b.yukMu = yukawaMuOf(p.mass, p.baseMass, params.yukawaMu, toggle(HIGGS_BIT));
     b.nu = p.mass * yukawaDressG(pot.yukYv).x;
     b.alive = 1u;
@@ -375,8 +379,8 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
 
             // Gravity PE (under Relativity the bodies' energies hold what the metric adds)
             if (gravOn) {
-                pe -= pi.dmass * pj.dmass * K;
-                peScale += pi.dmass * pj.dmass * d2g3;
+                pe -= pi.gmass * pj.gmass * K;
+                peScale += pi.gmass * pj.gmass * d2g3;
             }
 
             // Coulomb PE
@@ -440,10 +444,10 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                 let e2 = mm * (PAIR_ALPHA * K * uu - PAIR_BETA * d2g3 * nnU);
                 pe -= e2;
                 peScale -= mm * (-PAIR_ALPHA * d2g3 * uu - PAIR_BETA * dsNN * nnU) - 2.0 * e2;
-                // The shared well's χK; a stretch scales K and, outside contact, the background
-                // Φ̄ = ½[(Φ_a − M_b K) + (Φ_b − M_a K)] alike
-                let chi = wellChi(pi.dmass, pi.charge, pj.dmass, pj.charge, vec2(pi.phi, pi.psi), vec2(pj.phi, pj.psi), K, coulOn);
-                let phiBar = 0.5 * (pi.phi + pj.phi - (pi.dmass + pj.dmass) * K);
+                // The shared well's χK, on gravity's charges; a stretch scales K and, outside
+                // contact, the background Φ̄ = ½[(Φ_a − M^g_b K) + (Φ_b − M^g_a K)] alike
+                let chi = wellChi(pi.gmass, pi.charge, pj.gmass, pj.charge, vec2(pi.phi, pi.psi), vec2(pj.phi, pj.psi), K, coulOn);
+                let phiBar = 0.5 * (pi.phi + pj.phi - (pi.gmass + pj.gmass) * K);
                 let psiBar = select(0.0, 0.5 * (pi.psi + pj.psi - (pi.charge + pj.charge) * K), coulOn);
                 pe += chi.x * K;
                 peScale -= chi.x * d2g3 + K * (chi.y * phiBar + chi.z * psiBar);
@@ -468,6 +472,15 @@ fn statsPE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l
                     let e2 = hn * (ky.x * uu - d2g3y * nnU);
                     pe -= e2;
                     peScale -= hn * (-d2g3y * uu - (2.0 * d2g3y - rawRSq * rawRSq * ky.z) * nnU) - 2.0 * e2;
+                }
+                // With gravity, the scalar's mass term (shared-kernel.wgsl cloudPair): the clouds'
+                // remainder g(m_i²M^g_j + m_j²M^g_i)K²A − g m_i m_j f and their spread
+                // (M^g_i M_j + M_i M^g_j − 2M_iM_j)K e^{−κμ̄ρ}; their stretch is left out with the dressing's
+                if (pairsOn) {
+                    let gy = params.yukawaCoupling;
+                    let cp = cloudPair(K, yukMu, pi.gmass + pj.gmass);
+                    pe += gy * ((pi.mass * pi.mass * pj.gmass + pj.mass * pj.mass * pi.gmass) * cp.uA.x - pi.mass * pj.mass * cp.f.x)
+                        + (pi.gmass * pj.dmass + pi.dmass * pj.gmass - 2.0 * pi.dmass * pj.dmass) * cloudQ(K, yukMu).x;
                 }
             }
         }

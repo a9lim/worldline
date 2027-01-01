@@ -83,6 +83,11 @@ fn potDressF(pot: Potentials) -> f32 {
     return yukawaDressF(pot.yukY).x;
 }
 
+/** Gravity's charge per mass, F(Y + ½Z) (F(Y) without gravity, where Z is 0). */
+fn potGravF(pot: Potentials) -> f32 {
+    return yukawaDressF(pot.yukY + 0.5 * pot.yukZ).x;
+}
+
 /** The lapse √(A − Bv²) at a coordinate velocity v. */
 fn lapseAt(v: vec2<f32>, sn: vec2<f32>) -> f32 {
     let a = sn.y / sn.x;
@@ -154,11 +159,12 @@ fn driftVelocity(w: vec2<f32>, pot: Potentials) -> vec2<f32> {
 }
 
 /**
- * (λ, κ) = (−∂h/∂Φ, −∂h/∂Ψ) at fixed p, h = m[(N/S)G − F + 1 + ½FΦ] + qΨ(1/S − 1) with
- * G = √(F² + w²/S²): the weights of the static force Σ_c g3·r·[λ_a M_c + κ_a q_c + λ_c M_a + κ_c q_a].
- * In empty space (½mF, 0), so the sum starts as Newton between the dressed masses.
+ * (λ, κ) = (−∂h/∂Φ, −∂h/∂Ψ) at fixed p, h = m[(N/S)G − F + 1 + ½FΦ] + δ(N/S − 1 + ½Φ) + qΨ(1/S − 1)
+ * with G = √(F² + w²/S²) and δ = M^g − M, gravity's charge beyond the inertia: the weights of the
+ * static force Σ_c g3·r·[λ_a M^g_c + κ_a q_c + λ_c M^g_a + κ_c q_a]. In empty space (½M^g, 0), so the
+ * sum starts as Newton between gravity's charges.
  */
-fn metricWeights(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool, F: f32) -> vec2<f32> {
+fn metricWeights(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool, F: f32, delta: f32) -> vec2<f32> {
     let snd = metricSNd(phi, psi);
     let S = snd.x;
     let N = snd.y;
@@ -176,16 +182,20 @@ fn metricWeights(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool
         cPhi = -q * psi * snd.z * (1.0 + 0.5 * phi) * iS2;
         cPsi = q * (1.0 / S - 1.0) + 0.5 * q * psi * psi * snd.z * iS2;
     }
-    return vec2(-(m * fPhi + cPhi + 0.5 * m * F), -(m * fPsi + cPsi));
+    // δ(N/S − 1 + ½Φ)'s: d(N/S)/dΦ and /dΨ through the floor
+    let rPhi = (snd.w * (-0.5 * phi) - N / S * snd.z * (1.0 + 0.5 * phi)) / S;
+    let rPsi = (snd.w * (0.5 * psi) + N / S * snd.z * (0.5 * psi)) / S;
+    return vec2(-(m * fPhi + cPhi + 0.5 * m * F + delta * (rPhi + 0.5)), -(m * fPsi + cPsi + delta * rPsi));
 }
 
-/** A body's energy h less its rest mass, at the dressing F (metricWeights' h). */
-fn metricEnergy(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool, F: f32) -> f32 {
+/** A body's energy h less its rest mass, at the dressing F and gravity's excess δ (metricWeights' h). */
+fn metricEnergy(m: f32, q: f32, w: vec2<f32>, phi: f32, psi: f32, dressed: bool, F: f32, delta: f32) -> f32 {
     let sn = metricSN(phi, psi);
     let G = metricGF(w, sn, F);
     // m[(N/S)G − F], with the cancellation done by hand: (N − S)/S·G + (G − F), G − F = (w²/S²)/(G + F)
     let w2s = dot(w, w) / (sn.x * sn.x);
-    var e = m * ((sn.y - sn.x) / sn.x * G + w2s / (G + F)) + 0.5 * m * F * phi;
+    var e = m * ((sn.y - sn.x) / sn.x * G + w2s / (G + F)) + 0.5 * m * F * phi
+          + delta * ((sn.y - sn.x) / sn.x + 0.5 * phi);
     if (dressed) { e += q * psi * (1.0 / sn.x - 1.0); }
     return e;
 }

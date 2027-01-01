@@ -253,11 +253,17 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
           ∂H/∂m). Oracles: the GPU's force, Λ, drift and ∂H/∂m are the CPU's to 6·10⁻⁶, pairwise
           and through the tree; 1500 dressed bodies through the near tree within 0.05% of
           pairwise; an eccentric binary holds H to 3·10⁻³% of its peak |V| at 8 substeps a unit,
-          second order (Breit's swing was 0.35% at any step). Still open: gravity reading the
-          dressed mass (Φ from M, a Y pass before it and a ζ pass after the weights, §9's second
-          half), with it the massive scalar's gravitating μ²φ² (derived, §9 The scalar's mass term: a
-          bound pair gravitates as its energy, where without it it pulls as if μr|V| heavier;
-          its pass form carries three choices past O(Gg)), and merges pricing the Yukawa binding.
+          second order (Breit's swing was 0.35% at any step).
+        - With gravity, in two layers (2026-12-31, §9 As built; `src/near.js` the CPU copy).
+          First, gravity reads M: Φ from M, a dress pass before it and a ζ pass after the
+          weights, and scalar Breit goes. Then the massive scalar's gravitating μ²φ² (§9, The
+          scalar's mass term): the clouds Z beside Y, gravity's charge M^g = mF(Y + ½Z), and each
+          pair's remainder and spread, so a bound pair gravitates as its energy. Without the term
+          it pulls as if μr|V| heavier; with it, −0.003 μr|V|. Its pass form carries three choices
+          past O(Gg). Oracles: the GPU matches `near.js` to 2·10⁻⁵ past the floor, the binary
+          with gravity is second order, a test body advances −16.6° an orbit, and the tree is
+          within 0.5% of pairwise. It costs 8–20% of a substep at 1800 bodies. Still open: merges
+          and capture pricing the Yukawa binding, the dressing and the clouds.
    7. **The dilaton's action.** Its clamp, deposit and viscosity are the Higgs's before part 6.
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
       with energy closed at capture once (Paczyński–Wiita already went with part 4), which can

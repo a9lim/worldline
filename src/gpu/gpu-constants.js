@@ -63,7 +63,7 @@ export const STATS_LAYOUT = (() => {
 })();
 
 /** f32 words of a body's Potentials (shared-structs.wgsl): the potentials buffer's stride. */
-export const POTENTIALS_WORDS = 20;
+export const POTENTIALS_WORDS = 22;
 
 /**
  * The near zone's tree buffer (near-tree.wgsl, read by potentials.wgsl and pair-force.wgsl), in
@@ -75,7 +75,7 @@ export const POTENTIALS_WORDS = 20;
  * items are the bodies' slots, so CAP bounds them.
  */
 export const NEAR_LAYOUT = (() => {
-    const cap = GPU_MAX_PARTICLES, group = 32, groups = Math.ceil(cap / group), agg = 20;
+    const cap = GPU_MAX_PARTICLES, group = 32, groups = Math.ceil(cap / group), agg = 23;
     const classAt = 4, pairAt = classAt + cap, orderAt = pairAt + cap, lenAt = orderAt + cap;
     const aggAt = lenAt + groups, listAt = aggAt + cap * agg;
     return { cap, group, groups, agg, mode: 0, classAt, pairAt, orderAt, lenAt, aggAt, listAt,

@@ -985,7 +985,9 @@ Higgs: velocity 4·10⁻⁸, force 3·10⁻⁶ (finite-difference noise on force
   pass, because x_c → Y_a → M_a → Φ_b is a two-hop chain.
 - **Node aggregates,** all linear in the sources: Σm (Y, Yv, Ξ), ΣM (Φ), Σν v (D^Y), ΣM v (D^G),
   ΣΛ, ΣΛv and Σλ, Σmμ as now. Nothing is quadratic in a source, so scalar Breit's Mbar (`wellM`) and
-  the order-reduced term H go.
+  the order-reduced term H go. The scalar's mass term adds ΣM^g (Φ's source now), Σm² (the
+  remainder's m_b², exact) and ΣΛ_Z; its bond's Σ = M^g_a + M^g_b reads the node's mean body,
+  ΣM^g/count, as the shared well does.
 - **Cost per pair,** beyond today's: one more exp(−μρ) in each pass that reads Y or D^Y. The force
   needs g5_Y, which `kernelYukawa` already returns.
 
@@ -1063,9 +1065,33 @@ sums D^Y and writes Λ, Λv and the dressing's share of ∂h/∂m; the midpoint 
 the drift's 𝒟/m = G·D^Y at F(Y_mid). `pair-force.wgsl` applies Ξ, the gate's term and ½gν_oν_s∇T,
 reading ν v rather than ν and v apart, so a node of the near tree is Σm, ΣΛ, ΣΛv and Σν v at its
 centre, and adds the pairs' ∂H/∂m for the Higgs. The ledger books m w²/(G_F + F) and the
-velocity charges' pair term at Y now. With gravity on, Yukawa keeps scalar Breit until gravity
-reads M (and M^g, with the scalar's mass term): that needs Y before Φ, so a pass ahead of the main one and another for ζ after the
-weights, and every one of §4's terms on M.
+velocity charges' pair term at Y now.
+
+With gravity it runs in two layers. The first has gravity read M: `potentials.wgsl` gains a dress
+pass ahead of the main one (Y and Yv, so Φ can be sourced by M), its midpoint twin, the ledger's,
+and a ζ pass after the weights; every one of §4's terms takes M, the near tree sums ΣM beside Σm,
+and the Higgs's own slope is 1 + F·H_M + G·H_ν on every path. `src/near.js` is the CPU copy of the
+whole near zone under Relativity, gravity on Yukawa's masses, checked against finite differences of
+H in `tests/yukawa.test.mjs` and `tests/metric.test.mjs`. The second adds the scalar's mass term as
+its "For the passes" has it: Z summed with Y in the dress pass (`yukZ`, `yukZMid`), M^g = m F(Y + ½Z)
+as Φ's source and the static terms' and the well's mass, δ = M^g − M in each body's h and weights
+(`metricEnergy` and `metricWeights`' last argument), the clouds' shares of ∂H/∂M^g and ∂H/∂M in
+the weights pass, Λ_Z beside Λ (`yukLamZ`), and the remainder, spread and Z's chain in the pair
+pass, whose force rides in the PN slot. The bond's A and C need E₁: the shaders take the series
+below 1, with γ + ln y + e^yE₁(y) formed without the logarithm's cancellation, and Abramowitz and
+Stegun's rational 5.1.56 above (relative error 2·10⁻⁸ against scipy; the polynomial 5.1.53 was
+2·10⁻⁷ absolute); `src/yukawa.js` uses a continued fraction above 1. Capture returns early under
+Yukawa, since it can't price the dressing or the clouds, and field gravity's grid stays on the bare
+mass (MODEL.md, Known faults).
+
+On the oracle page (g = 14): the GPU's force, λ, Λ, Λv and Λ_Z, drift and ∂H/∂m match `src/near.js`
+to 2·10⁻⁶–2·10⁻⁵ with gravity, the Higgs and the clouds on, past the floor (Φ ≈ 2.06); the binary
+with gravity holds H to 0.0145% of its peak |V| at 8 substeps a unit and 0.0044% at 16; a test body
+about a fixed source advances −16.58° an orbit, the exact −16.6°; through the near tree against
+pairwise, the force is within 0.04%, λ 0.2%, Z 0.3% and the weights 0.5%; the Higgs's closure with
+gravity 0.084%. The Tolman case, a circular pair of 0.005 at μr = 0.9 pulling a body 300 away,
+gives M_grav − E = −0.003 μr|V_Y| (`tolman.py` −0.0031; the dressed masses alone, +0.9985). The
+clouds cost 8–20% of a substep at 1800 neutral bodies on the near tree.
 
 ## 10. Oracles by part
 
@@ -1091,7 +1117,10 @@ weights, and every one of §4's terms on M.
 - **9, Yukawa's Hamiltonian:** the GPU's force, Λ and Λv, drift and ∂H/∂m against `src/yukawa.js`
   past the hinges and in contact, pairwise and through the near tree; 1500 dressed bodies through
   the tree against pairwise; the eccentric binary of `binary.py`, whose swing quarters as the
-  step halves, read through the ledger's lagged sync (MODEL.md, Known faults).
+  step halves, read through the ledger's lagged sync (MODEL.md, Known faults). With gravity, the
+  same against `src/near.js` with Λ_Z and Z, past the floor; the binary with gravity; a test
+  body's advance, −16.6° an orbit; and the Tolman case, a bound pair's pull on a far body equal
+  to its energy's.
 - **Field gravity:** a binary orbiting through a bump in φ, the Higgs's mass coupling off, keeps
   one energy with the field, measured against the coupling's own swing; with the Higgs, the
   closure's gravity run. The grid's Φ is the direct sheet convolution less its mean.

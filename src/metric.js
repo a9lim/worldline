@@ -36,6 +36,13 @@ export function bodyMetric(phi, psi) {
     return { S, N, dS, dN };
 }
 
+/** N/S and its slopes [N/S, ∂/∂Φ, ∂/∂Ψ] through the floor, where gravity's charge beyond the inertia sits (near.js). */
+export function lapseRatio(phi, psi) {
+    const { S, N, dS, dN } = bodyMetric(phi, psi);
+    const r = N / S;
+    return [r, (dN * (-phi / 2) - r * dS * (1 + phi / 2)) / S, (dN * (psi / 2) + r * dS * (psi / 2)) / S];
+}
+
 /** A test body's coordinate velocity from w = p/m, ∂h/∂p, its inertia dressed by F. */
 export function metricVel(w, phi, psi, F = 1) {
     const { S, N } = bodyMetric(phi, psi);
@@ -59,13 +66,15 @@ export function metricLapse(w, phi, psi, F = 1) {
 }
 
 /**
- * A body's energy h = m[(N/S)G − F + 1 + ½FΦ] + qΨ(1/S − 1), G = √(F² + w²/S²), rest mass
- * included; `dressed` puts in the charge's dressing (Coulomb on).
+ * A body's energy h = m[(N/S)G − F + 1 + ½FΦ] + δ(N/S − 1 + ½Φ) + qΨ(1/S − 1), G = √(F² + w²/S²),
+ * rest mass included; δ = M^g − mF is gravity's charge beyond the inertia (Yukawa's clouds, near.js),
+ * and `dressed` puts in the charge's dressing (Coulomb on).
  */
-export function bodyEnergy(m, q, w, phi, psi, dressed = true, F = 1) {
+export function bodyEnergy(m, q, w, phi, psi, dressed = true, F = 1, delta = 0) {
     const { S, N } = bodyMetric(phi, psi);
     const G = Math.sqrt(F * F + (w[0] * w[0] + w[1] * w[1]) / (S * S));
-    return m * ((N / S) * G - F + 1 + 0.5 * F * phi) + (dressed ? q * psi * (1 / S - 1) : 0);
+    return m * ((N / S) * G - F + 1 + 0.5 * F * phi) + delta * (N / S - 1 + 0.5 * phi)
+         + (dressed ? q * psi * (1 / S - 1) : 0);
 }
 
 /**
@@ -73,7 +82,7 @@ export function bodyEnergy(m, q, w, phi, psi, dressed = true, F = 1) {
  * the body's static force, Σ_c g3·r·[λ_a m_c + κ_a q_c + λ_c m_a + κ_c q_a]. Both are ½m and 0
  * in empty space, so the sum starts as Newton.
  */
-export function lambdaKappa(m, q, w, phi, psi, dressed = true, F = 1) {
+export function lambdaKappa(m, q, w, phi, psi, dressed = true, F = 1, delta = 0) {
     const { S, N, dS, dN } = bodyMetric(phi, psi);
     const w2 = w[0] * w[0] + w[1] * w[1], G = Math.sqrt(F * F + w2 / (S * S));
     const fS = -(N / (S * S)) * (F * F + 2 * w2 / (S * S)) / G * dS;   // ∂[(N/S)G]/∂S, through the floor
@@ -82,7 +91,8 @@ export function lambdaKappa(m, q, w, phi, psi, dressed = true, F = 1) {
     const fPsi = fN * (psi / 2) + fS * (-psi / 2);
     const cPhi = dressed ? -q * psi * dS * (1 + phi / 2) / (S * S) : 0;
     const cPsi = dressed ? q * (1 / S - 1) + q * psi * psi * dS / (2 * S * S) : 0;
-    return [-(m * fPhi + cPhi + 0.5 * m * F), -(m * fPsi + cPsi)];
+    const [, rPhi, rPsi] = lapseRatio(phi, psi);
+    return [-(m * fPhi + cPhi + 0.5 * m * F + delta * (rPhi + 0.5)), -(m * fPsi + cPsi + delta * rPsi)];
 }
 
 export const PAIR_ALPHA = -3.5;   // EIH's v_a·v_b coefficient
