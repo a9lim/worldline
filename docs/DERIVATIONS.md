@@ -1253,6 +1253,216 @@ plus the column holds whatever the fields do.
   of the exact dipole; the column's error is first order in the step (0.5% at 1/256, about 6% at the
   automatic step of that slow orbit), cause not isolated.
 
+## 12. Yukawa's delayed field and its column
+
+Under Relativity Yukawa acts at equal times through §9's Hamiltonian, and each body emits pions
+at the massless scalar's rate, (1/3)g|F′|², from its Yukawa force alone. That rate has no gap and
+no coherence (MODEL.md, Known faults: the pions radiate body by body). This section works out
+what the delayed field does instead, for a build along §11's lines. The forces stay H's, and the
+partners' delayed fields add what H leaves out. Each body's own reaction, gapped, is what its
+pions carry. None of it is built yet. The field is LITERATURE §11's linear scalar:
+L = −m(1 + ϕ)√(1 − v²) and (∂t² − ∇² + μ²)ϕ = −4πg Σ m√(1 − v²)δ³, so a body's scalar charge is
+its mass, and the sim runs g = 1 with μ₀ = 0.15. Four-vectors take the signature (−, +, +, +),
+so a·a > 0 for the four-acceleration, while σ² below is positive inside the cone. Gemini read the
+section on 2026-12-31 and caught the renormalization's factor of two, the eccentric orbits'
+coherence, the ring's endpoint error and the build's three traps; all are folded in.
+
+- **The field** (standard, checked here). The delayed Green's function is
+  G = δ(t − R)/R − μθ(t − R)J₁(μσ)/σ with σ² = t² − R², so a world line's field has two parts.
+  The light-cone part is −g m√(1 − v²)/(κR) at the delayed point, the massless scalar's
+  Liénard–Wiechert potential. The tail, g m μ∫dτ′ F(σ²) with F(z) = J₁(μ√z)/√z, runs over the
+  source's whole past inside the cone, and F is entire in σ² and equals μ/2 on the cone.
+  Checked:
+  - A static source's tail turns 1/R into e^{−μR}/R (10⁻¹⁶, by oscillatory quadrature).
+  - Over a uniform world line the light cone and the tail give the boosted Yukawa
+    −g m e^{−μr′}/r′ (10⁻⁹). Since γκR is the rest-frame distance, this is the static case in
+    the source's frame.
+  - G's transform is e^{ikR}/R with k = √(ω² − μ²). The field's dissipative part, sin(kR)/R,
+    exists only above the gap; below it e^{−√(μ² − ω²)R}/R is even in ω, so no order of the
+    near-zone expansion radiates there.
+- **Its derivatives** (derived here, checked). The light cone's come in closed form from
+  ∇t_r = −n/κ, ∂t t_r = 1/κ, ∇(κR) = n(1 − v² + R·a)/κ − v and
+  ∂t(κR) = (v² − n·v − R·a)/κ. The tail's are the integral of ∂F, where
+  F′(σ²) = −μJ₂(μσ)/(2σ²) is finite on the cone (−μ³/16), plus the cone's boundary term
+  √(1 − v²)F(0)∇t_r. Both check against finite differences on a circular world line to
+  4·10⁻¹⁰.
+  - For a bound source the gradient's far past falls as σ^{−5/2}, because it needs the source's
+    displacement.
+  - ϕ and ∂tϕ fall as σ^{−3/2}, the part that doesn't depend on where the observer is.
+  - So on a finite history the gradient is the accurate form: on the same 4000 units of history
+    below the gap, the gradient holds a body's own rate to 4·10⁻⁷ and ∂t to 10⁻².
+- **A body's own field** (derived here, checked). At the body the tail is finite. Its
+  derivatives take the boundary term averaged over directions in the body's rest frame, where
+  ⟨∂_α τ_r⟩ = −u_α:
+
+      ∇ϕ_R = g m μ[∫∂F − μγv/2],    ∂tϕ_R = g m μ[∫∂F + μγ/2]
+
+  - In uniform motion ϕ_R = g m μ exactly, at any speed, and both derivatives vanish (10⁻⁹).
+  - ϕ_R is not the self-energy, though. The field's own energy holds back half of mϕ_R, so
+    the self-energy is ½g m²μ, and the mass renormalizes to m + ½g m²μ, which is DSS's (65)
+    (LITERATURE §13).
+  - The dynamics say the same. At low frequency the tail's force is inertial,
+    −(m/γ)∇ϕ_R = +½g m²μ d(γv)/dt (0.4995 to 0.4999 of it on slow circles at v = 0.001 to 0.6),
+    while the momentum m(1 + ϕ_R)γv carries g m²μ γv. The net inertia is ½g m²μ.
+  - The sim's masses are the physical ones, so the own force is
+
+        F_own = F_local − (m/γ)∇ϕ_R − d[m(ϕ_R − ½g m μ)γv]/dt
+
+    F_local is the massless local reaction, (1/3)g m²(ȧ^α − a²u^α) (standard: the scalar
+    counterpart of Abraham–Lorentz–Dirac), whose power averages to −(1/3)g m² a·a.
+  - Checked on an adiabatic boost from rest to 0.5 over a ramp of 100 ≫ 1/μ, which radiates
+    nothing. The own force's work is 5·10⁻⁷ of ½g m²μ(γ − 1), while the local term alone does
+    0.037 of it, which the tail cancels. Subtracting g m μ instead, as this section first had
+    it, does exactly ½g m²μ(γ − 1) of work and leaves an inertia of m − ½g m²μ. That is
+    negative for a unit mass at g = 14.
+- **The column's force** (synthesis, checked). The bodies keep H's forces. To them the
+  partners' fields add δF, from Δϕ = ϕ_delayed − ϕ_near, the part of the linear delayed field
+  that H doesn't already have. Here ϕ_near = −g m[√(1 − v²)e^{−μr}/r − ∂t²(e^{−μr}/(2μ))] at
+  equal time, ∂t taken at fixed x. It is the field expanded in the delay to O(v²), whose force
+  is CTW's O(v²) pair term up to a total derivative (standard; Gemini finds the difference
+  −d/dt[½g m₁m₂K_Y(r·v₂)]), which is H's first order in g (`yukawa_breit.py`).
+  - The true momentum is m(1 + ϕ)γv and the sim's carries only H's share, so
+    δF = −(m/γ)∇Δϕ − d(mΔϕγv)/dt.
+  - Its power is v·δF = −m d(γΔϕ)/dt + (m/γ)∂tΔϕ, identically (sympy): a boundary term, the
+    energy mγΔϕ that H doesn't hold, less the field's work (m/γ)∂tΔϕ.
+  - In §9's dynamics the ledger moves at ẋ·δF with ẋ = ∂H/∂P, which isn't v beside a dressed
+    body, so the booking takes ẋ (Gemini), as §11's takes the velocities the ledger reads.
+  - Δϕ begins with the delayed field's reaction (the R² term of G, below). It also carries the
+    field's conservative terms past H's order. In uniform motion Δϕ = −(1/8)g m v⁴e^{−μb}/b
+    across the motion and (1/8)g m μ(1 − μR)v⁴e^{−μR} along it (checked, to O(v⁶)), so the
+    transverse term goes as v⁴/b at contact. δF fades there the way the charges' fields are
+    softened.
+- **What the delayed field carries** (checked here, against the exact balance). For bodies on
+  periodic paths, the field's average take is exact in the frequency domain,
+  −2g Σₙ ωₙ ∫∫Re[ρₙ*(x)ρₙ(x′)] sin(kₙ|x − x′|)/|x − x′| over the harmonics above the gap (Gemini
+  re-derived it by Parseval), and it splits into pairs of bodies. A body's own term is what its
+  own reaction does, and a pair's cross terms are what the partners' delayed fields do.
+  - Checked on a binary of masses 1 and 0.6 about its centre of mass: circular at v = 0.05 and
+    0.2 with Ω = 0.5, 0.2 and 0.1 (μ = 0.15), and on a non-circular path whose speed varies
+    nearly threefold, with its fundamental above and below the gap. Each body's own reaction,
+    the local term plus its own tail, matches its own term, and the partners' fields (light cone
+    plus tail) match the cross terms, to 4·10⁻⁷ or better.
+  - The partners' whole delayed field enters these checks, since H's near-zone share does no
+    work over a period; Δϕ itself is checked only in uniform motion (above).
+  - On the non-circular path the work is the whole force's, −(m/γ)∇ϕ − d(mϕγv)/dt, whose average
+    is ⟨−(m/γ)v·∇ϕ⟩ + ⟨mϕγ v·a⟩. Over a period any constant in ϕ drops out of that average,
+    which is why it couldn't catch the renormalization; the boost above does.
+- **Coherence** (checked). With the charge proportional to the mass, the first harmonic, the
+  dipole, cancels. On the circles:
+  - the first harmonic's coherent total is 0.000 of the bodies' own at v = 0.05 and 0.001 at
+    0.2, what remains going as v⁴;
+  - the second, pure quadrupole on a circle, adds in phase: 1.88 to 1.91;
+  - the third comes to 0.33 to 0.36.
+
+  So a circular binary above the gap radiates 3% of what its bodies would alone at v = 0.05,
+  Ω = 0.5 (6.5% at Ω = 0.2, nearer the gap), and 39% at v = 0.2. One whose fundamental is below
+  the gap (Ω = 0.1) radiates 1.8 times its bodies' own, since alone they radiate only the second
+  harmonic, which adds.
+
+  That last holds only for circles. A path with a 2Ω term in its positions puts dipole into the
+  second harmonic, which cancels. The non-circular binary radiates 7.5% of its bodies' own above
+  the gap (second harmonic 0.063) and 0.36% below it (Gemini: 0.034 for a Keplerian e = 0.5
+  binary at Ω = 0.16).
+- **The gap in a body's own reaction** (derived here, checked). The R² coefficient of G is
+  C₂(t) = −δ‴/6 − (μ²/4)δ′ − (μ²/2)θ(t)J₂(μt)/t², whose transform is −ik³/6, real below the gap
+  (checked). At dipole order, then, the own force is
+
+      F = (g m²/3)ȧ + (g m²μ²/2)v − g m²μ² ∫₀^∞ J₂(μτ)/τ² [z(t) − z(t − τ)] dτ
+
+  - At low frequency it is +½g m²μ a, the renormalization above:
+    2g m²[C̃₂(0) − C̃₂(ω)] = (g m²/3)[(μ² − ω²)^{3/2} − μ³].
+  - On a slow circle its power is −(1/3)g m²a²(1 − μ²/Ω²)^{3/2} above the gap and zero below
+    (to 4·10⁻¹⁰; the exact n = 1 term at v = 10⁻³ agrees to 10⁻⁶).
+  - The gap needs no frequency: the tail over the body's own past cancels the local term below
+    μ and thins it above, whatever accelerates the body, gravity and the charges' fields
+    included.
+  - On a circle at v = 0.05 the own rate over the massless one is 0.87 at Ω = 0.5, 0.29 at 0.2,
+    0.046 at 0.16, and 0.001 at 0.1, where only the second harmonic radiates.
+- **Scale** (checked, for orientation). Take an equal pair of unit masses, circular under
+  Yukawa's static force at g = 1.
+  - At separation 2 (v = 0.49, Ω = 0.49) the massless rate that runs today, the gapped own rate
+    and the coherent one radiate the pair's kinetic energy in 0.34, 0.37 and 0.47 orbits.
+  - At separation 5 the fundamental, Ω = 0.115, is below the gap, and the three take 1.9, 25
+    and 17 orbits.
+  - At 10 (Ω = 0.033) only harmonics past the fifth propagate: 7 orbits today, nearly 10⁹ with
+    the gap.
+
+  So for Yukawa's own orbits the gap is the large correction, and coherence moves the rate by
+  tens of percent. The 3% above belongs to tight, slow pairs held by something else.
+- **On a finite history** (checked). The tail needs the past back a few periods of the gap,
+  2π/μ ≈ 42. A sharp end rings, so the history is tapered over its older half and sampled every
+  h, as a ring would hold it.
+  - The trapezoid's leading error sits at the cone, and its endpoint correction is closed form:
+    (h²/12)f′(0) with f′(0) = −2√(1 − v²)F′(0)v for the gradient's integrand (Gemini). ϕ's
+    integrand has zero slope there.
+  - With it, a body's own rate misses by at most 5·10⁻⁴ of the massless rate with 256 units at
+    h = 1, at every Ω on circles and on the non-circular path. That figure is near the gap,
+    where it is limited by the history's length; elsewhere it is 10⁻⁴.
+  - With 512 units at h = 1 it misses by 3·10⁻⁴. With 128, the present ring's reach, the leak
+    is 1.1% of the massless rate below the gap and 0.7% near it.
+  - Fast orbits need nothing finer: at ω ≫ μ the tail is a correction of order μ²/ω², and at
+    Ω = 2 the ring misses by 3·10⁻⁷.
+- **The build** (a plan, not built). Under Relativity only, like the charges' fields:
+  - **A coarse history** beside the world-line ring: 256 samples at 1 per slot (256 units),
+    each a position, √(1 − v²) and the body's driven acceleration, the acceleration less the
+    Yukawa reaction's.
+  - **Each body's own reaction**, F_own above, with its work into a signed pion accumulator:
+    - **Reduced order.** The reaction's time is τ = g m/3, a third of a unit for a unit mass,
+      as long as Larmor's, so the local term needs reduced order. Its jerk comes from the
+      driven acceleration along the same history the tail reads. Below the gap the tail cancels
+      the local term to 10⁻³ or better, and a jerk from another route breaks that. The pair
+      forces' static jerk, which Larmor uses, misses the fields' gradients along the path
+      (Gemini).
+    - **The momentum terms** d[m(ϕ_R − ½g m μ)γv]/dt and, for the column, d(mΔϕγv)/dt come from
+      differencing the stored offset across a substep, not from ∂tϕ. ∂tϕ_near needs the
+      partner's jerk, and ∂t of the tail is the inaccurate form on a finite ring: Gemini finds
+      +400% of the massless rate on the non-circular path below the gap.
+    - **The accumulator** is booked in the ledger like the other per-body accumulators. It is
+      signed because the own power swings as the near field trades energy, a pion leaves when
+      it passes a pion's rest energy, and the pion takes its energy from the accumulator, not
+      from the body again.
+    - This replaces (1/3)g|F′|². The gap comes from the tail, and the acceleration is the
+      body's whole, so a charge gyrating faster than μ radiates pions, and so does a binary
+      bound by gravity, whose dipole its partners' fields cancel.
+    - Its cost is N × 256 per substep.
+  - **The partners' fields:** each pair within a coherence range takes Δϕ's force.
+    - The partner's light cone comes from its delayed state, the crossing the charges' fields
+      already find, now for neutral bodies too, and its tail from the partner's coarse history.
+      The near field's force is subtracted, and δF fades inside contact.
+    - The range is a few 2π/μ. Beyond it a pair's interference is at most its bodies' own rate
+      over kR, and dropping it leaves each body's own emission right.
+    - Its cost is pairs in range × 256.
+  - **Choice** (a9's): where the partners' work goes.
+    - (a) As §11 does for charges, a column of its own. The ledger closes, but the pool holds
+      the bodies' own pions, 33 times the coherent rate for the slow tight binary, while the
+      column runs at −97%. Those pions decay, lens and are absorbed elsewhere like real ones
+      (Gemini).
+    - (b) Into each body's accumulator beside its own reaction, with no column. At dipole order
+      the own and partners' forces on body a sum to −2g m_a ΔC₂ ⊛ Σ_b m_b z_b (synthesis),
+      where ΔC₂ is C₂ less its static and O(ω²) parts, the near zone's. So for an isolated
+      system they cancel at every instant, and each body emits its share of the coherent rate.
+      On the circular binaries every body's share has its own sign: 2.5% and 3.5% of its own
+      rate at v = 0.05, 33% and 44% at v = 0.2, and 2.6 and 1.6 times below the gap. A body
+      whose share runs negative carries a booked debt.
+    - I'd take (b). It departs from §11's shape, and the charges could follow it.
+  - **Order:** the own reaction alone fixes the gap and the acceleration's source, and
+    coherence needs the partners' fields.
+  - **Pions through bodies:** under Relativity a charge lets Larmor light pass, since it has
+    already felt the emitter's field (`quanta-absorb.wgsl`). A pion would pass through bodies in
+    its emitter's range for the same reason.
+  - Open:
+    - The field is linear in g, so in a well deeper than Y = ½ it uses the bare charges, not
+      the dressed ones.
+    - The Higgs moves μ locally, while the flat G wants one μ.
+    - A massive field isn't conformally invariant, so under expansion the flat G in conformal
+      time, with μ·a(η), holds only while H ≪ μ.
+- **Planned oracles:**
+  - A prescribed body on a circle above, near and below the gap, against the rates above.
+  - A prescribed isolated pair outside contact, where δF is whole (the checks' pairs sit at
+    separations of 0.27 to 1.3, inside it), whose pions radiate the coherent total.
+  - An adiabatic boost, which emits nothing, and uniform motion, which feels no force of its
+    own.
+
 ## The checks
 
 | Script | Establishes |
@@ -1279,6 +1489,7 @@ plus the column holds whatever the fields do.
 | `derivations/whittaker.py` | §9: a heavy body's exact field in its own 1PN metric: its first order against C (seven digits), and the linear, C̃-only and exponentiated bonds against it at k = 0.15–0.75 |
 | `derivations/pair_force.py` | §9: the static pair force along r for equal and heavy–light pairs at g = 14 and 1, linear against exponentiated, its least ratio to the adopted H's |
 | `derivations/dipole_column.py` | §11: Darwin's power on the observer, Euler–Lagrange against the closed form, on two kernels; the pair's powers sum to −dU/dt along arbitrary paths; the exact rotating dipole's column over its photons from v = 0.005 to 0.2 |
+| `derivations/yukawa_delayed.py` | §12: the massive field's tail sums to Yukawa, static and boosted; G's transform and its gap; the light cone's and tail's derivatives against finite differences; the column force's power identity and Δϕ's v⁴ terms in uniform motion; a body's own field (g m μ in uniform motion, no force), its inertia ½g m²μ and the adiabatic boost that fixes the renormalization; each body's own reaction and its partners' fields against the exact frequency-domain balance, on circular and non-circular binaries above and below the gap, with the coherent total by harmonic and each body's share; the dipole-order own force's gapped power and C₂'s transform; the tail on a finite tapered ring with its endpoint correction; Yukawa-bound circles' radiation times at g = 1 |
 | `derivations/strong_grav.py` | §9: closure (second order in the step), drift below c and gravity's least charge through contact at g = 14 with the term, beside the adopted H |
 | `derivations/sizes.py`, `s2_probe.py`, `force_probe.py` | §9: the sizes at μ₀ = 0.15; the per-body forms' energy and force errors against the exact N-body term |
 | `derivations/triangle.py` | §10: the triangle's ω at 1PN, with exact kinetics and resummed; the binary as the method's check |

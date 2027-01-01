@@ -502,8 +502,13 @@ tab shows it only on open and walled domains.
   emission starts at the quadrupole, v² smaller, where a Yukawa pair's per-body powers radiate
   (2/3)gF². And the field is massive: nothing below ω = μ propagates, so an orbit slower than that
   radiates only through harmonics past μ; the accumulator's threshold, a pion's rest energy, stands
-  in for that gap without reading the motion's frequency. The delayed fields' column does for
-  charges what nothing yet does here.
+  in for that gap without reading the motion's frequency. And only the Yukawa force drives it,
+  though a body whose scalar charge any force accelerates radiates. DERIVATIONS §12 works out the
+  delayed field's answer, a gapped reaction from each body's own past and the partners' delayed
+  fields for the cross terms. For Yukawa's own orbits the gap is the large change: an equal pair
+  at g = 1 and separation 5, its fundamental below μ, radiates its kinetic energy in 17 orbits
+  where today's rate takes 2, and at separation 10 in nearly 10⁹ where today's takes 7 (roadmap
+  step 7).
 - **Yukawa's energy under expansion:** the stretch's work leaves out the dressing's ΣΛ·dY and the
   clouds' pair terms (Relativity and Yukawa).
 - **A removed source's clouds** enter the live bodies' weights (their ∂H/∂M and ∂H/∂M^g) until
