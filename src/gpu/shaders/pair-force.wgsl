@@ -130,7 +130,8 @@ struct Observer {
 struct Laws {
     gravOn: bool, coulOn: bool, magOn: bool, gmOn: bool,
     relOn: bool, yukawaOn: bool, radOn: bool,
-    higgsOn: bool,     // the pairs' ∂V/∂m, the Higgs's share of each body's charge (field-forces.wgsl)
+    massOn: bool,      // a field moves the masses: the pairs' ∂V/∂m, for its charge (field-forces.wgsl)
+    muOn: bool,        // the Higgs: Yukawa's μ follows the mass (yukawaMuOf)
     yukH: bool,        // Yukawa's Hamiltonian (under Relativity; src/near.js)
     clouds: bool,      // and with gravity, the scalar's mass term
 };
@@ -203,9 +204,9 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
     let rDotVr = dot(r, vr);
     let ahead = g3Ahead(rLen, rDotVr, h);
 
-    // ∂K/∂h and ∂g3/∂h inside contact, where a pair's energy moves with the radii (with the Higgs)
-    let dKdh = select(0.0, kernelDh(rLen, h, kr), L.higgsOn);
-    let dG3dh = select(0.0, kernelG3Dh(rLen, h, kr), L.higgsOn);
+    // ∂K/∂h and ∂g3/∂h inside contact, where a pair's energy moves with the radii (with a field)
+    let dKdh = select(0.0, kernelDh(rLen, h, kr), L.massOn);
+    let dG3dh = select(0.0, kernelG3Dh(rLen, h, kr), L.massOn);
 
     // -- Gravity: Newton, and under Relativity the resummed Lagrangian's excess over it, the
     //    static terms between gravity's charges and the velocity terms between the inertias --
@@ -227,7 +228,7 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             (*accum).pnY += r.y * g3 * (w - mmG) + pv.y;
             wStatic = w;
         }
-        if (L.higgsOn) {
+        if (L.massOn) {
             // ∂V/∂m_o at fixed momenta and spins. Without Relativity, Newton's −m_s K; under it,
             // what moves with M_o and M^g_o (the source's energy in the Φ it makes, the wells' own
             // factor, the velocity channel) is ∂H/∂M's and ∂H/∂M^g's, which the potentials' passes sum into the body's
@@ -282,11 +283,11 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
         }
     }
 
-    // -- Coulomb's booked energy under Relativity, for the Higgs: the force is Liénard–Wiechert's
+    // -- Coulomb's booked energy under Relativity, for the fields: the force is Liénard–Wiechert's
     //    (accumulateLW), but the ledger books q_o q_s K and Darwin's ½q_o q_s[K v·v − rK′(n·v)(n·v)]
     //    at equal times, at the flat readings of w; their ∂/∂m_o through v_o (−v/(m(1 + w²)) at
     //    fixed P) and, in contact, h. A node is neutral where Coulomb acts. --
-    if (L.coulOn && L.relOn && L.higgsOn && !s.removed && s.charge != 0.0) {
+    if (L.coulOn && L.relOn && L.massOn && !s.removed && s.charge != 0.0) {
         let hq = 0.5 * o.charge * s.charge;
         let ro = -r;
         let vv = dot(o.flat, s.flat);
@@ -317,13 +318,13 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             let gradT = ky.y * (r * uN + o.u * rN + s.nuV * rU) - ky.z * rU * rN * r;
             f = r * (ky.y * xi - gate) + 0.5 * gy * o.nu * gradT;
         }
-        if (L.higgsOn && L.yukH) {
+        if (L.massOn && L.yukH) {
             // ∂H/∂m_o through the pairs (src/near.js massSlopes): Y_s and Yv_s move with
             // m_o, the pair's energy with its masses, and μ̄ (μ_o/4m_o) and, in contact, h move K_Y,
             // g3_Y and the gate's kernel
             let e = select(0.0, exp(-mu / kr.x), mu < 80.0 * kr.x);
             let x = mu / kr.x;
-            let dmu = select(0.0, 0.25 * o.yukMu / max(o.mass, EPSILON), L.higgsOn);
+            let dmu = select(0.0, 0.25 * o.yukMu / max(o.mass, EPSILON), L.muOn);
             let dKy = -e * dmu + e * (1.0 + x) * dKdh * o.dRdm;
             let dG3y = -g3 * x / kr.x * e * dmu + ((1.0 + x) * e * dG3dh + g3 * x * x / kr.x * e * dKdh) * o.dRdm;
             let q = yukawaGate(kr.x, mu);
@@ -332,12 +333,13 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             dV -= 0.5 * gy * o.nu * (dKy * dot(o.u, s.nuV) - dG3y * dot(r, o.u) * dot(r, s.nuV));
             dV += gy * q.x * s.yLamV + gy * dq * (o.yLamV * s.mass + s.yLamV * o.mass);
             (*accum).dVdm += dV;
-        } else if (L.higgsOn) {
-            // ∂V/∂m_o through the mass and through μ_o = μ₀√(m_o/baseMass_o): ∂K_Y/∂μ = −e^{−μρ}
-            // and ∂μ̄/∂m_o = μ_o/4m_o; inside contact also the radius's, ∂K_Y/∂K = e^{−μρ}(1 + μρ)
+        } else if (L.massOn) {
+            // ∂V/∂m_o through the mass and, under the Higgs, through μ_o = μ₀√(m_o/baseMass_o):
+            // ∂K_Y/∂μ = −e^{−μρ} and ∂μ̄/∂m_o = μ_o/4m_o; inside contact also the radius's,
+            // ∂K_Y/∂K = e^{−μρ}(1 + μρ)
             let e = ky.x * (1.0 / kr.x);
             let dKy = e * (1.0 + mu / kr.x);
-            (*accum).dVdm -= uniforms.yukawaCoupling * s.mass * (ky.x - 0.25 * o.yukMu * e)
+            (*accum).dVdm -= uniforms.yukawaCoupling * s.mass * (ky.x - 0.25 * select(0.0, o.yukMu, L.muOn) * e)
                            + k * dKy * dKdh * o.dRdm;
         }
         if (L.clouds) {
@@ -354,11 +356,11 @@ fn accumulateNear(o: Observer, s: NearSource, L: Laws, accum: ptr<function, Forc
             let c = gy * (lamZ * cz.y + rem * cp.uA.y - o.mass * s.mass * cp.f.z) + spread * cq.y;
             (*accum).pnX -= r.x * g3 * c;
             (*accum).pnY -= r.y * g3 * c;
-            if (L.higgsOn) {
+            if (L.massOn) {
                 // ∂H/∂m_o through the pair (src/near.js massSlopes): Z_s moves with m_o, the
-                // clouds' bare masses, and μ̄ and, in contact, h move every kernel
+                // clouds' bare masses, and μ̄ (under the Higgs) and, in contact, h move every kernel
                 let dK = dKdh * o.dRdm;
-                let dmuY = 0.25 * o.yukMu / max(o.mass, EPSILON);
+                let dmuY = select(0.0, 0.25 * o.yukMu / max(o.mass, EPSILON), L.muOn);
                 var dV = gy * (cz.x * s.yLamZ + (cz.z * dmuY + cz.y * dK) * lamZ);
                 dV += gy * (2.0 * o.mass * s.gmass * cp.uA.x - s.mass * cp.f.x);
                 dV += gy * (rem * (cp.uA.z * dmuY + cp.uA.y * dK) - o.mass * s.mass * (cp.f.z * dK + cp.f.w * dmuY));
@@ -514,8 +516,8 @@ fn bodyTile(j: u32, relOn: bool) -> TileParticle {
             s.yLam = select(0.0, pot.yukLam, live);
             s.yLamV = select(0.0, pot.yukLamV, live);
             s.yLamZ = select(0.0, pot.yukLamZ, live);
-            // Darwin's velocity in the ledger, for the Higgs's ∂E/∂m
-            if (live && sp.charge != 0.0 && hasToggle0(HIGGS_BIT) && hasToggle0(COULOMB_BIT)) {
+            // Darwin's velocity in the ledger, for the fields' ∂E/∂m
+            if (live && sp.charge != 0.0 && (hasToggle0(HIGGS_BIT) || hasToggle0(DILATON_BIT)) && hasToggle0(COULOMB_BIT)) {
                 let f = flatVel(forceTimeW(sp, pot.accel, uniforms.kickDt, uniforms.dt));
                 s.flatX = f.x;
                 s.flatY = f.y;
@@ -617,7 +619,8 @@ fn main(
     laws.relOn = hasToggle0(RELATIVITY_BIT);
     laws.yukawaOn = hasToggle0(YUKAWA_BIT);
     laws.radOn = hasToggle0(RADIATION_BIT);
-    laws.higgsOn = hasToggle0(HIGGS_BIT);
+    laws.massOn = hasToggle0(HIGGS_BIT) || hasToggle0(DILATON_BIT);
+    laws.muOn = hasToggle0(HIGGS_BIT);
     laws.yukH = laws.relOn && laws.yukawaOn;
     laws.clouds = laws.yukH && laws.gravOn;
     let relOn = laws.relOn;
@@ -665,7 +668,7 @@ fn main(
             o.angMomentum = d.angMomentum;
             o.ri5 = d.bodyRSq * d.bodyRSq * sqrt(d.bodyRSq);
             o.radius = particleAux[idx].radius;
-            o.yukMu = yukawaMuOf(p.mass, p.baseMass, uniforms.yukawaMu, laws.higgsOn);
+            o.yukMu = yukawaMuOf(p.mass, p.baseMass, uniforms.yukawaMu, laws.muOn);
             o.dRdm = kernelRadiusSlope(p.mass, p.charge, d.angMomentum, hasToggle0(BLACK_HOLE_BIT));
             if (relOn) {
                 let pot = potentials[idx];
@@ -680,7 +683,7 @@ fn main(
                 o.yLam = pot.yukLam;
                 o.yLamV = pot.yukLamV;
                 o.yLamZ = pot.yukLamZ;
-                if (laws.higgsOn) {
+                if (laws.massOn) {
                     // w at the force's time, as potentials.wgsl took it for u
                     let w = forceTimeW(p, pot.accel, uniforms.kickDt, uniforms.dt);
                     o.invGam2 = 1.0 / (1.0 + dot(w, w));

@@ -38,8 +38,6 @@ const FieldMethods = {
         // clearBuffer() executes within the command buffer timeline (no queue-time ordering issues).
         const enc = this.device.createCommandEncoder({ label: `${which}-field-reset` });
         enc.clearBuffer(fb.fieldDot);
-        enc.clearBuffer(fb.gradX);
-        enc.clearBuffer(fb.gradY);
         enc.clearBuffer(fb.source);
         this.device.queue.submit([enc.finish()]);
         this._resetGravityGrid();
@@ -206,16 +204,11 @@ const FieldMethods = {
         const g = this._gravGrid;
         const entries = [
             fb.field, fb.fieldDot, otherFieldBuf, fb.source,
-            g.metricPhi, null, fb.gradX, fb.gradY, uBuf, fb.fieldDotPrev,
+            g.metricPhi, null, null, null, uBuf, fb.fieldDotPrev,
         ].map((buffer, binding) => ({ binding, resource: { buffer } })).filter(e => e.resource.buffer);
         this._fieldEvolveBGs[which] = this.device.createBindGroup({
             label: `fieldEvolve_${which}`,
             layout: this._fieldEvolve.evolveBindGroupLayouts[0],
-            entries,
-        });
-        this._fieldGradBGs[which] = this.device.createBindGroup({
-            label: `fieldGrad_${which}`,
-            layout: this._fieldEvolve.gradBindGroupLayouts[0],
             entries,
         });
     },
@@ -465,9 +458,7 @@ const FieldMethods = {
             entries: [
                 { binding: 0, resource: { buffer: hb.field } },
                 { binding: 1, resource: { buffer: ab.field } },
-                { binding: 2, resource: { buffer: ab.gradX } },
-                { binding: 3, resource: { buffer: ab.gradY } },
-                { binding: 4, resource: { buffer: hb.fieldDot } },
+                { binding: 2, resource: { buffer: hb.fieldDot } },
             ],
         });
 
@@ -496,8 +487,7 @@ const FieldMethods = {
      * Dispatch one substep of scalar-field evolution for every active field, as a
      * joint Störmer–Verlet KDK so the Higgs–dilaton portal and the shared metric are
      * evaluated at matching times:
-     * sources → [metric 'pre'] → half-kick → drift → [gradients, metric 'mid'] →
-     * half-kick → gradients.
+     * sources → half-kick → drift → sources at the drifted fields → half-kick.
      */
     _dispatchFieldStep(encoder, dt) {
         if (!this._phase5Ready || !this._fieldDeposit || !this._fieldEvolve) return;
@@ -518,16 +508,20 @@ const FieldMethods = {
             p.end();
         };
 
+        // A body's source at the drift's midpoint, from its charge in torques.y (field-deposit.wgsl)
+        const deposit = (which, tag) => {
+            const depBGs = this._fieldDepositBGs[which];
+            pass(`deposit_${which}${tag}`, which === 'higgs' ? dep.depositHiggsSource : dep.depositDilatonSource,
+                [depBGs.g0, depBGs.g1Source, depBGs.g2], particleWG);
+        };
+
         for (const which of active) {
             this._ensureDepositBindGroups(which);
             this._ensureEvolveBindGroups(which);
             const depBGs = this._fieldDepositBGs[which];
 
             // Atomic source deposit, then finalize (atomic i32 → f32, clears the atomic grid)
-            if (this.aliveCount > 0) {
-                if (which === 'dilaton') pass('deposit_dilaton', dep.depositDilatonSource, [depBGs.g0, depBGs.g1Source], particleWG);
-                else pass('deposit_higgs', dep.depositHiggsSource, [depBGs.g0, depBGs.g1Source, depBGs.g2], particleWG);
-            }
+            if (this.aliveCount > 0) deposit(which, '');
             pass(`finalizeSource_${which}`, dep.finalizeDeposit, [depBGs.g0, depBGs.g1Source], gridWG, gridWG);
 
             // Superradiance: spinning BH deposits an energy-normalized dilaton fieldDot impulse
@@ -544,26 +538,25 @@ const FieldMethods = {
             pass(`halfKick${tag}_${which}`,
                 which === 'higgs' ? evo.higgsHalfKick : evo.dilatonHalfKick, [this._fieldEvolveBGs[which]], gridWG, gridWG);
         };
-        const gradients = (which, tag) => pass(`gridGradients${tag}_${which}`,
-            evo.computeGridGradients, [this._fieldGradBGs[which]], gridWG, gridWG);
-
         for (const which of active) kick(which, 1);
         for (const which of active) pass(`fieldDrift_${which}`, evo.fieldDrift, [this._fieldEvolveBGs[which]], gridWG, gridWG);
-        // The Higgs's source again, at the drifted φ: its charge is m′(φ)·∂E/∂m, so the second
-        // half-kick takes it where the field now is (stiff near φ = 0, where m′ turns over)
-        if (active.includes('higgs') && this.aliveCount > 0) {
-            const depBGs = this._fieldDepositBGs.higgs;
-            pass('deposit_higgs2', dep.depositHiggsSource, [depBGs.g0, depBGs.g1Source, depBGs.g2], particleWG);
-            pass('finalizeSource_higgs2', dep.finalizeDeposit, [depBGs.g0, depBGs.g1Source], gridWG, gridWG);
+        // Each source again, at the drifted field: its charge is ∂m/∂φ·∂E/∂m, so the second
+        // half-kick takes it where the field now is (the Higgs's is stiff near φ = 0, where m′
+        // turns over), the Störmer–Verlet split of the field's own stiffness through m's curvature
+        if (this.aliveCount > 0) {
+            for (const which of active) {
+                deposit(which, '2');
+                const depBGs = this._fieldDepositBGs[which];
+                pass(`finalizeSource_${which}2`, dep.finalizeDeposit, [depBGs.g0, depBGs.g1Source], gridWG, gridWG);
+            }
         }
         for (const which of active) kick(which, 2);
-        for (const which of active) gradients(which, '');
     },
 
     /**
-     * Dispatch scalar field force application (Pass 5c): the Higgs's force and charge (each
-     * body's c into torques.y, for its source), the dilaton gradient force, and χ² at each hole
-     * (dilatonSq) for superradiance.
+     * Dispatch scalar field force application (Pass 5c): both fields' forces from each body's
+     * m(φ, χ), σ∂E/∂m into torques.y for their sources, and χ² at each hole (dilatonSq) for
+     * superradiance.
      */
     _dispatchFieldForces(encoder) {
         if (!this._fieldForces || this.aliveCount === 0) return;
@@ -584,40 +577,25 @@ const FieldMethods = {
         const fg = this._fieldForcesBGs;
         const ff = this._fieldForces;
 
-        if (this._higgsEnabled) {
-            const p = encoder.beginComputePass({ label: 'applyHiggsForces' });
-            p.setPipeline(ff.applyHiggsForces);
-            p.setBindGroup(0, fg.g0);
-            p.setBindGroup(1, fg.g1);
-            p.setBindGroup(2, fg.g2);
-            p.setBindGroup(3, fg.g3);
-            p.dispatchWorkgroups(workgroups);
-            p.end();
-        }
-
-        if (this._dilatonEnabled) {
-            const p = encoder.beginComputePass({ label: 'applyDilatonForces' });
-            p.setPipeline(ff.applyDilatonForces);
-            p.setBindGroup(0, fg.g0);
-            p.setBindGroup(1, fg.g1);
-            p.setBindGroup(2, fg.g2);
-            p.setBindGroup(3, fg.g3);
-            p.dispatchWorkgroups(workgroups);
-            p.end();
-        }
+        const p = encoder.beginComputePass({ label: 'applyFieldForces' });
+        p.setPipeline(ff.applyFieldForces);
+        [fg.g0, fg.g1, fg.g2, fg.g3].forEach((g, i) => p.setBindGroup(i, g));
+        p.dispatchWorkgroups(workgroups);
+        p.end();
     },
 
     /**
-     * The Higgs's mass after the field step (field-forces.wgsl higgsMass): m(φ) at each body, at
-     * fixed momentum and spin. The caller re-runs cacheDerived after it.
+     * The mass after the field step (field-forces.wgsl fieldMass): m(φ, χ) at each body, at fixed
+     * momentum and spin. The caller re-runs cacheDerived after it.
      */
-    _dispatchHiggsMass(encoder) {
-        if (!this._fieldForces || this.aliveCount === 0 || !this._higgsEnabled) return;
+    _dispatchFieldMass(encoder) {
+        if (!this._fieldForces || this.aliveCount === 0) return;
+        if (!this._higgsEnabled && !this._dilatonEnabled) return;
         this._ensureFieldForcesBGs();
         const fg = this._fieldForcesBGs;
         if (!fg) return;
-        const p = encoder.beginComputePass({ label: 'higgsMass' });
-        p.setPipeline(this._fieldForces.higgsMass);
+        const p = encoder.beginComputePass({ label: 'fieldMass' });
+        p.setPipeline(this._fieldForces.fieldMass);
         [fg.g0, fg.g1, fg.g2, fg.g3].forEach((g, i) => p.setBindGroup(i, g));
         p.dispatchWorkgroups(Math.ceil(this.aliveCount / 256));
         p.end();

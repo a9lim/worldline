@@ -76,6 +76,64 @@ fn higgsMassOf(bm: f32, phi: f32, g: f32, floor: f32) -> vec2<f32> {
     return vec2(bm * ratio, g * bm * k * phi / r);
 }
 
+// ─── The dilaton's share of the mass (docs/DERIVATIONS.md §8) ───
+// With −¼e^{gχ}F² a charge sits in a medium of permittivity e^{gχ}, so its field's energy q²
+// (κ = 1) becomes q²e^{−gχ}, and its rest mass gains U(χ) = q²(e^{−gχ} − 1), zero in the vacuum
+// χ = 0, so baseMass keeps its meaning. Returns (U, U′, U″).
+fn dilatonShift(q: f32, chi: f32, g: f32) -> vec3<f32> {
+    let q2 = q * q;
+    let e = exp(-g * chi);
+    return vec3(q2 * (e - 1.0), -g * q2 * e, g * g * q2 * e);
+}
+
+// The mass's floor where the dilaton couples: U is bounded below by −q², so at large χ a body whose
+// q² passes its mass would be driven through zero. m = ε[1 + ln(1 + e^{(x − ε)/ε})] of the
+// unfloored x = m_H + U, ε = DILATON_MASS_FLOOR·baseMass: smooth, never below ε, and x to
+// ε·e^{−(x − ε)/ε} (nothing in f32 near the vacuum, 0.4% at the Higgs's tip). Returns
+// (m, σ = dm/dx, dσ/dx).
+fn massFloor(x: f32, eps: f32) -> vec3<f32> {
+    let t = (x - eps) / eps;
+    let e = exp(-abs(t));
+    let m = select(eps * (1.0 + log(1.0 + e)), x + eps * log(1.0 + e), t >= 0.0);
+    let s = select(e / (1.0 + e), 1.0 / (1.0 + e), t >= 0.0);
+    return vec3(m, s, s * (1.0 - s) / eps);
+}
+
+/** massFloor's inverse, x at which the floor gives m > ε (a merge's or an event's mass, FLAG_REBASE). */
+fn massFloorInverse(m: f32, eps: f32) -> f32 {
+    let t = (m - eps) / eps;
+    if (t > 30.0) { return m; }
+    return eps * (1.0 + log(max(exp(t) - 1.0, 1e-30)));
+}
+
+/**
+ * A body's mass as the fields set it, m(φ, χ) = floor(m_H(φ) + U(χ)): the Higgs's m_H (baseMass
+ * where it is off), and the dilaton's U where it couples (the dilaton and Coulomb on, a charge).
+ * Returns (m, σ, σ′, m_H′) and (U′, U″) for the charges and the step's rate: ∂m/∂φ = σ·m_H′,
+ * ∂m/∂χ = σ·U′.
+ */
+struct FieldMass { m: f32, sigma: f32, sigmaP: f32, dmH: f32, dU: f32, ddU: f32 };
+
+fn fieldMassOf(bm: f32, phi: f32, chi: f32, q: f32, higgsOn: bool, coupled: bool,
+               u: FieldUniforms) -> FieldMass {
+    var fm = FieldMass(bm, 1.0, 0.0, 0.0, 0.0, 0.0);
+    if (higgsOn) {
+        let h = higgsMassOf(bm, phi, u.higgsCoupling, u.higgsMassFloor);
+        fm.m = h.x;
+        fm.dmH = h.y;
+    }
+    if (coupled) {
+        let d = dilatonShift(q, chi, u.dilatonCoupling);
+        let f = massFloor(fm.m + d.x, DILATON_MASS_FLOOR * bm);
+        fm.m = f.x;
+        fm.sigma = f.y;
+        fm.sigmaP = f.z;
+        fm.dU = d.y;
+        fm.ddU = d.z;
+    }
+    return fm;
+}
+
 fn pqsWeights(x: f32, y: f32, invCellW: f32, invCellH: f32) -> PQSResult {
     var result: PQSResult;
 

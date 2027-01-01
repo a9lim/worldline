@@ -594,26 +594,58 @@ at 3.1%. With the Higgs as well, the same binary from the vacuum holds 0.084% of
 
 ## 8. The dilaton's action
 
-**Derived.** With −¼(1 + gχ)F², a charge sits in a medium of permittivity 1 + gχ, and its
-self-energy is κq²/(1 + gχ). With κ = 1, as the code's source g·q² implies, the body's energy
-gains U(χ) = q²[1/(1 + gχ) − 1], which is zero at χ = 0, so baseMass keeps its meaning. It is rest
-mass, so the body's mass becomes one function of both fields, m(φ, χ) = m_Higgs(φ) + U(χ), held at
-fixed p and J as the Higgs's already is. Its derivatives are everything else:
-- force: dp/dt = −U′(χ)∇χ/γ = +g q²∇χ/[(1 + gχ)²γ], toward larger χ;
-- source: χ̈ = ∇²χ − V′(χ) + Σ_a g q_a²/[(1 + gχ_a)²γ_a] δ(x − x_a);
-- energy: γ_a m_a(φ_a, χ_a). U at rest, to first order, is the ledger's present −g q²χ.
+**Derived, and adopted (a9, 2026-12-31: the exponential form).** With −¼ε(χ)F², a charge sits in
+a medium of permittivity ε, and its self-energy is κq²/ε. The linear ε = 1 + gχ of the first
+draft turns negative at χ = −1/g, which needed the clamp |χ| ≤ 2; the exponential ε = e^{gχ} is
+positive at every χ, so the clamp goes. With κ = 1, the scale the old source g·q² implied, the
+body's energy gains U(χ) = q²(e^{−gχ} − 1), zero at χ = 0, so baseMass keeps its meaning, and to
+first order the old linear −g q²χ. It is rest mass, so the body's mass becomes one function of both
+fields, m(φ, χ) = m_H(φ) + U(χ), held at fixed p and J as the Higgs's already is, and its
+derivatives are everything else:
+- force: −∂m/∂χ·∂E/∂m ∇χ = g q²e^{−gχ}·∂E/∂m ∇χ, toward larger χ, matter and antimatter alike;
+- source: χ̈ = ∇²χ − V′(χ) − Σ_a ∂m_a/∂χ·∂E/∂m_a δ(x − x_a), so a charge raises χ about itself;
+- energy: the ledger's m(φ, χ) − baseMass, the fields' share of the masses.
 
-Keeping the inertial mass fixed while the force carries 1/γ leaks energy, at O(v²) and at O(U/m),
-so the mass has to move with χ (Gemini, checked in one dimension). The code is the linear order
-without the 1/γ's, which is the consistent alternative: L = −m√(1 − v²) − U(χ), with fixed mass
-and E = γm + U, at the cost of the coupling's boost covariance. Under the proper-time form,
-m + U ≤ 0 is possible only when the self-energy rivals the mass, 0.091q² ≥ m at χ = 2. The clamp
-|χ| ≤ 2 keeps 1 + gχ ≥ 0.9, and a lepton (q = 0.1, m = 0.01) is far from that, but a strongly
-super-extremal body isn't, so the mass function needs a floor like the Higgs's.
+∂E/∂m is the Higgs's (§5): the body's own slope at fixed momentum and spin (its lapse under
+Relativity) and the pairs' Σ∂V/∂m, so under Relativity the 1/γ comes with it. Keeping the inertial
+mass fixed while the force carries 1/γ leaks energy at O(v²) and at O(U/m) (Gemini, checked in one
+dimension), which is why the mass has to move with χ.
 
-**Left out by decision.** The same coupling scales Coulomb between charges by 1/(1 + gχ̄). a9
-ruled the pair coupling out (2026-12-30), so it is a cross term for the info tip to name. Under
-Relativity it would need Liénard–Wiechert in a medium.
+**The floor.** U is bounded below by −q², so at large χ a body with q² ≳ m would be driven through
+zero. The mass is floored smoothly, m = ε[1 + ln(1 + e^{(x − ε)/ε})] of the unfloored
+x = m_H + U, ε = 0.01·baseMass: never below ε, and from x by ε·e^{−(x − ε)/ε}, nothing in f32 near
+the vacuum. Its slope σ = dm/dx multiplies both fields' charges, and both sources read σ·∂E/∂m
+from the force pass, each with its own field's m_H′ or U′ at the field as it stands. A lepton
+(q = 0.1, m = 0.01) never reaches it; a strongly super-extremal body can.
+
+**As built.** `field-common.wgsl` `fieldMassOf` is the function, used by the force pass
+(`applyFieldForces`, both fields in one), the mass pass (`fieldMass`) and, through m′, the sources
+(`field-deposit.wgsl`), which sit at the drift's midpoint and are deposited twice a field step, as
+the Higgs's are; the dilaton's source carries e^{4Φ} alone, like the Higgs's, in place of the
+proper-time e^{5Φ}. An event that changes a body's charge (a merge, capture, discharge, a pion
+or lepton, an absorbed quantum) sets FLAG_REBASE under the dilaton, so the mass pass keeps the
+event's mass and takes baseMass from the fields, inverting the floor first. Building it turned
+up a wiring fault: the pairs' ∂V/∂m (contact through h, Darwin's energy through v under
+Relativity) was computed only under the Higgs, so a field that moves the masses without it got
+half its charge. The pair passes now split that flag from the one for Yukawa's μ, which follows
+the mass only under the Higgs.
+
+**Checked** on the oracle page at g = 1 (the sim's is 0.05, whose swing sits near f32's floor):
+- uniform fields set each mass to the function within 0.02%, the floored one included;
+- the closure, as a fraction of what the fields moved: an orbit 0.016%; a pair through contact
+  0.44% at 8 substeps a grid unit, 0.14% at 16 and 0.048% at 32; six charged, spinning bodies with
+  the Higgs 0.31%; two like charges moving together at 0.5c under Relativity 0.31%, against the
+  delayed fields' own 6·10⁻⁴ with the dilaton off.
+Charges in relative motion under Relativity are no probe: a tight dipole's delayed field carries
+its radiation reaction with Radiation off, about the Larmor power's 0.005 over the run, unbooked,
+and it grows as the dilaton lightens and tightens the orbit; a crowd at 0.5c drifts 0.08 with the
+dilaton off.
+
+**Left out by decision.** The same coupling scales Coulomb between charges by e^{−gχ̄}. a9 ruled
+the pair coupling out (2026-12-30), so it is a cross term for the info tip to name. Under
+Relativity it would need Liénard–Wiechert in a medium. Yukawa's μ = μ₀√(m/baseMass) under the
+Higgs reads the whole mass, so with the dilaton it includes the charge's field energy, an
+underived combination.
 
 ## 9. Yukawa's Hamiltonian under Relativity
 

@@ -373,6 +373,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     keep.baseMass = M * keep.baseMass / max(keep.mass, EPSILON);
     keep.mass = M;
     keep.charge = cQ;
+    // Under the dilaton the charge is in the mass: the mass pass keeps M and takes baseMass from
+    // the fields (field-forces.wgsl fieldMass)
+    if ((uniforms.toggles0 & DILATON_BIT) != 0u) { keep.flags |= FLAG_REBASE; }
     keep.velWX = cP.x / M;
     keep.velWY = cP.y / M;
     keep.angW = newAngW;

@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 297;
+const SHADER_VERSION = 300;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -998,8 +998,8 @@ export async function createFieldDepositPipelines(device, wgslConstants = '') {
     const bindGroupLayouts = [group0Layout, group1Layout];
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts });
 
-    // Superradiance reads dilatonSq (group 2) for stimulated amplification (φ²), the Higgs's
-    // source each body's ∂E/∂m (allForces torques.y), the drift's velocity and the field
+    // Superradiance reads dilatonSq (group 2) for stimulated amplification (χ²), the fields'
+    // sources each body's σ∂E/∂m (allForces torques.y), the drift's velocity and the field
     const group2Layout = device.createBindGroupLayout({
         label: 'fieldDeposit_group2',
         entries: [
@@ -1011,7 +1011,7 @@ export async function createFieldDepositPipelines(device, wgslConstants = '') {
     });
     const srLayout = device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout, group2Layout] });
 
-    const baseEntryPoints = ['depositDilatonSource', 'depositMass', 'finalizeDeposit', 'finalizeDepositAdd'];
+    const baseEntryPoints = ['depositMass', 'finalizeDeposit', 'finalizeDepositAdd'];
     const pipelines = {};
     for (const entry of baseEntryPoints) {
         pipelines[entry] = device.createComputePipeline({
@@ -1019,7 +1019,7 @@ export async function createFieldDepositPipelines(device, wgslConstants = '') {
             compute: { module, entryPoint: entry },
         });
     }
-    for (const entry of ['depositHiggsSource', 'depositSuperradiance']) {
+    for (const entry of ['depositHiggsSource', 'depositDilatonSource', 'depositSuperradiance']) {
         pipelines[entry] = device.createComputePipeline({
             label: entry, layout: srLayout,
             compute: { module, entryPoint: entry },
@@ -1040,26 +1040,19 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
     const code = fieldCommonWGSL + '\n' + evolveWGSL;
     const module = device.createShaderModule({ label: 'fieldEvolve', code });
 
-    // Kicks and drift: metricPhi is read-only in practice; fieldGradX/Y are read_write only
-    // for computeGridGradients, which gets its own layout.
-    const entries = (gradAccess) => [
+    // Kicks and drift: metricPhi is read-only in practice
+    const entries = [
         { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // field
         { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // fieldDot
         { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // otherField (portal coupling)
         { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // source (rw for encoder compat)
         { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // metricPhi (rw for encoder compat)
-        { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradX
-        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: gradAccess } },  // fieldGradY
         { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
         { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },  // fieldDotPrev
     ];
-    const evolveGroup0Layout = device.createBindGroupLayout({ label: 'fieldEvolve_group0', entries: entries('storage') });
+    const evolveGroup0Layout = device.createBindGroupLayout({ label: 'fieldEvolve_group0', entries });
     const evolveBindGroupLayouts = [evolveGroup0Layout];
     const evolvePipelineLayout = device.createPipelineLayout({ bindGroupLayouts: evolveBindGroupLayouts });
-
-    const gradGroup0Layout = device.createBindGroupLayout({ label: 'fieldGrad_group0', entries: entries('storage') });
-    const gradBindGroupLayouts = [gradGroup0Layout];
-    const gradPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: gradBindGroupLayouts });
 
     const evolveEntries = ['higgsHalfKick', 'dilatonHalfKick', 'fieldDrift', 'hubbleFriction', 'higgsLangevin'];
     const pipelines = {};
@@ -1070,22 +1063,17 @@ export async function createFieldEvolvePipelines(device, wgslConstants = '') {
         });
     }
 
-    pipelines.computeGridGradients = device.createComputePipeline({
-        label: 'computeGridGradients', layout: gradPipelineLayout,
-        compute: { module, entryPoint: 'computeGridGradients' },
-    });
-
-    return { ...pipelines, evolveBindGroupLayouts, gradBindGroupLayouts };
+    return { ...pipelines, evolveBindGroupLayouts };
 }
 
 /**
  * Create field force application pipelines (Phase 5: field → particle forces).
  * Bind groups:
  *   Group 0: particleState (rw) + potentials (rw) = 2
- *   Group 1: the Higgs field, the dilaton field and its gradients (4 ro)
+ *   Group 1: the Higgs field, the dilaton field, the Higgs's φ̇ = 3
  *   Group 2: allForces (rw) + dilatonSq (rw) + stepRate (rw) = 3
  *   Group 3: fieldUniforms = uniform
- *   Total: 10 storage buffers per stage, the limit
+ *   Total: 8 storage buffers per stage
  */
 export async function createFieldForcesPipelines(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
@@ -1108,7 +1096,7 @@ export async function createFieldForcesPipelines(device, wgslConstants = '') {
 
     const bindGroupLayouts = [
         storage(2, 'fieldForces_group0'),   // particleState, potentials
-        storage(5, 'fieldForces_group1'),   // higgsField, dilatonField, dilatonGradX, dilatonGradY, higgsFieldDot
+        storage(3, 'fieldForces_group1'),   // higgsField, dilatonField, higgsFieldDot
         storage(3, 'fieldForces_group2'),   // allForces, dilatonSq, stepRate
         group3Layout,
     ];
@@ -1117,11 +1105,10 @@ export async function createFieldForcesPipelines(device, wgslConstants = '') {
     const make = (entryPoint) => device.createComputePipeline({
         label: entryPoint, layout: pipelineLayout, compute: { module, entryPoint },
     });
-    const applyHiggsForces = make('applyHiggsForces');
-    const applyDilatonForces = make('applyDilatonForces');
-    const higgsMass = make('higgsMass');
+    const applyFieldForces = make('applyFieldForces');
+    const fieldMass = make('fieldMass');
 
-    return { applyHiggsForces, applyDilatonForces, higgsMass, bindGroupLayouts };
+    return { applyFieldForces, fieldMass, bindGroupLayouts };
 }
 
 /**

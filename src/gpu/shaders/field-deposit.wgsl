@@ -14,9 +14,9 @@
 @group(1) @binding(2) var<uniform> uniforms: FieldUniforms;
 
 @group(2) @binding(0) var<storage, read> dilatonSq: array<f32>;  // χ² at a hole (set by field-forces)
-@group(2) @binding(1) var<storage, read> allForces: array<AllForces>;  // torques.y: the Higgs's ∂E/∂m
+@group(2) @binding(1) var<storage, read> allForces: array<AllForces>;  // torques.y: σ∂E/∂m (field-forces.wgsl)
 @group(2) @binding(2) var<storage, read> derived: array<ParticleDerived>;  // the drift's velocity
-@group(2) @binding(3) var<storage, read> ownField: array<f32>;         // the Higgs as it stands
+@group(2) @binding(3) var<storage, read> ownField: array<f32>;         // this field as it stands
 
 // Fixed-point scale: 2^20 ≈ 1M. Gives ~6 decimal digits of precision.
 // Max representable value: 2^31 / 2^20 ≈ 2048 — well above any deposit sum.
@@ -98,9 +98,9 @@ fn pqsEnergyCoeffs(pqs: PQSResult, cellArea: f32, bcMode: u32, topoMode: u32) ->
 }
 
 // ─── Higgs Source Deposit ───
-// −c per body, c = m′(φ)·∂E/∂m, the Higgs charge: the field equation's
+// −c per body, c = ∂m/∂φ·∂E/∂m = m_H′(φ)·σ∂E/∂m, the Higgs charge: the field equation's
 // φ̈ = ∇²φ − V′(φ) − Σ c δ(x − x_a), from the same m(φ) as the force, so a body lowers |φ| about
-// itself and is drawn to lower |φ|. ∂E/∂m is applyHiggsForces's (field-forces.wgsl, in torques.y);
+// itself and is drawn to lower |φ|. σ∂E/∂m is applyFieldForces's (field-forces.wgsl, in torques.y);
 // m′ is read here from the field as it stands, since the field step deposits twice, before its
 // first half-kick and after its drift, and near φ = 0, where m′ turns over, a source frozen at the
 // step's start made a heavy body's own dip ring up without limit. The metric's e^{5Φ} is applied
@@ -139,31 +139,40 @@ fn depositHiggsSource(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // ─── Dilaton Source Deposit ───
-// Deposits g*q² when Coulomb is on: a charge's Coulomb self-energy, which the dilaton's χF²
-// coupling sees.
+// −c per charged body, c = ∂m/∂χ·∂E/∂m = U′(χ)·σ∂E/∂m, the dilaton charge: the field equation's
+// χ̈ = ∇²χ − V′(χ) − Σ c δ(x − x_a), from the same m(φ, χ) as the force (field-forces.wgsl). U′ is
+// negative, so a charge raises χ about itself and is drawn to larger χ, where its field's energy
+// is least. σ∂E/∂m is applyFieldForces's (in torques.y); U′ is read here at the field as it
+// stands, and the source sits at the drift's midpoint and is deposited twice, as the Higgs's is.
 @compute @workgroup_size(256)
 fn depositDilatonSource(@builtin(global_invocation_id) gid: vec3<u32>) {
     let pid = gid.x;
     if (pid >= uniforms.particleCount) { return; }
 
     let p = particles[pid];
-    let flag = p.flags;
-    if ((flag & 1u) == 0u) { return; }
+    if ((p.flags & 1u) == 0u) { return; }
+    if (p.baseMass < EPSILON || p.charge == 0.0 || uniforms.coulombEnabled == 0u) { return; }
+    let slope = allForces[pid].torques.y;
+    if (slope == 0.0) { return; }
 
     let cellW = uniforms.domainW / f32(GRID);
     let cellH = uniforms.domainH / f32(GRID);
     if (cellW < EPSILON || cellH < EPSILON) { return; }
 
-    let g = uniforms.dilatonCoupling;
-    var value: f32 = 0.0;
-    if (uniforms.coulombEnabled != 0u) {
-        let qSq = p.charge * p.charge;
-        if (qSq > EPSILON) { value += g * qSq; }
+    let d = derived[pid];
+    let x = vec2(p.posX, p.posY) - vec2(d.velX, d.velY) * (0.5 * uniforms.dt);
+    let pqs = pqsWeights(x.x, x.y, 1.0 / cellW, 1.0 / cellH);
+    var chi = 0.0;
+    for (var jy = 0u; jy < 4u; jy++) {
+        for (var jx = 0u; jx < 4u; jx++) {
+            let idx = nbIndex(pqs.ix + i32(jx) - 1, pqs.iy + i32(jy) - 1, uniforms.boundaryMode, uniforms.topologyMode);
+            let v = select(0.0, ownField[max(idx, 0)], idx >= 0);
+            chi += v * pqs.wx[jx] * pqs.wy[jy];
+        }
     }
-    if (value < EPSILON) { return; }
-
-    let pqs = pqsWeights(p.posX, p.posY, 1.0 / cellW, 1.0 / cellH);
-    atomicDeposit(pqs, value, uniforms.boundaryMode, uniforms.topologyMode);
+    let c = dilatonShift(p.charge, chi, uniforms.dilatonCoupling).y * slope;
+    if (c != c || c == 0.0) { return; }
+    atomicDeposit(pqs, -c, uniforms.boundaryMode, uniforms.topologyMode);
 }
 
 // ─── Particle Mass Deposit (grid gravity source) ───

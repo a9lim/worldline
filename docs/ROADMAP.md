@@ -264,7 +264,12 @@ apart compared event by event, went the same day, a9 finding it unnecessary.
           with gravity is second order, a test body advances −16.6° an orbit, and the tree is
           within 0.5% of pairwise. It costs 8–20% of a substep at 1800 bodies. Still open: merges
           and capture pricing the Yukawa binding, the dressing and the clouds.
-   7. **The dilaton's action.** Its clamp, deposit and viscosity are the Higgs's before part 6.
+   7. **The dilaton's action.** Landed 2026-12-31 on the exponential coupling −¼e^{gχ}F² (a9's
+      choice): a charge's field energy q²(e^{−gχ} − 1) joins the Higgs's mass function, floored
+      at 0.01·baseMass, and force, source and mass are its derivatives, as part 6's are; the clamp
+      and the gradient grids went, and a charge-changing event rebases baseMass. It turned up the
+      pairs' ∂V/∂m gated on the Higgs alone. Oracles: the mass in uniform fields to 0.02%, and the
+      closure within 0.5% of the swing with contact, the Higgs and Relativity (DERIVATIONS §8).
    8. **Holes:** capture at the photon sphere under part 4's resummed Lagrangian (DERIVATIONS §4),
       with energy closed at capture once (Paczyński–Wiita already went with part 4), which can
       reuse the floor's global closure (`capture.wgsl`).

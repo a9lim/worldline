@@ -126,7 +126,7 @@ const UI_STRINGS = {
     'info.yukawa.title': 'Yukawa',
     'info.yukawa.body': 'Screened $e^{-\\mu r}/r$ potential — gravity-like at short range, vanishes exponentially beyond $1/\\mu$. Models massive-mediator forces.',
     'info.dilaton.title': 'Dilaton field',
-    'info.dilaton.body': 'A scalar that sets the electromagnetic coupling where it stands: $\\mathcal{L} = -\\tfrac14(1+g\\chi)F^2$, with $V=\\frac{1}{2}m_\\chi^2 \\chi^2$. Charges source it and are pushed along its gradient. Spinning BHs amplify it via superradiance when $\\Omega_H > m_\\chi$. Requires Coulomb (the coupling) or Black Hole (superradiance).',
+    'info.dilaton.body': 'A scalar that sets the electromagnetic coupling where it stands: $\\mathcal{L} = -\\tfrac14 e^{g\\chi}F^2$, with $V=\\frac{1}{2}m_\\chi^2 \\chi^2$. A charge\'s field energy is part of its mass, which becomes $m + q^2(e^{-g\\chi} - 1)$: charges raise $\\chi$ around themselves and are drawn toward larger $\\chi$, matter and antimatter alike. The forces between charges don\'t feel $\\chi$. Spinning BHs amplify it via superradiance when $\\Omega_H > m_\\chi$. Requires Coulomb (the coupling) or Black Hole (superradiance).',
     'info.expansion.title': 'Expansion',
     'info.expansion.body': 'The periodic domain (a torus) expands as a slice of an FRW universe: bodies at rest keep their comoving places, peculiar momenta and photon energies fall as $1/a$, fields feel Hubble friction, and bound systems keep their size. Choose the history, or let the contents set $H$.',
     'info.higgs.title': 'Higgs field',

@@ -47,6 +47,6 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     af.f0.x += force.x;
     af.f0.y += force.y;
     af.totalForce += force;
-    if (uniforms.higgsEnabled != 0u) { af.torques.y += acc.x; }
+    if (uniforms.higgsEnabled != 0u || uniforms.dilatonEnabled != 0u) { af.torques.y += acc.x; }
     allForces[idx] = af;
 }

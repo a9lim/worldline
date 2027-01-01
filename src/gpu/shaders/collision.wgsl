@@ -266,6 +266,9 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
                 cap.baseMass = newMass * cap.baseMass / max(cap.mass, EPSILON);
                 cap.mass = newMass;
                 cap.charge += vic.charge;
+                // Under the dilaton the charge is in the mass (q²(e^{−gχ} − 1)): the mass pass keeps
+                // this mass and takes baseMass from the fields (field-forces.wgsl fieldMass)
+                if ((uniforms.toggles0 & DILATON_BIT) != 0u) { cap.flags |= FLAG_REBASE; }
                 cap.velWX = newWx;
                 cap.velWY = newWy;
                 cap.angW = newAngW;
@@ -399,8 +402,9 @@ fn resolveCollisions(@builtin(global_invocation_id) gid: vec3<u32>) {
         newPs.charge = ps1.charge + ps2.charge;
         newPs.angW = newAngW;
         // Under the Higgs the merged body sits at the centre of mass, where its mass ratio m/baseMass
-        // is φ's there: until the next mass pass sets it (FLAG_REBASE), the parents' mean ratio
-        let higgsOn = (uniforms.toggles0 & HIGGS_BIT) != 0u;
+        // is φ's there: until the next mass pass sets it (FLAG_REBASE), the parents' mean ratio.
+        // Under the dilaton its baseMass waits on the pass the same way
+        let higgsOn = (uniforms.toggles0 & (HIGGS_BIT | DILATON_BIT)) != 0u;
         newPs.baseMass = ps1.baseMass + ps2.baseMass;
         if (higgsOn) { newPs.baseMass = totalMass * newPs.baseMass / max(ps1.mass + ps2.mass, EPSILON); }
         // Preserve antimatter flag from p1 unless BH mode (no hair). The kept slot's world line

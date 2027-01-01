@@ -293,9 +293,16 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   the body, while its mass still follows φ (Known faults). The Higgs field has no clamp; its
   quartic holds it. The thermal deposit (bodies heating the field toward its symmetric phase)
   went, having no action.
-- **The dilaton** is sourced by g·q² and pushes with g·q²∇χ, matter and antimatter alike; its
-  Peccei–Quinn channel (±g·m, through Yukawa) went with the axion's name (2026-12-30). It no longer
-  scales the pair laws: that coupling ran opposite to its Lagrangian.
+- **The dilaton** couples as −¼e^{gχ}F², so a charge's field energy, part of its rest mass, is
+  q²e^{−gχ}, and the mass becomes one function of both fields, m(φ, χ) = m_H(φ) + q²(e^{−gχ} − 1),
+  floored smoothly at 0.01·baseMass for a body whose q² rivals its mass (DERIVATIONS §8). As the
+  Higgs's, the force −∂m/∂χ·∂E/∂m ∇χ, the source and the mass at fixed p and J are its
+  derivatives: a charge raises χ about itself and is drawn toward larger χ, matter and
+  antimatter alike, and the ledger books m − baseMass for both fields. An event that changes a
+  charge keeps its mass and rebases baseMass on the fields. Its Peccei–Quinn channel (±g·m, through
+  Yukawa) went with the axion's name (2026-12-30), and it doesn't scale the forces between charges
+  (a9's decision; the tip names it). Yukawa's μ under the Higgs follows m/baseMass, which with the
+  dilaton includes the charge's field energy, an underived combination.
 - **In gravity** (DERIVATIONS §7) a cell's energy is h = ½e^{4Φ}π² + ½|∇φ|² + e^{−2Φ}V,
   π = e^{−4Φ}φ̇, in ds² = −e^{2Φ}dt² + e^{−2Φ}d𝐱², Φ the bodies' rest mass convolved with the sheet
   kernel −1/√(r² + ℓ²), less its mean (the torus has no potential for a mean density). Both
@@ -305,7 +312,7 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   - the bodies feel −m∇Φ_F through the deposit stencil's derivative, Φ_F = G * σ with
     σ = 2e^{−4Φ}φ̇² − 2e^{−2Φ}V, the fields' active mass (ρ + 3p): a wall's is −ρ, so walls push
     bodies away while the Higgs draws them in, and the vacuum's is zero;
-  - Φ_F at a body joins the Higgs's ∂E/∂m, and the ledger books Σh·dA.
+  - Φ_F at a body joins the fields' ∂E/∂m, and the ledger books Σh·dA.
   The grid is solved at the end of the substep, after the Higgs sets the masses. The field doesn't
   gravitate on itself (Known faults).
 - The field energy sums ½(Δφ)²/h² over cell edges, so its derivative is the evolution's 5-point
@@ -315,8 +322,6 @@ Each law as it runs, the approximation it makes and why, and where the model is 
   viscosity that damps modes near the grid scale is part of the damping and goes off with it:
   left on, it bled a body's dip at rest. Every open boundary reflects, and damping singles out
   the grid frame.
-- The dilaton is clamped to |χ| ≤ 2 (`SCALAR_FIELD_MAX`), and its source and force aren't yet
-  one action's (part 7).
 
 ## Expansion
 

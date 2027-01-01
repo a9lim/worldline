@@ -364,15 +364,15 @@ export const REFERENCE_STRINGS = {
 
 <h3>Coupling to electromagnetism</h3>
 <p>The field multiplies the electromagnetic Lagrangian:</p>
-<p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\bigl(1 + g\\,\\chi\\bigr)\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
-<p>Rescaled to a canonical field, a charge $e$ couples as $e/\\sqrt{1 + g\\chi}$, so the fine-structure constant depends on position and weakens where $\\chi$ is large:</p>
-<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\frac{\\alpha}{1 + g\\,\\chi(\\mathbf{x})}$$</p>
-<p>In nature every electromagnetic force would then depend on where it acts. Worldline doesn't yet scale the forces between charges (an earlier scaling ran opposite to this Lagrangian); the field acts on each charge through the charge's own self-energy, below.</p>
+<p>$$\\mathcal{L}_{\\text{int}} = -\\tfrac{1}{4}\\,e^{g\\chi}\\,F_{\\mu\\nu}F^{\\mu\\nu}$$</p>
+<p>Rescaled to a canonical field, a charge $e$ couples as $e\\,e^{-g\\chi/2}$, so the fine-structure constant depends on position and weakens where $\\chi$ is large:</p>
+<p>$$\\alpha_{\\text{eff}}(\\mathbf{x}) = \\alpha\\,e^{-g\\chi(\\mathbf{x})}$$</p>
+<p>The exponential keeps the coupling positive at every $\\chi$. In nature every electromagnetic force would then depend on where it acts; Worldline leaves the forces between charges as they are, and the field acts on each charge through the energy of the charge's own field.</p>
 
-<h3>Source and gradient force</h3>
-<p>From the $\\chi F^2$ vertex the field is sourced by the local electromagnetic energy. For point charges the dominant part is the Coulomb self-energy ($\\propto q^2$), which bodies deposit by PQS (cubic B-spline) interpolation. The same self-energy, lower where the coupling is weaker, gives the gradient force toward larger $\\chi$:</p>
-<p>$$\\text{source} = g\\,q^2, \\qquad \\mathbf{F} = +g\\,q^2\\,\\nabla \\chi$$</p>
-<p>The coupling $g = 0.05$ offsets the field's quality factor ($Q = 1/g = 20$). Matter and antimatter couple alike, since $q^2$ doesn't see the sign. Apart from a spinning black hole (below), a neutral body neither sources the field nor feels it.</p>
+<h3>A charge's mass</h3>
+<p>A charge's field holds energy, and in a medium where the coupling is weaker it holds less. That energy is part of the body's rest mass, so the mass becomes a function of the field where the body stands:</p>
+<p>$$m(\\chi) = m_0 + q^2\\bigl(e^{-g\\chi} - 1\\bigr)$$</p>
+<p>with the Higgs's share in $m_0$ when it is on, and a smooth floor at a hundredth of the body's base mass for a charge whose $q^2$ rivals its mass. The force, the source and the mass are all derivatives of that one function: a body is drawn toward larger $\\chi$, where its mass is least, with the force $-\\partial m/\\partial\\chi\\,\\nabla\\chi$ times how the body's energy changes with its mass; it raises $\\chi$ around itself by the same amount; and its mass follows $\\chi$ at fixed momentum. So the bodies and the field keep one energy, and the ledger books the field's share of the masses. Matter and antimatter couple alike, since $q^2$ doesn't see the sign. Apart from a spinning black hole (below), a neutral body neither sources the field nor feels it. The coupling $g = 0.05$ offsets the field's quality factor ($Q = 1/g = 20$).</p>
 
 <h3>Superradiance</h3>
 <p>A spinning black hole whose horizon turns faster than the field oscillates, $\\Omega_H > m_\\chi$, amplifies the field around it and spins down. The rate grows with the local amplitude, so an existing excitation is amplified faster.</p>

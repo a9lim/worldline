@@ -132,7 +132,6 @@ export const YUKAWA_COUPLING = 1;            // g, Yukawa's coupling (fixed): Y 
 export const DEFAULT_PION_MASS = 0.15;       // mediator mass (inverse range), ~m_π/m_N
 
 // ── Scalar Fields (Higgs & Dilaton) ──
-export const SCALAR_FIELD_MAX = 2;           // the dilaton's value clamp (the Higgs is held by its quartic)
 export const FIELD_EXCITATION_SIGMA = 2;     // Gaussian width in grid cells (merge wave packets)
 
 export const DEFAULT_HIGGS_MASS = 0.50;      // m_H (oscillation frequency), ~m_H/v_EW
@@ -141,7 +140,8 @@ export const HIGGS_MASS_FLOOR = 0.05;        // f: |φ|'s rounded tip, so m ≈ 
 export const METRIC_PHI_CLAMP = 8;           // NaN guard on the GPU metric potential; e^{±2Φ} stays finite in f32
 
 export const DEFAULT_DILATON_MASS = 0.05;      // m_χ (oscillation frequency)
-export const DILATON_COUPLING = 0.05;          // g in L = -(1+g·a)F²/4
+export const DILATON_COUPLING = 0.05;          // g in L = −¼e^{gχ}F²: a body's mass gains q²(e^{−gχ} − 1) (field-common.wgsl dilatonShift)
+export const DILATON_MASS_FLOOR = 0.01;       // ε/baseMass of the mass's floor where the dilaton couples (field-common.wgsl massFloor)
 export const HIGGS_DILATON_COUPLING = 0.01;    // λ in V_portal = ½λφ²a² (Higgs portal)
 
 // ── Emission ──

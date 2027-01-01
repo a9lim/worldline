@@ -407,8 +407,6 @@ export function createFieldBuffers(device, label, maxParticles) {
         // not from the buffer the kick is rewriting
         fieldDotPrev:  device.createBuffer({ label: `${label}-fieldDotPrev`,  size: gridBytes, usage }),
         source:        device.createBuffer({ label: `${label}-source`,        size: gridBytes, usage }),
-        gradX:         device.createBuffer({ label: `${label}-gradX`,         size: gridBytes, usage }),
-        gradY:         device.createBuffer({ label: `${label}-gradY`,         size: gridBytes, usage }),
         // Thermal grid (Higgs only, but allocated for both to keep layout uniform)
     };
 }

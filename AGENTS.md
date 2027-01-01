@@ -151,20 +151,24 @@ tools/                   benchmarks, screenshots, colour-vision checks
   and range, from one action), and the quadrupole sink and the bodies' pull from quanta are off,
   until each has an action (`docs/MODEL.md`): a wiring fix that switches on a defective coupling
   makes things worse.
-- **The Higgs's charge is m′(φ)·∂E/∂m** (`field-forces.wgsl`), so every term of the energy that
-  depends on a body's mass enters it: the body's own in `bodyMassSlope` (under Relativity
-  1 + F·∂H/∂M + F(W)·∂H/∂M^g + G·∂H/∂ν, which the potentials' passes sum into `massSlope`: its h,
-  its pairs' factor M and velocity channel, the wells' own factor, the clouds' terms, and the
-  others' Φ through ζ), each
-  pair's ∂V/∂m in the pair pass's `torques.y` (`pair-force` and `forces-tree` alike, the contact
-  terms through the kernel's h included; under Relativity the support terms, Yukawa's, the
-  clouds' and the charges'), the two together `src/near.js`'s `massSlopes` term for term, and
-  field gravity's Φ_F at the body, which `field-particle-grav.wgsl` adds to `torques.y` before the
-  Higgs's pass. A mass-dependent term left out there lets the field move that energy with nothing
-  to pay, which the closure oracle shows as a drift.
+- **Both fields act through one mass**, m(φ, χ) = floor(m_H(φ) + q²(e^{−gχ} − 1))
+  (`field-common.wgsl` `fieldMassOf`), and their charges are ∂m/∂φ·∂E/∂m and ∂m/∂χ·∂E/∂m
+  (`field-forces.wgsl`), so every term of the energy that depends on a body's mass enters them:
+  the body's own in `bodyMassSlope` (under Relativity 1 + F·∂H/∂M + F(W)·∂H/∂M^g + G·∂H/∂ν, which
+  the potentials' passes sum into `massSlope`: its h, its pairs' factor M and velocity channel, the
+  wells' own factor, the clouds' terms, and the others' Φ through ζ), each pair's ∂V/∂m in the pair
+  pass's `torques.y` (`pair-force` and `forces-tree` alike, whenever either field is on, the
+  `massOn` law; μ's share only under the Higgs, `muOn`; the contact terms through the kernel's h
+  included; under Relativity the support terms, Yukawa's, the clouds' and the charges'), the two
+  together `src/near.js`'s `massSlopes` term for term, and field gravity's Φ_F at the body, which
+  `field-particle-grav.wgsl` adds to `torques.y` before the fields' pass. A mass-dependent term
+  left out there lets the field move that energy with nothing to pay, which the closure oracles
+  show as a drift (the pairs' terms, gated on the Higgs alone, gave the dilaton half its charge
+  until part 7). Under the dilaton an event that changes a charge sets `FLAG_REBASE`, so the mass
+  pass keeps the event's mass and takes baseMass from the fields.
 - **Field gravity is one energy's** (`field-gravity.wgsl`): the fields' h in the bodies' metric Φ,
   so the bodies' pull (σ = ∂h/∂Φ, convolved) and the field's metric are its two derivatives, and
-  the ledger books h. The grid is solved at the end of the substep, after the Higgs's mass pass:
+  the ledger books h. The grid is solved at the end of the substep, after the fields' mass pass:
   solved earlier, Φ lags the masses and the ledger books the field against the wrong Φ. When Φ
   changes, φ̇ is carried at fixed π (`rescaleFieldDot`); a pass that writes the metric without it
   makes the field's kinetic energy from nothing. Ĝ drops k = 0 on every domain.

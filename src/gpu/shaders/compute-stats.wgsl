@@ -21,7 +21,7 @@
 //
 // Partials, f32 words from each base for workgroup g:
 //   STATS_LEDGER_PART + 8g: photon E, px, py; pion and lepton E, px, py; pending radiation
-//   STATS_BODY_PART + 16g:  linearKE, spinKE, px, py; M, Σmx, Σmy, spin L; higgsPfi, dilatonPfi,
+//   STATS_BODY_PART + 16g:  linearKE, spinKE, px, py; M, Σmx, Σmy, spin L; fieldsPfi, (0),
 //                           orbital L about the workgroup's centre of mass, reference mass;
 //                           reference index (f32, −1 for none)
 //   STATS_PE_PART + 8g:     pe, peScale, darwinE, darwinPx, darwinPy
@@ -76,7 +76,7 @@ struct StatsUniforms {
 // [12] darwinFieldPx [13] darwinFieldPy [14] higgsFieldE [15] dilatonFieldE
 //      (pe holds the pairs' velocity energies too: gravity's, Yukawa's; gravity's
 //       momentum is in [2-3], w being canonical under Relativity)
-// [16] higgsPfiE     [17] dilatonPfiE    [18] fieldMomX    [19] fieldMomY
+// [16] fieldsPfiE (both fields' share of the masses)  [17] 0   [18] fieldMomX    [19] fieldMomY
 // [20-25] pools of quanta (quanta-ledger.wgsl): photon E, px, py; pion and lepton E, px, py
 // [26] peScale = dE/d(ln a) of [10] and [11] for a uniform stretch (expansion's ledger)
 // [27] radiation lost by bodies but not yet emitted (quanta-ledger.wgsl)
@@ -126,54 +126,12 @@ fn reduceHeaviest(lid: u32, v: vec2<f32>, size: u32) -> vec2<f32> {
     return best;
 }
 
-// Particle-field interaction energy of one body: the Higgs's, in its mass; the dilaton's, at the
-// field PQS-interpolated to the body
-fn particleFieldEnergy(p: ParticleState, FGRID: u32, higgsOn: bool, dilatonOn: bool,
-                       coulOn: bool) -> vec2<f32> {
-    var e = vec2(0.0);
-    // The Higgs's share sits in the mass, m(φ) − baseMass (field-forces.wgsl keeps m = m(φ) at
-    // the body after each substep), so the kinetic terms at m and this sum to γm(φ) − baseMass
-    if (higgsOn) { e.x = p.mass - p.baseMass; }
-    if (!(dilatonOn && coulOn)) { return e; }
-
-    let cellW = params.domainW / f32(FGRID);
-    let cellH = params.domainH / f32(FGRID);
-    let invCellW = 1.0 / cellW;
-    let invCellH = 1.0 / cellH;
-    // PQS grid coords
-    let gx = p.posX * invCellW - 0.5;
-    let gy = p.posY * invCellH - 0.5;
-    let ix0 = i32(floor(gx));
-    let iy0 = i32(floor(gy));
-    let fx = gx - f32(ix0);
-    let fy = gy - f32(iy0);
-
-    // PQS (cubic B-spline) weights
-    var wx: array<f32, 4>;
-    var wy: array<f32, 4>;
-    let fx2 = fx * fx; let fx3 = fx2 * fx;
-    wx[0] = (1.0 - 3.0*fx + 3.0*fx2 - fx3) / 6.0;
-    wx[1] = (4.0 - 6.0*fx2 + 3.0*fx3) / 6.0;
-    wx[2] = (1.0 + 3.0*fx + 3.0*fx2 - 3.0*fx3) / 6.0;
-    wx[3] = fx3 / 6.0;
-    let fy2 = fy * fy; let fy3 = fy2 * fy;
-    wy[0] = (1.0 - 3.0*fy + 3.0*fy2 - fy3) / 6.0;
-    wy[1] = (4.0 - 6.0*fy2 + 3.0*fy3) / 6.0;
-    wy[2] = (1.0 + 3.0*fy + 3.0*fy2 - 3.0*fy3) / 6.0;
-    wy[3] = fy3 / 6.0;
-
-    var dilatonVal: f32 = 0.0;
-    for (var dy = 0; dy < 4; dy++) {
-        let ny = clamp(iy0 + dy - 1, 0, i32(FGRID) - 1);
-        let wwy = wy[dy];
-        for (var dx = 0; dx < 4; dx++) {
-            let nx = clamp(ix0 + dx - 1, 0, i32(FGRID) - 1);
-            dilatonVal += dilatonField[u32(ny) * FGRID + u32(nx)] * wx[dx] * wwy;
-        }
-    }
-    // Dilaton PFI: -g*q²*χ, the self-energy's shift
-    e.y = -DILATON_COUPLING * p.charge * p.charge * dilatonVal;
-    return e;
+// Particle-field interaction energy of one body: both fields' share sits in the mass,
+// m(φ, χ) − baseMass (field-forces.wgsl keeps m = m(φ, χ) at the body after each substep), so the
+// kinetic terms at m and this sum to γm(φ, χ) − baseMass
+fn particleFieldEnergy(p: ParticleState, higgsOn: bool, dilatonOn: bool, coulOn: bool) -> vec2<f32> {
+    if (higgsOn || (dilatonOn && coulOn && p.charge != 0.0)) { return vec2(p.mass - p.baseMass, 0.0); }
+    return vec2(0.0);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -239,7 +197,7 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
             mom = vec4(m, m * p.posX, m * p.posY, INERTIA_K * m * d.bodyRSq * p.angW);
             pos = vec2(p.posX, p.posY);
             if (pfiOn) {
-                pfi = particleFieldEnergy(p, FGRID, higgsOn, dilatonOn, toggle(COULOMB_BIT));
+                pfi = particleFieldEnergy(p, higgsOn, dilatonOn, toggle(COULOMB_BIT));
             }
             if (i32(i) != params.selectedIdx && m > 0.0) { best = vec2(m, f32(i)); }
         }

@@ -37,7 +37,7 @@ import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
     GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
-    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR,
+    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, DILATON_COUPLING, DILATON_MASS_FLOOR,
 } from './src/config.js';
 import { WL_STRIDE, NEAR_LAYOUT, POTENTIALS_WORDS } from './src/gpu/gpu-constants.js';
 import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
@@ -1706,6 +1706,105 @@ cases.push({
         return { expected: `baseMass·ratio(φ) = m = ${fmt(m0)} (the mean ratio’s ${fmt(meanErr * 100, 2)}% off)`,
                  measured: `m = ${fmt(m1)}, baseMass ${fmt(bm)}, φ ${fmt(phi)}`, metric: `${fmt(err * 100, 2)}%`,
                  pass: err < 1e-4 && keep < 1e-5 && meanErr > 0.01 };
+    },
+});
+
+// The dilaton's mass (docs/DERIVATIONS.md §8): with −¼e^{gχ}F² a charge's rest mass gains
+// U = q²(e^{−gχ} − 1), added to the Higgs's m_H(φ) and floored at ε = 0.01·baseMass
+// (field-common.wgsl fieldMassOf), and the bodies' masses follow it at fixed momentum. In uniform
+// fields each mass is the function's: a neutral body only the Higgs's, two charged ones the sum,
+// and a charge whose U passes its mass the floor. g is raised to 0.3 so U is large.
+cases.push({
+    name: 'Dilaton: a uniform χ sets each charged mass, m_H(φ) + q²(e^{−gχ} − 1), floored',
+    async run() {
+        const phi0 = 0.7, chi0 = 1.5, g = 0.3;
+        const bodies = [{ mass: 1, charge: 0 }, { mass: 1, charge: 0.6 }, { mass: 2, charge: -1.2 }, { mass: 0.5, charge: 3 }];
+        const gp = await makeSim({ on: ['higgsEnabled', 'dilatonEnabled', 'coulombEnabled'], domainW: 64, domainH: 64 });
+        gp._dilatonCoupling = g;
+        bodies.forEach((b, i) => gp.addParticle({ x: 8 + 16 * i, y: 32, ...b, bornAt: -Infinity }));
+        gp.setField('higgs', phi0);
+        gp.setField('dilaton', chi0);
+        gp.update(0.01, 1);
+        await gp.device.queue.onSubmittedWorkDone();
+        const ps = await readParticles(gp);
+        gp._dilatonCoupling = DILATON_COUPLING;
+        const f = HIGGS_MASS_FLOOR, ratio = 1 + HIGGS_COUPLING * (Math.hypot(phi0, f) / Math.hypot(1, f) - 1);
+        const floor = (x, eps) => { const t = (x - eps) / eps;
+            return t >= 0 ? x + eps * Math.log1p(Math.exp(-t)) : eps * (1 + Math.log1p(Math.exp(t))); };
+        const want = bodies.map(b => b.charge === 0 ? b.mass * ratio
+            : floor(b.mass * ratio + b.charge ** 2 * (Math.exp(-g * chi0) - 1), DILATON_MASS_FLOOR * b.mass));
+        const errs = ps.map((p, i) => Math.abs(p.mass / want[i] - 1));
+        const worst = Math.max(...errs);
+        return { expected: `m = ${want.map(x => fmt(x)).join(', ')}`, measured: `m = ${ps.map(p => fmt(p.mass)).join(', ')}`,
+                 metric: `${fmt(worst * 100, 3)}%`, pass: worst < 1e-3 };
+    },
+});
+
+// The dilaton from one action (docs/DERIVATIONS.md §8): its force −∂m/∂χ·∂E/∂m ∇χ on the
+// deposit's stencil, its source the same charge at the drift's midpoint, and the mass m(φ, χ) at
+// fixed momentum, so bodies, their pairs and the field keep one energy, booked as the field's and
+// the masses' share m − baseMass. Opposite charges orbiting and passing through contact; six
+// charged, spinning bodies with the Higgs too (the floor's σ and both sources from one ∂E/∂m);
+// and under Relativity two like charges moving together at 0.5c (the lapse, Darwin's energy
+// through the velocity, the spin at fixed J). g is raised to 1 so the field's swing is well above
+// f32's floor. Under Relativity charges in relative motion are no probe: their delayed fields
+// don't close against the ledger's equal-time energy (a tight dipole's carries its radiation
+// reaction with Radiation off, a crowd at 0.5c drifts 0.08 with the dilaton off), so the pair
+// moves together, where that baseline is 6·10⁻⁴. Contact converges at second order; at 8
+// substeps a grid unit it is the largest, 0.4%. The swing is what the fields moved, their energy
+// and the masses' share.
+cases.push({
+    name: 'Dilaton: bodies, their pairs and the field keep one energy (Coulomb, contact, the Higgs, Relativity)',
+    async run() {
+        const orbit = (m1, m2, q, r) => {
+            const k = q * q / (r * r), v1 = Math.sqrt(k * r * m2 / (m1 * (m1 + m2))), v2 = v1 * m1 / m2;
+            return [{ x: 24 - r * m2 / (m1 + m2), y: 24, vy: v1, mass: m1, charge: q },
+                    { x: 24 + r * m1 / (m1 + m2), y: 24, vy: -v2, mass: m2, charge: -q }];
+        };
+        const crowd = (seed, speed) => {
+            const rnd = lcg(seed);
+            return Array.from({ length: 6 }, (_, i) => {
+                const a = 2 * Math.PI * rnd();
+                return { x: 8 + 32 * rnd(), y: 8 + 32 * rnd(), vx: speed * Math.cos(a), vy: speed * Math.sin(a),
+                         mass: 0.5 + rnd(), charge: (i % 2 ? -1 : 1) * (0.4 + 0.3 * rnd()), angw: 1.5 * (rnd() - 0.5) };
+            });
+        };
+        const pair = [{ x: 12, y: 10, vx: 0.15, vy: 0.5, mass: 1, charge: 0.6, angw: 0.6 },
+                      { x: 36, y: 30, vx: 0.15, vy: 0.5, mass: 0.7, charge: 0.5, angw: -0.4 }];
+        const runs = [
+            { label: 'orbit', on: ['dilatonEnabled', 'coulombEnabled'], frames: 160, bodies: orbit(1, 0.7, 0.8, 8) },
+            { label: 'contact', on: ['dilatonEnabled', 'coulombEnabled'], frames: 60, bodies: [
+                { x: 21, y: 24, mass: 0.8, charge: 0.6, angw: 0.3 }, { x: 27, y: 24, mass: 0.6, charge: -0.6, angw: -0.2 }] },
+            { label: 'higgs', on: ['dilatonEnabled', 'higgsEnabled', 'coulombEnabled'], frames: 160, bodies: crowd(11, 0.3) },
+            { label: 'rel', on: ['dilatonEnabled', 'coulombEnabled', 'relativityEnabled'], frames: 160, bodies: pair },
+        ];
+        const rows = [];
+        let pass = true, worst = 0;
+        for (const { label, on, frames, bodies } of runs) {
+            const gp = await makeSim({ on, params: { fieldDamping: 0 }, domainW: 48, domainH: 48, boundary: BOUND_LOOP });
+            gp._dilatonCoupling = 1;
+            for (const b of bodies) gp.addParticle({ ...b, bornAt: -Infinity });
+            gp.update(1e-4, 1);
+            // Under Relativity Darwin's velocity energy is the ledger's own entry (fieldEnergy)
+            const parts = (st) => ({ kin: st.linearKE + st.spinKE, pe: st.pe + st.fieldEnergy,
+                                     field: st.dilatonFieldEnergy + st.higgsFieldEnergy, pfi: st.pfiEnergy });
+            const total = (e) => e.kin + e.pe + e.field + e.pfi;
+            const e0 = parts(await statsNow(gp)), E0 = total(e0);
+            let peak = 0, swing = 0;
+            for (let i = 0; i < frames; i++) {
+                gp.update(0.25, 8);
+                const e = parts(await statsNow(gp));
+                swing = Math.max(swing, Math.abs(e.field - e0.field) + Math.abs(e.pfi - e0.pfi));
+                peak = Math.max(peak, Math.abs(total(e) - E0));
+            }
+            gp._dilatonCoupling = DILATON_COUPLING;
+            const rel = peak / swing;
+            worst = Math.max(worst, rel);
+            rows.push(`${label}: swing ${fmt(swing)}, |ΔE| ${fmt(rel * 100, 2)}%`);
+            pass &&= swing > 0.01 && rel < 5e-3;
+        }
+        return { expected: '|ΔE| < 0.5% of what the fields moved', measured: rows.join('; '),
+                 metric: `${fmt(worst * 100, 2)}%`, pass };
     },
 });
 

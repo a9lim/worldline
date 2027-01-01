@@ -7,8 +7,6 @@
 @group(0) @binding(2) var<storage, read> otherField: array<f32>;       // cross-field for portal coupling (was laplacian)
 @group(0) @binding(3) var<storage, read_write> source: array<f32>;     // rw for encoder compat
 @group(0) @binding(4) var<storage, read_write> metricPhi: array<f32>;     // rw for encoder compat
-@group(0) @binding(6) var<storage, read_write> fieldGradX: array<f32>;  // field gradients (rw for computeGridGradients)
-@group(0) @binding(7) var<storage, read_write> fieldGradY: array<f32>;
 @group(0) @binding(8) var<uniform> uniforms: FieldUniforms;
 // φ̇ as the half-kick began: neighbours are read here, so the kick never reads a cell another
 // thread of the same dispatch has already kicked (the viscosity term)
@@ -19,10 +17,9 @@
 // A cell's energy is h = ½e^{4Φ}π² + ½|∇φ|² + e^{−2Φ}V with momentum π = e^{−4Φ}φ̇, so at fixed
 // Φ the field moves as φ̈ = e^{4Φ}(∇²φ + sources) − e^{2Φ}V′, with no gradient-coupling term;
 // when the bodies move, Φ changes at fixed π and rescaleFieldDot carries φ̇ with it (the 4Φ̇φ̇ of
-// the equation of motion, exactly). The Higgs's source is −m′(φ)·∂E/∂m, whose ∂E/∂m already holds
-// every energy the mass enters, so it carries e^{4Φ} alone. The dilaton's still couples through
-// its proper time (e^{Φ}/γ dt, the 1/γ applied at deposit), e^{4Φ}·e^{Φ} = e^{5Φ}, until it has an
-// action. Damping is a rate in proper time, so it picks up one lapse factor e^{Φ}. Returns
+// the equation of motion, exactly). Each field's source is −∂m/∂φ·∂E/∂m (field-deposit.wgsl),
+// whose ∂E/∂m already holds every energy the mass enters, the lapse included, so it carries
+// e^{4Φ} alone. Damping is a rate in proper time, so it picks up one lapse factor e^{Φ}. Returns
 // (e^{4Φ}, e^{2Φ}, e^{Φ}).
 //
 // Under expansion the field is the 3D field of a slab of FRW: φ̈ + 3Hφ̇ − ∇²φ + V′ = source/a,
@@ -138,7 +135,7 @@ fn higgsHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 // ─── Dilaton KDK Half-Kick (Fused: inline Laplacian + NaN guard) ───
 // V(χ) = ½m_χ²χ², vacuum at χ=0
-// χ̈ = e^{4Φ}∇²χ - e^{2Φ}·m_χ²·χ + e^{5Φ}·source/cellArea - e^{Φ}·g·m_χ·χ̇
+// χ̈ = e^{4Φ}(∇²χ + source/cellArea) − e^{2Φ}·m_χ²·χ − e^{Φ}·g·m_χ·χ̇ (the last under damping)
 @compute @workgroup_size(8, 8)
 fn dilatonHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ix = gid.x;
@@ -197,7 +194,7 @@ fn dilatonHalfKick(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let mc = metricCoeffs(idx);
-    let ddA = mc.x * lapI + mc.y * force + mc.x * mc.z * srcTerm - mc.z * damp * fdC + viscosity;
+    let ddA = mc.x * (lapI + srcTerm) + mc.y * force - mc.z * damp * fdC + viscosity;
 
     var newFdot = fdC + ddA * (uniforms.dt * 0.5);
     // NaN/Inf guard on fieldDot only (Dilaton vacuum is 0.0, handled by drift fixup)
@@ -230,9 +227,9 @@ fn higgsLangevin(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // ─── Field Drift (with NaN/Inf fixup) ───
-// field += fieldDot * dt. The dilaton is clamped to [-SCALAR_FIELD_MAX, SCALAR_FIELD_MAX]; the Higgs
-// is not, since a clamp holds φ while φ̇ grows (a body pressing on it pumped φ̇ without limit), and
-// its quartic holds it instead
+// field += fieldDot * dt, unclamped: a clamp holds φ while φ̇ grows (a body pressing on it pumped φ̇
+// without limit). The Higgs's quartic and the dilaton's mass term hold them instead, and the
+// dilaton's coupling e^{gχ} is smooth at every χ
 @compute @workgroup_size(8, 8)
 fn fieldDrift(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.y * GRID + gid.x;
@@ -247,39 +244,5 @@ fn fieldDrift(@builtin(global_invocation_id) gid: vec3<u32>) {
         fieldDot[idx] = 0.0;
     }
 
-    if (uniforms.currentFieldType != 0u) { newField = clamp(newField, -SCALAR_FIELD_MAX, SCALAR_FIELD_MAX); }
     field[idx] = newField;
-}
-
-// ─── Grid Gradients (central differences) ───
-@compute @workgroup_size(8, 8)
-fn computeGridGradients(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let ix = gid.x;
-    let iy = gid.y;
-    if (ix >= GRID || iy >= GRID) { return; }
-
-    let idx = iy * GRID + ix;
-    let bcMode = uniforms.boundaryMode;
-    let topoMode = uniforms.topologyMode;
-    let vacValue = select(0.0, 1.0, uniforms.currentFieldType == 0u);
-
-    // Note: gradX/gradY are bound as read_write via separate bind group for output
-    // Interior fast path
-    if (ix > 0u && ix < GRID_LAST && iy > 0u && iy < GRID_LAST) {
-        fieldGradX[idx] = (field[idx + 1u] - field[idx - 1u]) * 0.5;
-        fieldGradY[idx] = (field[idx + GRID] - field[idx - GRID]) * 0.5;
-        return;
-    }
-
-    // Border path
-    let iL = nbIndex(i32(ix) - 1, i32(iy), bcMode, topoMode);
-    let iR = nbIndex(i32(ix) + 1, i32(iy), bcMode, topoMode);
-    let iT = nbIndex(i32(ix), i32(iy) - 1, bcMode, topoMode);
-    let iB = nbIndex(i32(ix), i32(iy) + 1, bcMode, topoMode);
-    let fL = select(vacValue, field[max(iL, 0)], iL >= 0);
-    let fR = select(vacValue, field[max(iR, 0)], iR >= 0);
-    let fT = select(vacValue, field[max(iT, 0)], iT >= 0);
-    let fB = select(vacValue, field[max(iB, 0)], iB >= 0);
-    fieldGradX[idx] = (fR - fL) * 0.5;
-    fieldGradY[idx] = (fB - fT) * 0.5;
 }

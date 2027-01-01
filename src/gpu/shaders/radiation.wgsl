@@ -452,6 +452,8 @@ fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
                     piChg = select(-CHARGE_QUANTUM, CHARGE_QUANTUM, rng2 < 0.5);
                     // Transfer charge from emitter (particleState is rw)
                     particles[i].charge -= piChg;
+                    // Under the dilaton the charge is in the mass (field-forces.wgsl fieldMass)
+                    if ((u.toggles0 & DILATON_BIT) != 0u) { particles[i].flags |= FLAG_REBASE; }
                 }
 
                 let offset = max(particleAux[i].radius * SPAWN_OFFSET_MUL, SPAWN_OFFSET_FLOOR);
@@ -567,6 +569,9 @@ fn schwingerDischarge(@builtin(global_invocation_id) gid: vec3u) {
     // energy: charging that too makes the discharge run away). Lab momentum
     // is conserved exactly through the recoil.
     particles[i].charge -= sign * CHARGE_QUANTUM;
+    // Under the dilaton the charge is in the mass: the mass pass keeps this mass and takes
+    // baseMass from the fields (field-forces.wgsl fieldMass)
+    if ((u.toggles0 & DILATON_BIT) != 0u) { particles[i].flags |= FLAG_REBASE; }
     let preMass = particles[i].mass;
     particles[i].mass -= ELECTRON_MASS;
     if (preMass > EPSILON) {

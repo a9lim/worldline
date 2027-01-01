@@ -64,7 +64,7 @@ fn accumulateForce(
     pRi5: f32,
     pMu: f32, sMu: f32, pDRdm: f32,
     jerkOut: ptr<function, vec2<f32>>,
-    gravOn: bool, coulOn: bool, yukOn: bool, radOn: bool, higgsOn: bool,
+    gravOn: bool, coulOn: bool, yukOn: bool, radOn: bool, massOn: bool, muOn: bool,
 ) {
     let rawRSq = rx * rx + ry * ry;
     let rLen = sqrt(rawRSq);
@@ -80,7 +80,7 @@ fn accumulateForce(
     // The step rate's g3, at the separation the pair will have when the rate's readback lands
     let rAhead = max(rLen + rDotVr / max(rLen, EPSILON) * uniforms.rateLookahead, 0.0);
     let g3Ahead = kernel(rAhead, pRadius + sRadius).y;
-    let dKdh = select(0.0, kernelDh(rLen, pRadius + sRadius, kr), higgsOn);
+    let dKdh = select(0.0, kernelDh(rLen, pRadius + sRadius, kr), massOn);
 
     // Gravity: +m1*m2/r^2 (attractive)
     if (gravOn) {
@@ -105,7 +105,7 @@ fn accumulateForce(
         let kTide = TIDAL_STRENGTH * coupling * coupling * pRi5 * g3 * g3;
         (*af).torques.z -= kTide * dw;
         (*af).bFields.w += kTide;
-        if (higgsOn) { (*af).torques.y -= sMass * kr.x + k * dKdh * pDRdm; }
+        if (massOn) { (*af).torques.y -= sMass * kr.x + k * dKdh * pDRdm; }
     }
 
     // Coulomb: -q1*q2/r^2 (like repels)
@@ -131,9 +131,9 @@ fn accumulateForce(
         let ky = kernelYukawa(kr, mu);
         let k = uniforms.yukawaCoupling * pMass * sMass;
         let fDir = k * ky.y;
-        if (higgsOn) {
+        if (massOn) {
             let e = ky.x / kr.x;
-            (*af).torques.y -= uniforms.yukawaCoupling * sMass * (ky.x - 0.25 * pMu * e)
+            (*af).torques.y -= uniforms.yukawaCoupling * sMass * (ky.x - 0.25 * select(0.0, pMu, muOn) * e)
                              + k * e * (1.0 + mu / kr.x) * dKdh * pDRdm;
         }
         (*af).f3.z += rx * fDir;
@@ -192,7 +192,9 @@ struct Observer {
 
 /** The toggles, read once. */
 struct Laws {
-    gravOn: bool, coulOn: bool, yukOn: bool, radOn: bool, higgsOn: bool,
+    gravOn: bool, coulOn: bool, yukOn: bool, radOn: bool,
+    massOn: bool,   // a field moves the masses: the pairs' ∂V/∂m, for its charge (field-forces.wgsl)
+    muOn: bool,     // the Higgs: Yukawa's μ follows the mass (yukawaMuOf)
     periodic: bool, domW: f32, domH: f32, topo: u32,
 };
 
@@ -244,7 +246,7 @@ fn sumList(lid: u32, lane: u32, count: u32, o: Observer, L: Laws,
                     af, d.x, d.y, o.mass, o.charge, o.angVel, o.vel.x, o.vel.y, o.radius,
                     t.vel.x, t.vel.y, t.mass, t.charge, t.radius,
                     o.ri5, o.yukMu, select(t.yukMu, o.yukMu, t.yukMu < 0.0), o.dRdm,
-                    jerk, L.gravOn, L.coulOn, L.yukOn, L.radOn, L.higgsOn,
+                    jerk, L.gravOn, L.coulOn, L.yukOn, L.radOn, L.massOn, L.muOn,
                 );
             }
         }
@@ -321,7 +323,8 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     L.coulOn  = (t0 & COULOMB_BIT)     != 0u;
     L.yukOn   = (t0 & YUKAWA_BIT)      != 0u;
     L.radOn   = (t0 & RADIATION_BIT)   != 0u;
-    L.higgsOn = (t0 & HIGGS_BIT)       != 0u;
+    L.massOn  = (t0 & (HIGGS_BIT | DILATON_BIT)) != 0u;
+    L.muOn    = (t0 & HIGGS_BIT)       != 0u;
     L.periodic = uniforms.boundaryMode == BOUND_LOOP;
     L.domW = uniforms.domainW;
     L.domH = uniforms.domainH;

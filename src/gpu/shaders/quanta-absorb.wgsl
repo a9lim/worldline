@@ -264,6 +264,9 @@ fn applyAbsorption(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_
     p.angW = p.angW * pow(p.mass / newMass, 5.0 / 3.0);
     p.mass = newMass;
     p.charge += sum.w;
+    // Under the dilaton the charge is in the mass: the mass pass keeps this mass and takes
+    // baseMass from the fields (field-forces.wgsl fieldMass)
+    if (sum.w != 0.0 && (u.toggles0 & DILATON_BIT) != 0u) { p.flags |= FLAG_REBASE; }
     p.velWX = px1 / newMass;
     p.velWY = py1 / newMass;
     particles[t] = p;

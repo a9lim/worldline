@@ -22,7 +22,7 @@
  *  12. borisDrift
  *  13. (cosmological expansion: split around a step's substeps, on a periodic domain)
  *  15. scalarFieldEvolve      (Phase 5 — deposit → [self-grav] → KDK → gradients)
- *  16. higgsMass, cacheDerived (the Higgs: m(φ) at fixed momentum and spin)
+ *  16. fieldMass, cacheDerived (the fields: m(φ, χ) at fixed momentum and spin)
  *  17-18. collisions          (Phase 3 — detect + resolve)
  *  19. fieldExcitations       (Phase 5 — merge KE → wave packets)
  *  20. shedExtremalCharge     (Phase 5 — black holes past the extremal limit shed leptons)
@@ -402,7 +402,6 @@ export default class GPUPhysics {
         // Phase 5: Bind groups (lazy-created per field)
         this._fieldDepositBGs = {};
         this._fieldEvolveBGs = {};
-        this._fieldGradBGs = {};
         this._fieldForcesBGs = null;
         this._fieldParticleGravBG = null;
         this._fieldParticleGravGrid = null; // the gravity grid _fieldParticleGravBG was built on
@@ -2328,14 +2327,12 @@ export default class GPUPhysics {
             this._gravBGs = null; // its field group references this field's buffers
             // Invalidate other field's evolve bind groups (portal coupling references this buffer)
             this._fieldEvolveBGs['dilaton'] = null;
-            this._fieldGradBGs['dilaton'] = null;
         }
         if (which === 'dilaton' && !this._dilatonBuffers) {
             this._dilatonBuffers = createFieldBuffers(this.device, 'dilaton', MAX_PARTICLES);
             this._initFieldToVacuum('dilaton');
             this._gravBGs = null;
             this._fieldEvolveBGs['higgs'] = null;
-            this._fieldGradBGs['higgs'] = null;
         }
     }
 
@@ -3108,10 +3105,10 @@ export default class GPUPhysics {
             if (friction) this._dispatchHubbleFriction(encoder);
         }
 
-        // The Higgs's mass at the field step's φ, at fixed momentum and spin, and the derived
+        // The mass at the field step's φ and χ, at fixed momentum and spin, and the derived
         // state that follows from it, so what the readbacks, collisions and world lines see is
-        // m(φ) at each body's own position
-        if (bodies && this._dispatchHiggsMass(encoder)) {
+        // m(φ, χ) at each body's own position
+        if (bodies && this._dispatchFieldMass(encoder)) {
             const p = encoder.beginComputePass({ label: 'cacheDerivedHiggs' });
             p.setPipeline(this._phase2.cacheDerived.pipeline);
             p.setBindGroup(0, this._bg_cacheDerived);
@@ -3218,7 +3215,7 @@ export default class GPUPhysics {
         // and Yv, the dressing of the masses gravity reads; Φ and Ψ, the static force's weights,
         // and the velocity at the force's time, into derived.vel; then, with gravity or Yukawa,
         // the pairs' share of the weights and of ∂H/∂M, from those velocities; and with gravity
-        // and a mass that moves it (Yukawa's dressing, the Higgs), ∂H/∂M through the others' Φ.
+        // and a mass that moves it (Yukawa's dressing, the fields), ∂H/∂M through the others' Φ.
         // The near zone's tree takes each one's sums for its nodes after it
         if (this._relativityEnabled) {
             const yuk = this._yukawaEnabled, grav = this._gravityEnabled;
@@ -3228,7 +3225,7 @@ export default class GPUPhysics {
             if (nearTree) this._nearStage(encoder, 'reducePotentials');
             if (grav || yuk) this._potPass(encoder, 'potentialsWeights', p2.potentials.weights);
             if (nearTree) this._nearStage(encoder, 'reduceWeights');
-            if (grav && (yuk || this._higgsEnabled)) this._potPass(encoder, 'potentialsZeta', p2.potentials.zeta);
+            if (grav && (yuk || this._higgsEnabled || this._dilatonEnabled)) this._potPass(encoder, 'potentialsZeta', p2.potentials.zeta);
             if (nearTree && grav && yuk) this._nearStage(encoder, 'reduceZeta');
         }
 
@@ -3960,7 +3957,7 @@ export default class GPUPhysics {
             fieldEnergy: d[11], // Darwin
             fieldPx: d[12], fieldPy: d[13], // Darwin momentum
             higgsFieldEnergy: d[14], dilatonFieldEnergy: d[15],
-            pfiEnergy: d[16] + d[17], // higgs + dilaton particle-field interaction
+            pfiEnergy: d[16] + d[17], // the fields' share of the masses, m(φ, χ) − baseMass
             scalarFieldMomX: d[18], scalarFieldMomY: d[19],
             photonE: d[20], photonPx: d[21], photonPy: d[22],
             pionE: d[23], pionPx: d[24], pionPy: d[25],
