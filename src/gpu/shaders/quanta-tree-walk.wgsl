@@ -15,19 +15,20 @@ const NONE: i32 = -1;
 @group(1) @binding(2) var<storage, read_write> nodes: array<u32>;
 
 @group(2) @binding(0) var<storage, read_write> photons: array<Photon>;
-@group(2) @binding(1) var<storage, read_write> phCount: atomic<u32>;
+@group(2) @binding(1) var<storage, read_write> phCount: PoolCount;
 
 @group(3) @binding(0) var<storage, read_write> pions: array<Pion>;
-@group(3) @binding(1) var<storage, read_write> piCount: atomic<u32>;
+@group(3) @binding(1) var<storage, read_write> piCount: PoolCount;
 
 // ─── updatePhotonsTree ───
 // BH tree walk for photon gravitational lensing (2x Newtonian, null geodesic).
 @compute @workgroup_size(64)
 fn updatePhotonsTree(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if (i >= atomicLoad(&phCount)) { return; }
+    if (i >= atomicLoad(&phCount.n)) { return; }
 
     var ph = photons[i];
+    if (waitPhoton(&ph, u.dt)) { photons[i] = ph; return; }
     if ((ph.flags & 1u) == 0u) { return; }
 
     let dt = u.dt;
@@ -94,9 +95,10 @@ fn updatePhotonsTree(@builtin(global_invocation_id) gid: vec3u) {
 @compute @workgroup_size(64)
 fn updatePionsTree(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if (i >= atomicLoad(&piCount)) { return; }
+    if (i >= atomicLoad(&piCount.n)) { return; }
 
     var pi = pions[i];
+    if (waitPion(&pi, u.dt)) { pions[i] = pi; return; }
     if ((pi.flags & 1u) == 0u) { return; }
 
     let dt = u.dt;

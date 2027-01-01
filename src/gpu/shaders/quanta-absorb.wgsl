@@ -40,10 +40,10 @@ const ABSORB_WG: u32 = 64u;
 @group(1) @binding(3) var<storage, read_write> ghostOriginalIdx: array<u32>;
 
 @group(2) @binding(0) var<storage, read_write> photons: array<Photon>;
-@group(2) @binding(1) var<storage, read_write> phCount: atomic<u32>;
+@group(2) @binding(1) var<storage, read_write> phCount: PoolCount;
 
 @group(3) @binding(0) var<storage, read_write> pions: array<Pion>;
-@group(3) @binding(1) var<storage, read_write> piCount: atomic<u32>;
+@group(3) @binding(1) var<storage, read_write> piCount: PoolCount;
 
 fn periodic() -> bool { return u.boundaryMode == BOUND_LOOP; }
 
@@ -88,7 +88,10 @@ fn canAbsorb(p: ParticleState, energy: f32, px: f32, py: f32) -> bool {
     return mSq > EPSILON && sqrt(mSq) > MIN_MASS;
 }
 
-struct Quantum { pos: vec2f, emitter: u32, energy: f32, px: f32, py: f32 };
+// through: Larmor light emitted under Relativity, which the other charges have already felt
+// through the emitter's Liénard–Wiechert field (pair-force.wgsl), so a charge lets it pass
+// where absorbing it would count that energy twice; neutral bodies and holes still absorb it
+struct Quantum { pos: vec2f, emitter: u32, energy: f32, px: f32, py: f32, through: bool };
 
 // Squared distance from quantum b to body j if j can absorb it, else -1
 fn candidate(b: Quantum, j: u32) -> f32 {
@@ -97,6 +100,7 @@ fn candidate(b: Quantum, j: u32) -> f32 {
     if ((pj.flags & (FLAG_ALIVE | FLAG_GHOST | FLAG_PRESCRIBED)) != FLAG_ALIVE) { return -1.0; }
     let aux = particleAux[j];
     if (aux.particleId == b.emitter) { return -1.0; }   // no self-absorption
+    if (b.through && abs(pj.charge) > EPSILON && (u.toggles0 & BLACK_HOLE_BIT) == 0u) { return -1.0; }
     let d = toBody(b.pos, pj);
     let dSq = dot(d, d);
     if (!(dSq < aux.radius * aux.radius)) { return -1.0; }
@@ -158,15 +162,16 @@ fn findAbsorber(b: Quantum, useTree: bool) -> u32 {
 }
 
 fn claimPhoton(i: u32, useTree: bool) {
-    if (i >= min(atomicLoad(&phCount), MAX_PHOTONS)) { return; }
+    if (i >= min(atomicLoad(&phCount.n), MAX_PHOTONS)) { return; }
     var absorber = 0u;
     let ph = photons[i];
-    if ((ph.flags & 1u) != 0u && ph.lifetime >= QUANTUM_MIN_AGE_TIME) {
+    if ((ph.flags & QUANTUM_ALIVE) != 0u && ph.lifetime >= QUANTUM_MIN_AGE_TIME) {
         let b = Quantum(searchPos(ph.posX, ph.posY), ph.emitterId,
-                      ph.energy, ph.energy * ph.velX, ph.energy * ph.velY);
+                        ph.energy, ph.energy * ph.velX, ph.energy * ph.velY,
+                        (ph.flags & PHOTON_THROUGH) != 0u);
         absorber = findAbsorber(b, useTree);
         if (absorber != 0u) {
-            photons[i].flags = ph.flags & ~1u;
+            photons[i].flags = ph.flags & ~QUANTUM_ALIVE;
             atomicAdd(&claims[absorber - 1u], 1u);
         }
     }
@@ -174,16 +179,16 @@ fn claimPhoton(i: u32, useTree: bool) {
 }
 
 fn claimPion(i: u32, useTree: bool) {
-    if (i >= min(atomicLoad(&piCount), PION_POOL_CAP)) { return; }
+    if (i >= min(atomicLoad(&piCount.n), PION_POOL_CAP)) { return; }
     var absorber = 0u;
     let pi = pions[i];
     // Leptons are not absorbed
-    if ((pi.flags & 1u) != 0u && pi.kind == 0u && pi.age >= QUANTUM_MIN_AGE_TIME) {
+    if ((pi.flags & QUANTUM_ALIVE) != 0u && pi.kind == 0u && pi.age >= QUANTUM_MIN_AGE_TIME) {
         let energy = pi.mass * sqrt(1.0 + pi.wX * pi.wX + pi.wY * pi.wY);
-        let b = Quantum(searchPos(pi.posX, pi.posY), pi.emitterId, energy, pi.mass * pi.wX, pi.mass * pi.wY);
+        let b = Quantum(searchPos(pi.posX, pi.posY), pi.emitterId, energy, pi.mass * pi.wX, pi.mass * pi.wY, false);
         absorber = findAbsorber(b, useTree);
         if (absorber != 0u) {
-            pions[i].flags = pi.flags & ~1u;
+            pions[i].flags = pi.flags & ~QUANTUM_ALIVE;
             atomicAdd(&claims[absorber - 1u], 1u);
         }
     }
@@ -226,14 +231,14 @@ fn applyAbsorption(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_
 
     let key = t + 1u;
     var k = vec4f(0.0);
-    let nPh = min(atomicLoad(&phCount), MAX_PHOTONS);
+    let nPh = min(atomicLoad(&phCount.n), MAX_PHOTONS);
     for (var i = lid; i < nPh; i += ABSORB_WG) {
         if (atomicLoad(&claims[PH_CLAIM_BASE + i]) == key) {
             let ph = photons[i];
             k += ph.energy * vec4(1.0, ph.velX, ph.velY, 0.0);
         }
     }
-    let nPi = min(atomicLoad(&piCount), PION_POOL_CAP);
+    let nPi = min(atomicLoad(&piCount.n), PION_POOL_CAP);
     for (var i = lid; i < nPi; i += ABSORB_WG) {
         if (atomicLoad(&claims[PI_CLAIM_BASE + i]) == key) {
             let pi = pions[i];

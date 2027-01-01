@@ -20,10 +20,11 @@
 //                mass, copies the selected particle and the reference body
 //
 // Partials, f32 words from each base for workgroup g:
-//   STATS_LEDGER_PART + 8g: photon E, px, py; pion and lepton E, px, py; pending radiation
-//   STATS_BODY_PART + 16g:  linearKE, spinKE, px, py; M, Σmx, Σmy, spin L; fieldsPfi, (0),
-//                           orbital L about the workgroup's centre of mass, reference mass;
-//                           reference index (f32, −1 for none)
+//   STATS_LEDGER_PART + 8g: photon E, px, py; pion and lepton E, px, py; pending radiation;
+//                           the pion pool's charge
+//   STATS_BODY_PART + 16g:  linearKE, spinKE, px, py; M, Σmx, Σmy, spin L; the fields' share of
+//                           the masses, (0), orbital L about the workgroup's centre of mass,
+//                           reference mass; reference index (f32, −1 for none), Σq
 //   STATS_PE_PART + 8g:     pe, peScale, darwinE, darwinPx, darwinPy
 //   STATS_FIELD_PART + 4g:  higgsE, dilatonE, fieldMomX, fieldMomY
 //
@@ -76,13 +77,18 @@ struct StatsUniforms {
 // [12] darwinFieldPx [13] darwinFieldPy [14] higgsFieldE [15] dilatonFieldE
 //      (pe holds the pairs' velocity energies too: gravity's, Yukawa's; gravity's
 //       momentum is in [2-3], w being canonical under Relativity)
-// [16] fieldsPfiE (both fields' share of the masses)  [17] 0   [18] fieldMomX    [19] fieldMomY
+// [16] the fields' share of the masses, m(φ, χ) − baseMass  [17] 0  [18] fieldMomX  [19] fieldMomY
 // [20-25] pools of quanta (quanta-ledger.wgsl): photon E, px, py; pion and lepton E, px, py
 // [26] peScale = dE/d(ln a) of [10] and [11] for a uniform stretch (expansion's ledger)
 // [27] radiation lost by bodies but not yet emitted (quanta-ledger.wgsl)
+// [28] the bodies' charge, [29] the pion pool's (its reserve included)
 // [96-103] cosmoAccum since the last readback: [96] expansion work; [97] escaped energy that
 //          redshifts (photons, leptons' kinetic), [98-100] its comoving a·(E, px, py) with all
-//          escaped momentum; [101] escaped leptons' rest mass
+//          escaped momentum; [101] escaped leptons' rest mass, [102] their charge; [103] the
+//          delayed fields' column (quanta-ledger.wgsl sumDelayedWork)
+// [104-107] the prescribed bodies' agents (prescribed.wgsl)
+// [108-110] photons that found their pool and its reserve full (PoolCount.esc): E, px, py;
+// [111-115] pions and leptons likewise: kinetic energy, px, py, charge, rest mass
 // Selected particle [32-75]: [32] posX .. [69] dilaton force, [70-72] unused, [73-75] τ, dτ/dt, θ
 // Reference body [80-91]: heaviest other alive particle (mass [84] = -1 when none)
 
@@ -158,10 +164,12 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
     var best = vec2(0.0, -1.0);
     var alive = false;
     var pos = vec2(0.0);
+    var charge = 0.0;
     if (i < n) {
         let p = particles[i];
         if ((p.flags & FLAG_ALIVE) != 0u) {
             alive = true;
+            charge = p.charge;
             let d = derived[i];
             let m = p.mass;
             // The kick precedes the drift, so a stored velocity is half a kick behind its position;
@@ -210,7 +218,7 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
     if (momT.x > 0.0) { c /= momT.x; }
     var orb = 0.0;
     if (alive) { orb = (pos.x - c.x) * kin.w - (pos.y - c.y) * kin.z; }
-    let restT = reduce4(lid, vec4(pfi, orb, 0.0), BODY_WG);
+    let restT = reduce4(lid, vec4(pfi, orb, charge), BODY_WG);
     let refT = reduceHeaviest(lid, best, BODY_WG);
 
     if (lid == 0u) {
@@ -222,6 +230,7 @@ fn statsBodies(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_inde
         stats[b + 8u] = restT.x; stats[b + 9u] = restT.y;
         stats[b + 10u] = restT.z;
         stats[b + 11u] = refT.x; stats[b + 12u] = refT.y;
+        stats[b + 13u] = restT.w;
     }
 }
 
@@ -620,11 +629,13 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
     var mom = vec4(0.0);     // M, Σmx, Σmy, spin L
     var pfi = vec2(0.0);
     var best = vec2(0.0, -1.0);
+    var charges = vec2(0.0);   // the bodies', the pion pool's
     for (var g = lid; g < bodyGroups; g += RED_WG) {
         let b = STATS_BODY_PART + g * 16u;
         kin += vec4(stats[b], stats[b + 1u], stats[b + 2u], stats[b + 3u]);
         mom += vec4(stats[b + 4u], stats[b + 5u], stats[b + 6u], stats[b + 7u]);
         pfi += vec2(stats[b + 8u], stats[b + 9u]);
+        charges.x += stats[b + 13u];
         best = heavier(best, vec2(stats[b + 11u], stats[b + 12u]));
     }
     // ─── Pairs ───
@@ -650,6 +661,7 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
         ph += vec4(stats[b], stats[b + 1u], stats[b + 2u], 0.0);
         pn += vec4(stats[b + 3u], stats[b + 4u], stats[b + 5u], 0.0);
         pending += stats[b + 6u];
+        charges.y += stats[b + 7u];
     }
 
     let kinT = reduce4(lid, kin, RED_WG);
@@ -660,6 +672,7 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
     let phT = reduce4(lid, ph, RED_WG);
     let pnT = reduce4(lid, pn, RED_WG);
     let refT = reduceHeaviest(lid, best, RED_WG);
+    let chargeT = reduce4(lid, vec4(charges, 0.0, 0.0), RED_WG);
 
     // Orbital angular momentum about the centre of mass: each workgroup's about its own, plus
     // its momentum at its centre of mass about the total's
@@ -691,6 +704,7 @@ fn statsReduce(@builtin(local_invocation_index) lid: u32) {
     stats[20] = phT.x;  stats[21] = phT.y;  stats[22] = phT.z;
     stats[23] = pnT.x;  stats[24] = pnT.y;  stats[25] = pnT.z;
     stats[27] = miscT.w;
+    stats[28] = chargeT.x; stats[29] = chargeT.y;
 
     // ─── Selected particle data (offset 32) ───
     let selIdx = params.selectedIdx;

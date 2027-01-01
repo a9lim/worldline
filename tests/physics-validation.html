@@ -33,11 +33,13 @@ WebGPU device. Press Run, or call <code>await window.__run(filter)</code>, which
 
 <script type="module">
 import GPUPhysics from './src/gpu/gpu-physics.js';
-import { PION_SIZE, PARTICLE_STATE_SIZE } from './src/gpu/gpu-buffers.js';
+import { PION_SIZE, PARTICLE_STATE_SIZE, ALLFORCES_SIZE } from './src/gpu/gpu-buffers.js';
+const AF_WORDS = ALLFORCES_SIZE / 4;   // AllForces (shared-structs.wgsl)
 import {
     PION_HALF_LIFE, CHARGE_QUANTUM, SHEET_THICKNESS, SHEET_THICKNESS_SQ, BOUND_LOOP, TORUS,
     GPU_SCALAR_GRID, STEP_GRID, WORLDLINE_LEN, INERTIA_K, COL_MERGE, BOUND_BOUNCE,
-    GPU_MAX_PHOTONS, PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, DILATON_COUPLING, DILATON_MASS_FLOOR, holeRadius,
+    GPU_MAX_PHOTONS, GPU_PHOTON_RESERVE, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_PION_RESERVE, ELECTRON_MASS,
+    PHOTON_CULL_AGE, HIGGS_COUPLING, HIGGS_MASS_FLOOR, DILATON_COUPLING, DILATON_MASS_FLOOR, holeRadius,
 } from './src/config.js';
 import { WL_STRIDE, NEAR_LAYOUT, POTENTIALS_WORDS } from './src/gpu/gpu-constants.js';
 import { TOGGLE_KEYS, GPU_PARAMETER_SLOTS } from './src/physics-contract.js';
@@ -142,8 +144,8 @@ async function readClocks(gp, n) {
 
 /** Slot 1's force from the last force pass (allForces f0.zw is Coulomb). */
 async function coulombOnSlot1(gp) {
-    const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * 160));
-    return [af[42], af[43]];
+    const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * ALLFORCES_SIZE));
+    return [af[AF_WORDS + 2], af[AF_WORDS + 3]];
 }
 
 /** Request a stats readback and wait for it (the ledger and the Friedmann density ride on it). */
@@ -448,7 +450,7 @@ cases.push({
             B.forEach((b, i) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: W[i][0], vy: W[i][1], mass: b.m, charge: b.q, bornAt: -Infinity }));
             gp.update(1e-4, 1);
             const n = B.length;
-            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, n * 160));
+            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, n * ALLFORCES_SIZE));
             const pot = new Float32Array(await readBuffer(gp, gp.buffers.potentials, n * POTENTIALS_WORDS * 4));
             let scaleF = 0, scaleD = 0;
             const diffs = B.map((a, i) => {
@@ -462,7 +464,7 @@ cases.push({
                     const fw = wellPairForce(rs, h, a, c, chiOf(i, j)[1]);
                     for (const k of [0, 1]) { F[k] += fs[k] + fp[k] + fw[k]; }
                 });
-                const got = [af[40 * i] + af[40 * i + 8], af[40 * i + 1] + af[40 * i + 9]];
+                const got = [af[AF_WORDS * i] + af[AF_WORDS * i + 8], af[AF_WORDS * i + 1] + af[AF_WORDS * i + 9]];
                 const gotD = [pot[POTENTIALS_WORDS * i + 6], pot[POTENTIALS_WORDS * i + 7]];
                 scaleF = Math.max(scaleF, Math.hypot(...F));
                 scaleD = Math.max(scaleD, Math.hypot(...D));
@@ -486,11 +488,11 @@ cases.push({
         const gp = await makeSim({ on: ['gravityEnabled', 'coulombEnabled', 'relativityEnabled'], domainW: 64, domainH: 64 });
         for (const [m, x, y] of B) gp.addParticle({ x: 32 + x, y: 32 + y, mass: m, charge: m, bornAt: -Infinity });
         gp.update(1e-3, 1);
-        const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * 160));
+        const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * ALLFORCES_SIZE));
         let net = 0, newton = 0;
         B.forEach((_, i) => {
-            net = Math.max(net, Math.hypot(af[40 * i + 36], af[40 * i + 37]));
-            newton = Math.max(newton, Math.hypot(af[40 * i], af[40 * i + 1]));
+            net = Math.max(net, Math.hypot(af[AF_WORDS * i + 36], af[AF_WORDS * i + 37]));
+            newton = Math.max(newton, Math.hypot(af[AF_WORDS * i], af[AF_WORDS * i + 1]));
         });
         return { expected: 'no force', measured: `|F| ${fmt(net / newton, 3)} of Newton's`,
                  metric: fmt(net / newton, 3), pass: net / newton < 1e-4 };
@@ -628,12 +630,12 @@ cases.push({
                                                   angw: b.angw ?? 0, bornAt: -Infinity }));
                 gp.update(1e-7, 1);
                 const n = B.length;
-                const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, n * 160));
+                const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, n * ALLFORCES_SIZE));
                 const pot = new Float32Array(await readBuffer(gp, gp.buffers.potentials, n * POTENTIALS_WORDS * 4));
                 const mode = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4))[0];
                 treeRan &&= mode === (tree === 'tree' ? 1 : 0);
                 B.forEach((_, i) => {
-                    const P = POTENTIALS_WORDS * i, A = 40 * i;
+                    const P = POTENTIALS_WORDS * i, A = AF_WORDS * i;
                     // The near zone's slots: gravity's Newton and remainder, Yukawa's (Coulomb is Liénard–Wiechert's)
                     const got = [af[A] + af[A + 8] + af[A + 14], af[A + 1] + af[A + 9] + af[A + 15]];
                     worst.f = Math.max(worst.f, Math.hypot(got[0] - F[i][0], got[1] - F[i][1]) / scale.f);
@@ -643,7 +645,7 @@ cases.push({
                     const want = Math.max(slopes[i].own + slopes[i].pairs, 0);
                     worst.slope = Math.max(worst.slope, Math.abs(af[A + 25] - want) / scale.slope);
                 });
-                if (tree === 'pairwise') rows.push(B.map((_, i) => `${fmt(af[40 * i + 25], 4)}/${fmt(slopes[i].own + slopes[i].pairs, 4)}`).join(' '));
+                if (tree === 'pairwise') rows.push(B.map((_, i) => `${fmt(af[AF_WORDS * i + 25], 4)}/${fmt(slopes[i].own + slopes[i].pairs, 4)}`).join(' '));
             }
         }
         const top = Math.max(worst.f, worst.lam, worst.drift, worst.slope);
@@ -788,8 +790,8 @@ cases.push({
                                        domainW: W, domainH: W, boundary: BOUND_BOUNCE });
             B.forEach((b) => gp.addParticle({ x: c[0] + b.x[0], y: c[1] + b.x[1], vx: b.P[0] / b.m, vy: b.P[1] / b.m, mass: b.m, bornAt: -Infinity }));
             gp.update(1e-7, 1);
-            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 3 * 160));
-            pulls.push(-(af[80] + af[88] + af[94]) * D * D / mt);
+            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 3 * ALLFORCES_SIZE));
+            pulls.push(-(af[2 * AF_WORDS] + af[2 * AF_WORDS + 8] + af[2 * AF_WORDS + 14]) * D * D / mt);
         }
         const Mg = pulls.reduce((a, b) => a + b) / 4, E = energies.reduce((a, b) => a + b) / 4, ratio = (Mg - E) / gap;
         return { expected: '(M_grav − E)/(μr|V_Y|) near 0 (the seagull alone: 1)',
@@ -912,11 +914,11 @@ cases.push({
             gp.addParticle({ x: 32, y: 32, mass: m, charge: q, bornAt: -Infinity });
             gp.addParticle({ x: 32 + r, y: 32, mass: m, charge: q, bornAt: -Infinity });
             gp.update(0.01, 1);
-            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * 160));
+            const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * ALLFORCES_SIZE));
             const k = kernel(r, h), ky = kernelYukawa(k, mu);
             // On slot 1 the source is at −r: attraction points −x, like-charge repulsion +x
             const want = [-m * m * k[1] * r, q * q * k[1] * r, -g * m * m * ky[1] * r];
-            const got = [af[40], af[42], af[54]];
+            const got = [af[AF_WORDS], af[AF_WORDS + 2], af[AF_WORDS + 14]];
             for (let i = 0; i < 3; i++) worst = Math.max(worst, Math.abs(got[i] / want[i] - 1));
         }
         const gp = await makeSim({ on: ['gravityEnabled', 'coulombEnabled'], domainW: 64, domainH: 64 });
@@ -1073,7 +1075,7 @@ cases.push({
                                  charge: q, angw: 0.4 * (r() - 0.5), bornAt: born });
             }
             gp.update(1 / 64, 1);
-            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
+            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * ALLFORCES_SIZE));
             const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * POTENTIALS_WORDS * 4));
             const near = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, (NEAR_LAYOUT.classAt + N) * 4));
             const inTree = near.subarray(NEAR_LAYOUT.classAt).filter((c) => c === 1).length;
@@ -1089,7 +1091,7 @@ cases.push({
             }
             return Math.sqrt(num / den);
         };
-        const force = rms((s, i) => [s.F[i * 40 + 36], s.F[i * 40 + 37]]);
+        const force = rms((s, i) => [s.F[i * AF_WORDS + 36], s.F[i * AF_WORDS + 37]]);
         const phi = rms((s, i) => [s.P[i * POTENTIALS_WORDS], 0]);
         const same = a.F.every((v, i) => Object.is(v, b.F[i])) && a.P.every((v, i) => Object.is(v, b.P[i]));
         const split = a.mode === 1 && a.pairs === a.pairwise && a.inTree === N - a.pairwise;
@@ -1123,7 +1125,7 @@ cases.push({
                                  vx: 0.1 * (r() - 0.5), vy: 0.1 * (r() - 0.5), mass: 0.02 + 0.04 * r(), bornAt: -Infinity });
             }
             gp.update(1 / 64, 1);
-            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
+            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * ALLFORCES_SIZE));
             const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * POTENTIALS_WORDS * 4));
             const mode = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4))[0];
             const st = new Float32Array(await readBuffer(gp, gp.buffers.particleState, N * PARTICLE_STATE_SIZE));
@@ -1142,12 +1144,12 @@ cases.push({
                 }
                 return Math.sqrt(num / den);
             };
-            const near = (s, i) => [0, 8, 14].reduce((f, k) => [f[0] + s.F[i * 40 + k], f[1] + s.F[i * 40 + k + 1]], [0, 0]);
+            const near = (s, i) => [0, 8, 14].reduce((f, k) => [f[0] + s.F[i * AF_WORDS + k], f[1] + s.F[i * AF_WORDS + k + 1]], [0, 0]);
             const err = {
                 force: rms(near),
                 Y: rms((s, i) => [s.P[i * Q + 12], s.P[i * Q + 13]]),
                 weights: rms((s, i) => [s.P[i * Q + 14], s.P[i * Q + 15]]),
-                slope: rms((s, i) => [s.F[i * 40 + 25] - 1, 0]),
+                slope: rms((s, i) => [s.F[i * AF_WORDS + 25] - 1, 0]),
             };
             if (gravity) {
                 err.lambda = rms((s, i) => [s.P[i * Q + 2], 0]);
@@ -1321,6 +1323,75 @@ cases.push({
         return { expected: '500 live of 1000, in order; after a full pool culls, 2 photons of E = 0.3',
                  measured: `${n1} live, ${inOrder ? 'in order' : 'out of order'}; ${n2} photons, E = ${fmt(E, 4)}`,
                  metric: '', pass: n1 === 500 && inOrder && n2 === 2 && Math.abs(E - 0.3) < 1e-4 };
+    },
+});
+
+// Past each pool's cap a reserve holds what a full pool can't take, and past the reserve a product
+// escapes at once, booked: a hole's end emits into a photon pool one slot short of full and a full
+// lepton pool, and its energy, momentum and charge close across the pools, their reserves and the
+// escapes; the next pack admits waiting photons where the cull freed room, in order.
+cases.push({
+    name: 'Pools’ reserves: a full pool’s products wait or escape booked, and a hole’s end closes E, p and q',
+    async run() {
+        const PI_CAP = GPU_MAX_PIONS + GPU_MAX_LEPTONS, PH_SLOTS = GPU_MAX_PHOTONS + GPU_PHOTON_RESERVE, PI_SLOTS = PI_CAP + GPU_PION_RESERVE;
+        // A charge is whole quanta, so a hole at the floor with one is past the extremal limit and ends
+        const M = 0.05, Q = CHARGE_QUANTUM, w = 0.3, OLD = 100, eFill = 1e-6;
+        const gp = await makeSim({ on: ['blackHoleEnabled', 'radiationEnabled', 'coulombEnabled', 'relativityEnabled'],
+                                   domainW: 512, domainH: 512 });
+        gp.addParticle({ x: 32, y: 32, vx: w, mass: M, charge: Q, bornAt: -Infinity });
+        // Photons: the pool live (OLD of them past the cull age), the reserve waiting but its last slot
+        {
+            const n = PH_SLOTS - 1, buf = new ArrayBuffer(n * 32), f = new Float32Array(buf), u = new Uint32Array(buf);
+            for (let i = 0; i < n; i++) {
+                const b = i * 8;
+                f[b] = 300 + (i % 100); f[b + 1] = 300 + Math.floor(i / 100) % 100; f[b + 2] = 1; f[b + 3] = 0; f[b + 4] = eFill;
+                u[b + 5] = 0xFFFFFFFF; f[b + 6] = i < OLD ? PHOTON_CULL_AGE + 1 : 0; u[b + 7] = i < GPU_MAX_PHOTONS ? 1 : 4;
+            }
+            gp.device.queue.writeBuffer(gp.buffers.photonPool, 0, buf);
+            gp.device.queue.writeBuffer(gp.buffers.phCount, 0, new Uint32Array([n]));
+        }
+        // Leptons, neutral and at rest: the pool and its reserve full
+        {
+            const buf = new ArrayBuffer(PI_SLOTS * PION_SIZE), f = new Float32Array(buf), u = new Uint32Array(buf);
+            for (let i = 0; i < PI_SLOTS; i++) {
+                const b = i * 12;
+                f[b] = 100 + (i % 100); f[b + 1] = 300 + Math.floor(i / 100) % 100; f[b + 4] = ELECTRON_MASS;
+                u[b + 7] = 0xFFFFFFFF; u[b + 9] = i < PI_CAP ? 1 : 4; u[b + 10] = 1;
+            }
+            gp.device.queue.writeBuffer(gp.buffers.pionPool, 0, buf);
+            gp.device.queue.writeBuffer(gp.buffers.piCount, 0, new Uint32Array([PI_SLOTS]));
+        }
+        const f = Math.fround;   // the pools hold f32
+        const before = { E: f(M) * Math.hypot(1, f(w)) + (PH_SLOTS - 1) * f(eFill) + PI_SLOTS * f(ELECTRON_MASS), px: f(M) * f(w) + (PH_SLOTS - 1) * f(eFill), py: 0, q: f(Q) };
+        gp.update(1 / 128, 1);
+        const st = await statsNow(gp);
+        const [hole] = await readParticles(gp);
+        const nPh = new Uint32Array(await readBuffer(gp, gp.buffers.phCount, 4))[0];
+        const nPi = new Uint32Array(await readBuffer(gp, gp.buffers.piCount, 4))[0];
+        const ph = new Float32Array(await readBuffer(gp, gp.buffers.photonPool, nPh * 32)), phu = new Uint32Array(ph.buffer);
+        const pi = new Float32Array(await readBuffer(gp, gp.buffers.pionPool, nPi * PION_SIZE)), piu = new Uint32Array(pi.buffer);
+        const L = gp.ledger;
+        const t = { E: L.escapedE + L.escapedMatterE, px: L.escapedPx, py: L.escapedPy, q: L.escapedQ };
+        let order = true, product = -1;
+        for (let i = 0; i < nPh; i++) {
+            const b = i * 8, fl = phu[b + 7];
+            if (fl !== (i < GPU_MAX_PHOTONS ? 1 : 4)) order = false;
+            t.E += ph[b + 4]; t.px += ph[b + 4] * ph[b + 2]; t.py += ph[b + 4] * ph[b + 3];
+            if (ph[b + 4] > 100 * eFill) product = i;
+        }
+        for (let i = 0; i < nPi; i++) {
+            const b = i * 12;
+            if (!(piu[b + 9] & 5)) continue;
+            t.E += pi[b + 4] * Math.hypot(1, pi[b + 2], pi[b + 3]); t.px += pi[b + 4] * pi[b + 2]; t.py += pi[b + 4] * pi[b + 3]; t.q += pi[b + 5];
+        }
+        if (hole.alive) { t.E += hole.mass * Math.hypot(1, hole.wx, hole.wy); t.px += hole.mass * hole.wx; t.py += hole.mass * hole.wy; t.q += hole.charge; }
+        const dE = Math.abs(t.E - before.E) / (M * Math.hypot(1, w)), dP = Math.hypot(t.px - before.px, t.py - before.py) / (M * Math.hypot(1, w));
+        const dq = Math.abs(t.q - before.q), dqStats = Math.abs(st.bodyCharge + st.poolCharge + L.escapedQ - before.q);
+        const counts = nPh === PH_SLOTS - OLD && nPi === PI_SLOTS && product === PH_SLOTS - OLD - 1 && !hole.alive;
+        return { expected: `${PH_SLOTS - OLD} photons, the product waiting last; E, p and q = ${Q} closed`,
+                 measured: `${nPh} photons (${order ? 'live, then waiting' : 'flags out of order'}), product at ${product}; escaped E ${fmt(L.escapedE + L.escapedMatterE, 4)}, q ${fmt(L.escapedQ, 3)}`,
+                 metric: `ΔE ${fmt(dE, 2)}, Δp ${fmt(dP, 2)} of the hole's; Δq ${fmt(dq, 2)}, stats ${fmt(dqStats, 2)}`,
+                 pass: counts && order && dE < 1e-4 && dP < 1e-4 && dq < 1e-6 && dqStats < 1e-5 };
     },
 });
 
@@ -1630,16 +1701,16 @@ cases.push({
                 B.forEach((b) => gp.addParticle({ x: 32 + b.x[0], y: 32 + b.x[1], vx: b.w[0], vy: b.w[1], mass: b.m, charge: b.q,
                                                   angw: b.angw, bornAt: -Infinity }));
                 gp.update(1e-4, 1);
-                const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * 160));
+                const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, B.length * ALLFORCES_SIZE));
                 const mode = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4))[0];
                 treeRan &&= mode === (tree === 'tree' ? 1 : 0);
                 // The interactions' share: the slope less the body's alone at its Φ and Ψ
                 const scale = Math.max(...S.map((s) => Math.abs(s.own + s.pairs - s.body)));
                 S.forEach((s, i) => {
-                    const want = Math.max(s.own + s.pairs, 0), got = af[40 * i + 25];
+                    const want = Math.max(s.own + s.pairs, 0), got = af[AF_WORDS * i + 25];
                     worst = Math.max(worst, Math.abs(got - want) / scale);
                 });
-                if (tree === 'pairwise') rows.push(S.map((s, i) => `${fmt(af[40 * i + 25], 5)}/${fmt(s.own + s.pairs, 5)}`).join(' '));
+                if (tree === 'pairwise') rows.push(S.map((s, i) => `${fmt(af[AF_WORDS * i + 25], 5)}/${fmt(s.own + s.pairs, 5)}`).join(' '));
             }
         }
         // The near tree: 1500 bodies in a well of Φ ≈ 1, every tenth charged and every 23rd new
@@ -1657,7 +1728,7 @@ cases.push({
                                  bornAt: i % 23 === 0 ? null : -Infinity });
             }
             gp.update(1 / 64, 1);
-            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * 160));
+            const F = new Float32Array(await readBuffer(gp, gp.buffers.allForces, N * ALLFORCES_SIZE));
             const P = new Float32Array(await readBuffer(gp, gp.buffers.potentials, N * POTENTIALS_WORDS * 4));
             const st = new Float32Array(await readBuffer(gp, gp.buffers.particleState, N * PARTICLE_STATE_SIZE));
             const near = new Uint32Array(await readBuffer(gp, gp.buffers.nearTree, 4));
@@ -1668,7 +1739,7 @@ cases.push({
         // is only the scale's)
         let num = 0, den = 0;
         for (let i = 0; i < N; i++) {
-            const a = tree.F[40 * i + 25], b = pair.F[40 * i + 25];
+            const a = tree.F[AF_WORDS * i + 25], b = pair.F[AF_WORDS * i + 25];
             if (!(a > 0 && b > 0)) continue;
             const s = i * 9, m = pair.st[s + 4];
             const own = bodyMassSlope([pair.st[s + 2], pair.st[s + 3]], pair.P[POTENTIALS_WORDS * i], pair.P[POTENTIALS_WORDS * i + 1], pair.st[s + 6] * Math.cbrt(m));
@@ -1699,14 +1770,14 @@ cases.push({
         gp.update(0.01, 1);
         await gp.device.queue.onSubmittedWorkDone();
         const ps = await readParticles(gp);
-        const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * 160));
+        const af = new Float32Array(await readBuffer(gp, gp.buffers.allForces, 2 * ALLFORCES_SIZE));
         const f = HIGGS_MASS_FLOOR, ratio = 1 + HIGGS_COUPLING * (Math.hypot(phi0, f) / Math.hypot(1, f) - 1);
         const m = bm.map(b => b * ratio);
         const massErr = Math.max(...ps.map((p, i) => Math.abs(p.mass / m[i] - 1)));
         // The force read the masses the first substep set; the separation has barely moved
         const h = bodyRadius(m[0]) + bodyRadius(m[1]);
         const ky = kernelYukawa(kernel(r, h), mu0 * Math.sqrt(ratio));
-        const want = -g * m[0] * m[1] * ky[1] * r, got = af[54];
+        const want = -g * m[0] * m[1] * ky[1] * r, got = af[AF_WORDS + 14];
         const atMu0 = -g * m[0] * m[1] * kernelYukawa(kernel(r, h), mu0)[1] * r;
         const fErr = Math.abs(got / want - 1);
         return { expected: `m = ${m.map(x => fmt(x)).join(', ')}; F = ${fmt(want)} (μ₀'s ${fmt(atMu0)})`,

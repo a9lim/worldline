@@ -1,5 +1,6 @@
 // Build indirect dispatch records from active quantum counters.
-// Four records, each 3 × u32: photons, pions/leptons, total quanta, quanta-tree nodes.
+// Six records, each 3 × u32: live photons, live pions/leptons, total live quanta, quanta-tree
+// nodes, then each pool with its reserve (the drift, which moves the waiting quanta too).
 
 @group(0) @binding(0) var<storage, read> phCount: array<u32>;
 @group(0) @binding(1) var<storage, read> piCount: array<u32>;
@@ -30,4 +31,12 @@ fn buildQuantumDispatchArgs() {
     dispatchArgs[9] = wg64(total * 2u);
     dispatchArgs[10] = 1u;
     dispatchArgs[11] = 1u;
+
+    dispatchArgs[12] = wg64(min(phCount[0], MAX_PHOTONS + PHOTON_RESERVE));
+    dispatchArgs[13] = 1u;
+    dispatchArgs[14] = 1u;
+
+    dispatchArgs[15] = wg64(min(piCount[0], PION_POOL_CAP + PION_RESERVE));
+    dispatchArgs[16] = 1u;
+    dispatchArgs[17] = 1u;
 }

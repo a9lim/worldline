@@ -91,7 +91,7 @@ fn checkKugelblitz(@builtin(global_invocation_id) gid: vec3u) {
     let slot = atomicAdd(&kbCounter, 1u);
     if (slot > 0u) { return; } // another node won
 
-    let piN = atomicLoad(&piCount);
+    let piN = min(atomicLoad(&piCount), PION_POOL_CAP);
 
     // Pass 1: Collect energy, momentum, charge — walk subtree
     var totalEnergy: f32 = 0.0;

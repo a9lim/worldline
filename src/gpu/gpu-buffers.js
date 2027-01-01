@@ -15,6 +15,7 @@
 import {
     WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS,
     GPU_SCALAR_GRID, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, PRESCRIBED_CAP, YUKAWA_COUPLING,
+    GPU_PHOTON_RESERVE, GPU_PION_RESERVE,
 } from '../config.js';
 import { WL_STRIDE, WL_META_STRIDE, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 
@@ -31,7 +32,8 @@ const MERGE_RESULT_SIZE = 32;    // 2 × vec4: x,y,energy,type + px,py,pad,pad
 const DERIVED_SIZE = 32;         // 8 × f32 (ParticleDerived)
 const VEC2_SIZE = 8;             // 2 × f32
 const VEC4_SIZE = 16;            // 4 × f32
-const ALLFORCES_SIZE = 160;      // 10 × vec4
+const ALLFORCES_SIZE = 176;      // 11 × vec4
+const POOL_COUNT_SIZE = 32;      // PoolCount: 8 words
 
 /** Indirect dispatch records a tree's sort can need (tree-build.wgsl treePlan), with room. */
 export const TREE_PLAN_RECORDS = 64;
@@ -272,22 +274,23 @@ export function createParticleBuffers(device, maxParticles, storeCapacity = maxP
     const stepRateBuffer = storageBuffer('stepRate', UINT_SIZE, 1);
 
     // ── Pools of quanta (Phase 4: packed photon/pion structs) ──
-    // Photon pool: array<Photon, GPU_MAX_PHOTONS> (32 bytes each)
-    const photonPool = storageBuffer('photonPool', PHOTON_SIZE, GPU_MAX_PHOTONS);
+    // Photon pool: array<Photon> (32 bytes each), the pool then its reserve (shared-emit-photon.wgsl).
+    // Each count is a PoolCount (shared-structs.wgsl): the slots in use, then the escapes' totals
+    const photonPool = storageBuffer('photonPool', PHOTON_SIZE, GPU_MAX_PHOTONS + GPU_PHOTON_RESERVE);
     const phCount = device.createBuffer({
-        size: 4,
+        size: POOL_COUNT_SIZE,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
         label: 'phCount',
-    }); // atomic<u32>
+    });
 
     // Pion pool: shared buffer for pions + leptons (48 bytes each)
     const PION_POOL_CAP = GPU_MAX_PIONS + GPU_MAX_LEPTONS;
-    const pionPool = storageBuffer('pionPool', PION_SIZE, PION_POOL_CAP);
+    const pionPool = storageBuffer('pionPool', PION_SIZE, PION_POOL_CAP + GPU_PION_RESERVE);
     const piCount = device.createBuffer({
-        size: 4,
+        size: POOL_COUNT_SIZE,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
         label: 'piCount',
-    }); // atomic<u32>
+    });
 
     // Pion annihilation (quanta-tree.wgsl): each pion's kept proposer, then each one's partner
     const pionClaims = device.createBuffer({
@@ -521,7 +524,7 @@ export function createFrameBuffers(device, maxParticles) {
 export {
     FIELD_GRID_RES, FIELD_GRID_SQ,
     PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE,
-    PHOTON_SIZE, PION_SIZE, DERIVED_SIZE, VEC2_SIZE, VEC4_SIZE, ALLFORCES_SIZE, MERGE_RESULT_SIZE,
+    PHOTON_SIZE, PION_SIZE, DERIVED_SIZE, VEC2_SIZE, VEC4_SIZE, ALLFORCES_SIZE, POOL_COUNT_SIZE, MERGE_RESULT_SIZE,
 };
 
 /**

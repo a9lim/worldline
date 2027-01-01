@@ -120,6 +120,10 @@ export const GPU_MAX_PHOTONS = 16384;
 export const GPU_MAX_PIONS = 4096;
 export const GPU_MAX_LEPTONS = 4096;
 export const LEPTON_CULL_AGE = 512;
+// Past each pool's cap, a reserve where products that found the pool full wait (quanta-compact.wgsl);
+// past the reserve a product escapes at once, booked with the pool's escapes
+export const GPU_PHOTON_RESERVE = 4096;
+export const GPU_PION_RESERVE = 2048;
 export const PION_HALF_LIFE = 32;         // pi0 rest-frame half-life (fast EM decay)
 export const CHARGED_PION_HALF_LIFE = 64; // pi+/- rest-frame half-life (slower weak decay)
 export const ELECTRON_MASS = 0.01;                // decay product mass for pi+/- -> e+/- + photon

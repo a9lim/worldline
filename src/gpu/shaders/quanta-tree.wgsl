@@ -39,11 +39,11 @@ const N_PARENT: u32 = 18u;
 
 // Group 1: photon pool (packed)
 @group(1) @binding(0) var<storage, read_write> photons: array<Photon>;
-@group(1) @binding(1) var<storage, read_write> phCount: atomic<u32>;
+@group(1) @binding(1) var<storage, read_write> phCount: PoolCount;
 
 // Group 2: pion pool (packed) + annihilation claim buffer
 @group(2) @binding(0) var<storage, read_write> pions: array<Pion>;
-@group(2) @binding(1) var<storage, read_write> piCount: atomic<u32>;
+@group(2) @binding(1) var<storage, read_write> piCount: PoolCount;
 @group(2) @binding(2) var<storage, read_write> pionClaims: array<atomic<u32>>;
 
 
@@ -86,8 +86,8 @@ fn bhCoulombForce(dx: f32, dy: f32, nodeCharge: f32, scale: f32) -> vec2f {
 @compute @workgroup_size(64)
 fn applyMutualQuantaGravity(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    let phN = atomicLoad(&phCount);
-    let piN = atomicLoad(&piCount);
+    let phN = min(atomicLoad(&phCount.n), MAX_PHOTONS);
+    let piN = min(atomicLoad(&piCount.n), PION_POOL_CAP);
     let total = phN + piN;
     if (i >= total) { return; }
 
@@ -169,7 +169,7 @@ fn applyMutualQuantaGravity(@builtin(global_invocation_id) gid: vec3u) {
 @compute @workgroup_size(64)
 fn applyPionPionCoulomb(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    let piN = atomicLoad(&piCount);
+    let piN = min(atomicLoad(&piCount.n), PION_POOL_CAP);
     if (i >= piN) { return; }
 
     let piState = pions[i];
@@ -274,7 +274,7 @@ fn annihilationPartner(i: u32, pi1: Pion, piN: u32) -> u32 {
 @compute @workgroup_size(64)
 fn proposePions(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    let piN = atomicLoad(&piCount);
+    let piN = min(atomicLoad(&piCount.n), PION_POOL_CAP);
     if (i >= piN) { return; }
     let pi1 = pions[i];
     if (!annihilable(pi1)) { return; }
@@ -288,7 +288,7 @@ fn proposePions(@builtin(global_invocation_id) gid: vec3u) {
 @compute @workgroup_size(64)
 fn annihilatePions(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    let piN = atomicLoad(&piCount);
+    let piN = min(atomicLoad(&piCount.n), PION_POOL_CAP);
     if (i >= piN) { return; }
 
     // Proposed to: the proposer annihilates this pion, or it waits (before reading it, which
@@ -361,21 +361,8 @@ fn annihilatePions(@builtin(global_invocation_id) gid: vec3u) {
             let dirX = phPx / pMag;
             let dirY = phPy / pMag;
 
-            let phIdx = atomicAdd(&phCount, 1u);
-            if (phIdx < MAX_PHOTONS) {
-                var ph: Photon;
-                ph.posX = midX + dirX * emitOffset;
-                ph.posY = midY + dirY * emitOffset;
-                ph.velX = dirX;
-                ph.velY = dirY;
-                ph.energy = pMag;
-                ph.emitterId = 0xFFFFFFFFu; // no emitter
-                ph.lifetime = 0.0;
-                ph.flags = 1u;
-                photons[phIdx] = ph;
-            } else {
-                atomicSub(&phCount, 1u);
-            }
+            emitPhoton(makePhoton(midX + dirX * emitOffset, midY + dirY * emitOffset, dirX, dirY,
+                                  pMag, 0xFFFFFFFFu, 0u));
         }
     }
 }

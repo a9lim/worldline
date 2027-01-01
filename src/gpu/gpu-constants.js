@@ -17,6 +17,7 @@ import {
     QUANTUM_THETA_SQ,
     VELOCITY_VECTOR_SCALE,
     GPU_MAX_PHOTONS, GPU_MAX_PIONS, PHOTON_CULL_AGE, MAX_REJECTION_SAMPLES, GPU_MAX_LEPTONS, LEPTON_CULL_AGE,
+    GPU_PHOTON_RESERVE, GPU_PION_RESERVE,
     SPAWN_OFFSET_MULTIPLIER, SPAWN_OFFSET_FLOOR, ABERRATION_THRESHOLD,
     WORLDLINE_LEN, WORLDLINE_DT, CLOCK_PERIOD, PRESCRIBED_CAP,
     FIELD_EXCITATION_SIGMA, METRIC_PHI_CLAMP, SHEET_THICKNESS_SQ,
@@ -51,7 +52,8 @@ export const OBSERVERS_PER_GROUP = 8;
  * the largest pool; `*Groups` are the most workgroups each pass dispatches.
  */
 export const STATS_LAYOUT = (() => {
-    const ledgerGroups = Math.ceil(Math.max(GPU_MAX_PHOTONS, GPU_MAX_PIONS + GPU_MAX_LEPTONS, GPU_MAX_PARTICLES) / 64);
+    const ledgerGroups = Math.ceil(Math.max(GPU_MAX_PHOTONS + GPU_PHOTON_RESERVE,
+        GPU_MAX_PIONS + GPU_MAX_LEPTONS + GPU_PION_RESERVE, GPU_MAX_PARTICLES) / 64);
     const bodyGroups = Math.ceil(GPU_MAX_PARTICLES / 64);
     const peGroups = Math.ceil(GPU_MAX_PARTICLES / OBSERVERS_PER_GROUP);
     const fieldGroups = Math.ceil(GPU_SCALAR_GRID * GPU_SCALAR_GRID / 256);
@@ -183,6 +185,14 @@ const MAX_PIONS: u32 = ${GPU_MAX_PIONS}u;
 const MAX_LEPTONS: u32 = ${GPU_MAX_LEPTONS}u;
 const LEPTON_CULL_AGE: f32 = ${wf(LEPTON_CULL_AGE)};
 const PION_POOL_CAP: u32 = ${GPU_MAX_PIONS + GPU_MAX_LEPTONS}u;
+// Each pool's reserve past its cap (shared-emit-*.wgsl), and a quantum's flags: live; a charge's
+// light under Relativity, which its field has already delivered to other charges (they let it
+// pass); waiting in the reserve, drifting until the pack admits it
+const PHOTON_RESERVE: u32 = ${GPU_PHOTON_RESERVE}u;
+const PION_RESERVE: u32 = ${GPU_PION_RESERVE}u;
+const QUANTUM_ALIVE: u32 = 1u;
+const PHOTON_THROUGH: u32 = 2u;
+const QUANTUM_WAITING: u32 = 4u;
 const PHOTON_CULL_AGE: f32 = ${wf(PHOTON_CULL_AGE)};
 const MAX_REJECTION_SAMPLES: u32 = ${MAX_REJECTION_SAMPLES}u;
 const SPAWN_OFFSET_MUL: f32 = ${wf(SPAWN_OFFSET_MULTIPLIER)};

@@ -26,11 +26,11 @@
 
 // Group 2: photon pool
 @group(2) @binding(0) var<storage, read_write> photons: array<Photon>;
-@group(2) @binding(1) var<storage, read_write> phCount: atomic<u32>;
+@group(2) @binding(1) var<storage, read_write> phCount: PoolCount;
 
 // Group 3: pion pool
 @group(3) @binding(0) var<storage, read_write> pions: array<Pion>;
-@group(3) @binding(1) var<storage, read_write> piCount: atomic<u32>;
+@group(3) @binding(1) var<storage, read_write> piCount: PoolCount;
 
 // ─── Landau-Lifshitz Larmor Radiation ───
 // Ports integrator.js Larmor radiation. Requires Coulomb + Radiation.
@@ -116,8 +116,7 @@ fn larmorRadiation(@builtin(global_invocation_id) gid: vec3u) {
 
     // Emit photon when threshold reached
     if (rs.radAccum >= PHOTON_QUANTUM) {
-        let phIdx = atomicAdd(&phCount, 1u);
-        if (phIdx < MAX_PHOTONS) {
+        {
             // sin²θ dipole pattern: peak emission ⊥ to acceleration (rejection sampling)
             let ax = fx * mInv;
             let ay = fy * mInv;
@@ -157,17 +156,12 @@ fn larmorRadiation(@builtin(global_invocation_id) gid: vec3u) {
             }
             let cosA = cos(emitAngle); let sinA = sin(emitAngle);
             let offset = max(particleAux[i].radius * SPAWN_OFFSET_MUL, SPAWN_OFFSET_FLOOR);
-            var ph: Photon;
-            ph.posX = particles[i].posX + cosA * offset;
-            ph.posY = particles[i].posY + sinA * offset;
-            ph.velX = cosA; ph.velY = sinA;
-            ph.energy = rs.radAccum;
-            ph.emitterId = particleAux[i].particleId;
-            ph.lifetime = 0.0; ph.flags = 1u;
-            photons[phIdx] = ph;
+            // Under Relativity the other charges have felt this light already, through the
+            // emitter's Liénard–Wiechert field, so they let it pass (quanta-absorb.wgsl)
+            emitPhoton(makePhoton(particles[i].posX + cosA * offset, particles[i].posY + sinA * offset,
+                                  cosA, sinA, rs.radAccum, particleAux[i].particleId,
+                                  select(0u, PHOTON_THROUGH, relativityOn)));
             rs.radAccum = 0.0;
-        } else {
-            atomicSub(&phCount, 1u);
         }
     }
     radState[i] = rs;
@@ -180,53 +174,30 @@ fn larmorRadiation(@builtin(global_invocation_id) gid: vec3u) {
 // and each photon is drawn isotropically in the hole's rest frame and boosted,
 // with the per-photon recoil that keeps lab momentum exact.
 
-// Emit one photon of rest-frame energy eRest in rest-frame direction dir from a
-// body at pos with proper velocity w. Returns the photon's lab momentum, or
-// zero if the pool is full (the energy is then dropped, as before).
+// Emit one photon of rest-frame energy eRest in rest-frame direction dir from a body at pos with
+// proper velocity w. Returns its lab four-momentum (E, px, py): it is in the pool, its reserve or
+// booked as escaped (shared-emit-photon.wgsl), so the emitter pays it whatever the pool holds.
 fn emitBoostedPhoton(pos: vec2<f32>, w: vec2<f32>, eRest: f32, dir: vec2<f32>,
-                     offset: f32, emitter: u32) -> vec2<f32> {
+                     offset: f32, emitter: u32) -> vec3<f32> {
     let lab = boostToLab(eRest, eRest * dir, w);
     let pMag = length(lab.yz);
-    if (pMag < EPSILON) { return vec2<f32>(0.0); }
-    let phIdx = atomicAdd(&phCount, 1u);
-    if (phIdx >= MAX_PHOTONS) { atomicSub(&phCount, 1u); return vec2<f32>(0.0); }
+    if (pMag < EPSILON) { return vec3<f32>(0.0); }
     let n = lab.yz / pMag;
-    var ph: Photon;
-    ph.posX = pos.x + n.x * offset;
-    ph.posY = pos.y + n.y * offset;
-    ph.velX = n.x; ph.velY = n.y;
-    ph.energy = pMag;
-    ph.emitterId = emitter;
-    ph.lifetime = 0.0; ph.flags = 1u;
-    photons[phIdx] = ph;
-    return lab.yz;
+    emitPhoton(makePhoton(pos.x + n.x * offset, pos.y + n.y * offset, n.x, n.y, pMag, emitter, 0u));
+    return vec3<f32>(pMag, lab.yz);
 }
 
-// Emit one lepton in rest-frame direction dir from a body with proper
-// velocity w, at rest-frame speed restSpeed. Returns (emitted, lab px, lab py);
-// emitted is 0 when the pool is full.
-fn emitBoostedLepton(pos: vec2<f32>, w: vec2<f32>, restSpeed: f32, dir: vec2<f32>,
+// Emit one lepton of rest-frame energy eRest (at least its mass) in rest-frame direction dir from
+// a body with proper velocity w. Returns its lab four-momentum (E, px, py), booked as for photons.
+fn emitBoostedLepton(pos: vec2<f32>, w: vec2<f32>, eRest: f32, dir: vec2<f32>,
                      charge: f32, offset: f32, emitter: u32) -> vec3<f32> {
-    let li = atomicAdd(&piCount, 1u);
-    if (li >= PION_POOL_CAP) { atomicSub(&piCount, 1u); return vec3<f32>(0.0); }
-    let s = min(restSpeed, MAX_SPEED_RATIO);
-    let g = 1.0 / sqrt(max(1.0 - s * s, EPSILON));
-    let lab = boostToLab(ELECTRON_MASS * g, ELECTRON_MASS * g * s * dir, w);
+    let e = max(eRest, ELECTRON_MASS);
+    let pRest = sqrt(max(e * e - ELECTRON_MASS * ELECTRON_MASS, 0.0));
+    let lab = boostToLab(e, pRest * dir, w);
     let pLen = length(lab.yz);
     let n = select(dir, lab.yz / max(pLen, EPSILON), pLen > EPSILON);
-    var lep: Pion;
-    lep.posX = pos.x + n.x * offset;
-    lep.posY = pos.y + n.y * offset;
-    lep.wX = lab.y / ELECTRON_MASS;
-    lep.wY = lab.z / ELECTRON_MASS;
-    lep.mass = ELECTRON_MASS;
-    lep.charge = charge;
-    lep.energy = 0.0;
-    lep.emitterId = emitter;
-    lep.age = 0.0; lep.flags = 1u;
-    lep.kind = 1u; lep._pad1 = 0u;
-    pions[li] = lep;
-    return vec3<f32>(1.0, lab.yz);
+    emitPion(makeLepton(pos.x + n.x * offset, pos.y + n.y * offset, lab.yz / ELECTRON_MASS, charge, emitter));
+    return lab;
 }
 
 @compute @workgroup_size(64)
@@ -277,36 +248,39 @@ fn hawkingRadiation(@builtin(global_invocation_id) gid: vec3u) {
     let pos = vec2<f32>(particles[i].posX, particles[i].posY);
     let emitter = particleAux[i].particleId;
 
-    // Full evaporation: mass dropped to or below MIN_MASS
+    // Full evaporation: mass dropped to or below MIN_MASS. What is left, the remaining mass and
+    // the energy awaiting emission, leaves in the hole's rest frame: its charge as n leptons at
+    // rest (n = ⌈|Q|/e⌉, each Q/n, so the charge closes when it isn't whole quanta), spread on a
+    // ring, and the remainder as two photons back to back, which conserves the hole's
+    // four-momentum exactly. A remnant too light for n leptons takes fewer, each heavier in
+    // charge, and one lighter than an electron takes a lepton of its whole energy.
     if (particles[i].mass <= MIN_MASS) {
-        // Schwinger burst: shed remaining charge as leptons
+        let eTot = rs.hawkAccum + max(particles[i].mass, 0.0);
+        var eLeft = eTot;
         let coulombOn = (u.toggles0 & COULOMB_BIT) != 0u;
-        if (coulombOn) {
-            var remQ = particles[i].charge;
-            let csign = select(-1.0, 1.0, remQ > 0.0);
-            var seed = (i * 7654321u) ^ u.frameCount;
-            for (var ci = 0u; ci < 16u; ci++) {
-                if (abs(remQ) < CHARGE_QUANTUM - EPSILON) { break; }
-                seed = seed * 747796405u + 2891336453u;
-                let lAngle = f32(seed) / 4294967296.0 * TWO_PI;
-                // Fixed toy rest-frame speed 1/√3
-                let lep = emitBoostedLepton(pos, w, 0.57735, vec2<f32>(cos(lAngle), sin(lAngle)),
-                                            csign * CHARGE_QUANTUM, SPAWN_OFFSET_FLOOR, emitter);
-                if (lep.x == 0.0) { break; }
-                remQ -= csign * CHARGE_QUANTUM;
-                particles[i].mass -= ELECTRON_MASS;
+        let Qend = particles[i].charge;
+        if (coulombOn && abs(Qend) > 0.0) {
+            let nFit = max(floor(eTot / ELECTRON_MASS), 1.0);
+            let nLep = min(max(ceil(abs(Qend) / CHARGE_QUANTUM - 1e-3), 1.0), nFit);
+            let mLep = min(ELECTRON_MASS, eTot / nLep);
+            let n = u32(nLep);
+            let ring = pcgRand((i * 7654321u) ^ u.frameCount) * TWO_PI;
+            for (var ci = 0u; ci < n; ci++) {
+                let ang = ring + TWO_PI * f32(ci) / nLep;
+                var lep = makeLepton(pos.x + cos(ang) * SPAWN_OFFSET_FLOOR, pos.y + sin(ang) * SPAWN_OFFSET_FLOOR,
+                                     w, Qend / nLep, emitter);
+                lep.mass = mLep;
+                emitPion(lep);
             }
-            particles[i].charge = remQ;
+            eLeft = max(eTot - nLep * mLep, 0.0);
+            particles[i].charge = 0.0;
+            if ((u.toggles0 & DILATON_BIT) != 0u) { particles[i].flags |= FLAG_REBASE; }
         }
-
-        // Emit the remaining rest energy as two photons, back-to-back in the
-        // hole's frame: that conserves the hole's full four-momentum.
-        let finalEnergy = rs.hawkAccum + max(particles[i].mass, 0.0);
-        if (finalEnergy > 0.0) {
+        if (eLeft > 0.0) {
             let angle = pcgRand((i * 12345u) ^ u.frameCount) * TWO_PI;
             let dir = vec2<f32>(cos(angle), sin(angle));
-            emitBoostedPhoton(pos, w, 0.5 * finalEnergy, dir, SPAWN_OFFSET_FLOOR, emitter);
-            emitBoostedPhoton(pos, w, 0.5 * finalEnergy, -dir, SPAWN_OFFSET_FLOOR, emitter);
+            emitBoostedPhoton(pos, w, 0.5 * eLeft, dir, SPAWN_OFFSET_FLOOR, emitter);
+            emitBoostedPhoton(pos, w, 0.5 * eLeft, -dir, SPAWN_OFFSET_FLOOR, emitter);
         }
         rs.hawkAccum = 0.0;
         radState[i] = rs;
@@ -337,12 +311,12 @@ fn hawkingRadiation(@builtin(global_invocation_id) gid: vec3u) {
     if (rs.hawkAccum >= MIN_MASS) {
         let angle = pcgRand((i * 12345u) ^ u.frameCount) * TWO_PI;
         let eRest = rs.hawkAccum;
-        let pPh = emitBoostedPhoton(pos, w, eRest, vec2<f32>(cos(angle), sin(angle)),
-                                    max(newRadius * 1.5, 1.0), emitter);
-        if (dot(pPh, pPh) > 0.0) {
+        let ph = emitBoostedPhoton(pos, w, eRest, vec2<f32>(cos(angle), sin(angle)),
+                                   max(newRadius * 1.5, 1.0), emitter);
+        if (ph.x > 0.0) {
             // The hole already lost lab momentum w·eRest with its mass; the
             // photon carries pPh. The difference is the photon's recoil.
-            let wNew = w + (w * eRest - pPh) / newM;
+            let wNew = w + (w * eRest - ph.yz) / newM;
             particles[i].velWX = wNew.x;
             particles[i].velWY = wNew.y;
             rs.hawkAccum = 0.0;
@@ -406,8 +380,7 @@ fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
     if (rs.yukawaRadAccum >= pionMass + MIN_MASS) {
         let ke = rs.yukawaRadAccum - pionMass;
         if (ke > 0.0) {
-            let piIdx = atomicAdd(&piCount, 1u);
-            if (piIdx < PION_POOL_CAP) {
+            {
                 // Scalar dipole emission angle: cos²θ rejection-sample from ±Yukawa force axis,
                 // then Lorentz-boost from emitter rest frame to lab frame.
                 let accelAngle = atan2(fYukY, fYukX);
@@ -471,12 +444,12 @@ fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
                 pi.charge = piChg;
                 pi.energy = rs.yukawaRadAccum;
                 pi.emitterId = particleAux[i].particleId;
-                pi.age = 0.0; pi.flags = 1u;
+                pi.age = 0.0; pi.flags = QUANTUM_ALIVE;
                 pi.kind = 0u; pi._pad1 = 0u;
-                pions[piIdx] = pi;
+                emitPion(pi);
 
                 rs.yukawaRadAccum = 0.0;
-            } else { atomicSub(&piCount, 1u); }
+            }
         }
     }
     radState[i] = rs;
@@ -487,7 +460,6 @@ fn pionEmission(@builtin(global_invocation_id) gid: vec3u) {
 // the radiation it had lost but not yet emitted, and the ledger sums pending energy over live
 // bodies only. Once a frame, every retired slot still holding some emits it as one photon from
 // where the body ended, unboosted, so the photon's lab energy is the energy the ledger booked.
-// A full pool leaves it for the next frame.
 @compute @workgroup_size(64)
 fn flushRetiredRadiation(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
@@ -497,9 +469,8 @@ fn flushRetiredRadiation(@builtin(global_invocation_id) gid: vec3u) {
     let e = rs.radAccum + rs.hawkAccum + rs.yukawaRadAccum;
     if (e <= 0.0) { return; }
     let ang = pcgRand((i * 2654435761u) ^ (u.frameCount * 40503u)) * TWO_PI;
-    let p = emitBoostedPhoton(vec2<f32>(particles[i].posX, particles[i].posY), vec2<f32>(0.0),
-                              e, vec2<f32>(cos(ang), sin(ang)), 0.0, particleAux[i].particleId);
-    if (p.x == 0.0 && p.y == 0.0) { return; }
+    emitPhoton(makePhoton(particles[i].posX, particles[i].posY, cos(ang), sin(ang), e,
+                          particleAux[i].particleId, 0u));
     rs.radAccum = 0.0;
     rs.hawkAccum = 0.0;
     rs.yukawaRadAccum = 0.0;
@@ -556,35 +527,36 @@ fn schwingerDischarge(@builtin(global_invocation_id) gid: vec3u) {
     rs.schwingerAccum = 0.0;
     radState[i] = rs;
 
-    // Same-sign lepton escapes; opposite-sign falls back into BH.
-    // Rest-frame kinetic energy from the horizon electrostatic potential:
-    // eΦ_H - m_e, with Φ_H = |Q|r₊/(r₊² + a²) for Kerr-Newman.
+    // The same-sign lepton escapes and the other falls back. The area theorem bounds what
+    // leaves: dM ≥ Φ_H dQ, so a quantum of charge takes at most eΦ_H, Φ_H = |Q|r₊/(r₊² + a²), and
+    // the reversible emission, at the bound, keeps the horizon's area. So the hole's rest mass
+    // drops by exactly x = eΦ_H, the lepton takes the two-body share of it in the hole's rest
+    // frame, E = x − (x² − m_e²)/2M, and the remnant recoils with the rest: energy, momentum and
+    // charge close exactly. Below x = m_e no lepton can leave, and x ≤ M holds for any hole under
+    // the extremal limit with a quantum to shed.
+    let x = CHARGE_QUANTUM * absQ * rPlus / sigma;
+    if (x < ELECTRON_MASS || x >= M - MIN_MASS) { return; }
+    let eLep = x - (x * x - ELECTRON_MASS * ELECTRON_MASS) / (2.0 * M);
+    let pLep = sqrt(max(eLep * eLep - ELECTRON_MASS * ELECTRON_MASS, 0.0));
     let angle = pcgRand((i * 3456789u) ^ u.frameCount) * TWO_PI;
+    let dir = vec2<f32>(cos(angle), sin(angle));
     let offset = max(particleAux[i].radius * SPAWN_OFFSET_MUL, SPAWN_OFFSET_FLOOR);
-    let ePhi = CHARGE_QUANTUM * absQ * rPlus / sigma;
-    let ke = max(ePhi - ELECTRON_MASS, 0.0);
-    let restSpeed = select(sqrt(max(ke * (ke + 2.0 * ELECTRON_MASS), 0.0)) / max(ke + ELECTRON_MASS, EPSILON), 0.0, ke <= 0.0);
     let sign = select(-1.0, 1.0, Q > 0.0);
     let pos = vec2<f32>(particles[i].posX, particles[i].posY);
-    let lep = emitBoostedLepton(pos, w, restSpeed, vec2<f32>(cos(angle), sin(angle)),
-                                sign * CHARGE_QUANTUM, offset, particleAux[i].particleId);
-    if (lep.x == 0.0) { return; } // pool full
-    let pLep = lep.yz;
+    emitBoostedLepton(pos, w, eLep, dir, sign * CHARGE_QUANTUM, offset, particleAux[i].particleId);
 
-    // BH loses charge + one electron rest mass (not the lepton's kinetic
-    // energy: charging that too makes the discharge run away). Lab momentum
-    // is conserved exactly through the recoil.
+    // The remnant: (M − E, −p) in the hole's rest frame, boosted
+    let eRem = M - eLep;
+    let preMass = M;
+    M = sqrt(max(eRem * eRem - pLep * pLep, EPSILON));
+    let remLab = boostToLab(eRem, -pLep * dir, w);
     particles[i].charge -= sign * CHARGE_QUANTUM;
     // Under the dilaton the charge is in the mass: the mass pass keeps this mass and takes
     // baseMass from the fields (field-forces.wgsl fieldMass)
     if ((u.toggles0 & DILATON_BIT) != 0u) { particles[i].flags |= FLAG_REBASE; }
-    let preMass = particles[i].mass;
-    particles[i].mass -= ELECTRON_MASS;
-    if (preMass > EPSILON) {
-        particles[i].baseMass *= 1.0 - ELECTRON_MASS / preMass;
-    }
-    M = particles[i].mass;
-    let wNew = (w * preMass - pLep) / max(M, EPSILON);
+    particles[i].mass = M;
+    particles[i].baseMass *= M / preMass;
+    let wNew = remLab.yz / M;
     particles[i].velWX = wNew.x;
     particles[i].velWY = wNew.y;
 

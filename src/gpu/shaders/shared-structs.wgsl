@@ -62,7 +62,7 @@ struct Potentials {
     yukLamZ: f32,         // its static weight Λ_Z = ∂H/∂Z
 };
 
-// All force/torque/bField accumulators in one struct (160 bytes per particle).
+// All force/torque/bField accumulators in one struct (176 bytes per particle).
 struct AllForces {
     f0: vec4<f32>,          // gravity.xy, coulomb.xy
     f1: vec4<f32>,          // magnetic.xy, gravitomag.xy
@@ -75,6 +75,10 @@ struct AllForces {
     bFieldGrads: vec4<f32>, // dBzdx, dBzdy, dBgzdx, dBgzdy
     totalForce: vec2<f32>,
     jerk: vec2<f32>,
+    // .x: under Relativity the power Darwin's equal-time force delivers beyond Liénard–Wiechert's,
+    // Σ v·(F_D − F_LW)·dt over the charges acting on the body this substep (pair-force.wgsl),
+    // which quanta-ledger.wgsl sumDelayedWork adds to the delayed fields' column; .yzw free
+    aux: vec4<f32>,
 };
 
 // Radiation accumulator state per particle.
@@ -85,6 +89,16 @@ struct RadiationState {
     yukawaRadAccum: f32,
     radDisplayX: f32, radDisplayY: f32,
     schwingerAccum: f32,
+};
+
+// A pool's count (32 bytes): the slots in use, the pool's and then its reserve's (entries past
+// the cap wait there, QUANTUM_WAITING), and the totals of the products that found both full
+// and escaped at once, as f32 bits added by compare-and-swap (shared-emit-*.wgsl): a photon's
+// E, px, py; a pion or lepton's kinetic energy, px, py, charge and rest mass. The stats copy and
+// clear the totals (gpu-physics.js) as they do cosmoAccum.
+struct PoolCount {
+    n: atomic<u32>,
+    esc: array<atomic<u32>, 7>,
 };
 
 // Packed photon pool entry (32 bytes = 8 × f32/u32).

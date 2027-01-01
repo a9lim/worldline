@@ -87,7 +87,7 @@ fn expandPhotons(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invoc
     var work = 0.0;
     if (i < min(eu.photonCount, atomicLoad(&phCount))) {
         var ph = photons[i];
-        if ((ph.flags & 1u) != 0u) {
+        if ((ph.flags & (QUANTUM_ALIVE | QUANTUM_WAITING)) != 0u) {
             ph.posX *= eu.ratio;
             ph.posY *= eu.ratio;
             let e1 = ph.energy / eu.ratio;
@@ -105,7 +105,7 @@ fn expandPions(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocat
     var work = 0.0;
     if (i < min(eu.pionCount, atomicLoad(&piCount))) {
         var pi = pions[i];
-        if ((pi.flags & 1u) != 0u) {
+        if ((pi.flags & (QUANTUM_ALIVE | QUANTUM_WAITING)) != 0u) {
             pi.posX *= eu.ratio;
             pi.posY *= eu.ratio;
             let w0 = vec2(pi.wX, pi.wY);

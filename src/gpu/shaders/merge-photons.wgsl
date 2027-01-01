@@ -10,24 +10,11 @@ struct MergeResult {
 @group(0) @binding(0) var<storage, read> mergeResults: array<MergeResult>;
 @group(0) @binding(1) var<storage, read> mergeCounter: array<u32>;
 @group(0) @binding(2) var<storage, read_write> photons: array<Photon>;
-@group(0) @binding(3) var<storage, read_write> phCount: atomic<u32>;
+@group(0) @binding(3) var<storage, read_write> phCount: PoolCount;
 
 fn appendPhoton(x: f32, y: f32, dirX: f32, dirY: f32, energy: f32) {
-    let phIdx = atomicAdd(&phCount, 1u);
-    if (phIdx < MAX_PHOTONS) {
-        var ph: Photon;
-        ph.posX = x + dirX * SPAWN_OFFSET_FLOOR;
-        ph.posY = y + dirY * SPAWN_OFFSET_FLOOR;
-        ph.velX = dirX;
-        ph.velY = dirY;
-        ph.energy = energy;
-        ph.emitterId = 0xFFFFFFFFu;
-        ph.lifetime = 0.0;
-        ph.flags = 1u;
-        photons[phIdx] = ph;
-    } else {
-        atomicSub(&phCount, 1u);
-    }
+    emitPhoton(makePhoton(x + dirX * SPAWN_OFFSET_FLOOR, y + dirY * SPAWN_OFFSET_FLOOR, dirX, dirY,
+                          energy, 0xFFFFFFFFu, 0u));
 }
 
 @compute @workgroup_size(64)

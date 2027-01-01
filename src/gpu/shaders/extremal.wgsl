@@ -1,12 +1,12 @@
 // ─── Extremal Charge Shedding ───
 // One thread per particle, black-hole mode only. A Kerr–Newman hole whose charge passes
-// √(M² − a²) would be a naked singularity, so it sheds same-sign leptons, a quantum of
-// charge each, until it is back under the limit.
-
-// Constants provided by generated wgslConstants block.
-
-// Struct definitions (SimUniforms, ParticleState, ParticleAux, ParticleDerived, Pion)
-// provided by shared-structs.wgsl.
+// √(M² − a²) would be a naked singularity, so it sheds same-sign leptons, a quantum of charge
+// each, until the lightened hole can hold what is left. The area theorem that bounds a discharge
+// (radiation.wgsl schwingerDischarge) has no horizon to apply to here, so each lepton leaves at
+// the fixed toy speed 1/√3 in the hole's rest frame and the hole pays its whole energy: the
+// remnant's mass and velocity are what remains of the hole's four-momentum, so energy, momentum
+// and charge close exactly. A hole that would fall below MIN_MASS stops shedding and sheds the
+// rest at later steps as it can.
 
 @group(0) @binding(0) var<uniform> u: SimUniforms;
 
@@ -15,7 +15,7 @@
 @group(1) @binding(2) var<storage, read_write> derived: array<ParticleDerived>;
 
 @group(2) @binding(0) var<storage, read_write> pions: array<Pion>;
-@group(2) @binding(1) var<storage, read_write> piCount: atomic<u32>;
+@group(2) @binding(1) var<storage, read_write> piCount: PoolCount;
 
 @compute @workgroup_size(256)
 fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -44,74 +44,54 @@ fn shedExtremalCharge(@builtin(global_invocation_id) gid: vec3<u32>) {
     var emitted: u32 = 0u;
     var seed = (pid * 2654435761u) ^ u.aliveCount;
     let offset = max(particleAux[pid].radius * SPAWN_OFFSET_MUL, SPAWN_OFFSET_FLOOR);
-    // Leptons leave isotropically in the hole's rest frame at the
-    // fixed toy speed 1/√3, boosted to the lab; pShed sums their lab
-    // momentum for the recoil.
     let wHole = vec2<f32>(p.velWX, p.velWY);
     let restSpeed = 0.57735;
-    let restGamma = 1.0 / sqrt(1.0 - restSpeed * restSpeed);
-    var pShed = vec2<f32>(0.0);
-    var qLeft = absQ;
+    let eLep = ELECTRON_MASS / sqrt(1.0 - restSpeed * restSpeed);
+    let pLep = eLep * restSpeed;
+    // The remnant's four-momentum in the hole's rest frame: (M, 0) less each lepton's
+    var eRem = m;
+    var pRem = vec2<f32>(0.0);
     var mLeft = m;
+    var qLeft = absQ;
     for (var ci = 0u; ci < 64u; ci++) {
         // Stop at the first whole-quantum charge the lightened hole can hold
         let rSqLeft = pow(mLeft, 2.0 / 3.0);
         let aLeft = INERTIA_K * rSqLeft * abs(p.angW / sqrt(1.0 + p.angW * p.angW * rSqLeft));
         let limLeft = floor((sqrt(max(mLeft * mLeft - aLeft * aLeft, 0.0)) + EPSILON) / CHARGE_QUANTUM) * CHARGE_QUANTUM;
         if (qLeft <= limLeft + EPSILON) { break; }
-        let li = atomicAdd(&piCount, 1u);
-        if (li >= PION_POOL_CAP) {
-            atomicSub(&piCount, 1u);
-            break;
-        }
         seed = seed * 747796405u + 2891336453u;
         let angle = f32(seed) / 4294967296.0 * TWO_PI;
         let dir = vec2<f32>(cos(angle), sin(angle));
-        let lab = boostToLab(ELECTRON_MASS * restGamma,
-                             ELECTRON_MASS * restGamma * restSpeed * dir, wHole);
-        pShed += lab.yz;
+        let e1 = eRem - eLep;
+        let p1 = pRem - pLep * dir;
+        let mSq1 = e1 * e1 - dot(p1, p1);
+        if (e1 <= 0.0 || mSq1 < MIN_MASS * MIN_MASS) { break; }
+        let lab = boostToLab(eLep, pLep * dir, wHole);
         let labDir = lab.yz / max(length(lab.yz), EPSILON);
-        var lep: Pion;
-        lep.posX = p.posX + labDir.x * offset;
-        lep.posY = p.posY + labDir.y * offset;
-        lep.wX = lab.y / ELECTRON_MASS;
-        lep.wY = lab.z / ELECTRON_MASS;
-        lep.mass = ELECTRON_MASS;
-        lep.charge = sign * CHARGE_QUANTUM;
-        lep.energy = 0.0;
-        lep.emitterId = particleAux[pid].particleId;
-        lep.age = 0.0;
-        lep.flags = 1u;
-        lep.kind = 1u;
-        lep._pad1 = 0u;
-        pions[li] = lep;
+        emitPion(makeLepton(p.posX + labDir.x * offset, p.posY + labDir.y * offset,
+                            lab.yz / ELECTRON_MASS, sign * CHARGE_QUANTUM, particleAux[pid].particleId));
+        eRem = e1;
+        pRem = p1;
+        mLeft = sqrt(mSq1);
         emitted++;
         qLeft -= CHARGE_QUANTUM;
-        mLeft = max(mLeft - ELECTRON_MASS, MIN_MASS);
     }
+    if (emitted == 0u) { return; }
 
-    let emittedF = f32(emitted);
-    let massLoss = min(ELECTRON_MASS * emittedF, max(m - MIN_MASS, 0.0));
-    let newMass = m - massLoss;
-    var newCharge = q0 - sign * CHARGE_QUANTUM * emittedF;
-
+    let newMass = mLeft;
+    let newCharge = q0 - sign * CHARGE_QUANTUM * f32(emitted);
     particles[pid].mass = newMass;
     if (m > EPSILON) {
         particles[pid].baseMass *= newMass / m;
     }
-    if (emitted > 0u && newMass > EPSILON) {
-        let wNew = (wHole * m - pShed) / newMass;
-        particles[pid].velWX = wNew.x;
-        particles[pid].velWY = wNew.y;
-    }
+    // The remnant's lab momentum, its proper velocity over its mass
+    let remLab = boostToLab(eRem, pRem, wHole);
+    let wNew = remLab.yz / newMass;
+    particles[pid].velWX = wNew.x;
+    particles[pid].velWY = wNew.y;
 
     let newBodyRSq = pow(max(newMass, EPSILON), 2.0 / 3.0);
     let newAngVel = p.angW / sqrt(1.0 + p.angW * p.angW * newBodyRSq);
-    let newA = INERTIA_K * newBodyRSq * abs(newAngVel);
-    let finalTargetAbs = floor((sqrt(max(newMass * newMass - newA * newA, 0.0)) + EPSILON) / CHARGE_QUANTUM) * CHARGE_QUANTUM;
-    if (abs(newCharge) > finalTargetAbs + EPSILON) {
-        newCharge = sign * finalTargetAbs;
-    }
     particles[pid].charge = newCharge;
     // Under the dilaton the charge is in the mass: the mass pass keeps this mass and takes
     // baseMass from the fields (field-forces.wgsl fieldMass)

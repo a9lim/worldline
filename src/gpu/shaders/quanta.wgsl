@@ -19,20 +19,21 @@
 
 // Photon pool (packed)
 @group(2) @binding(0) var<storage, read_write> photons: array<Photon>;
-@group(2) @binding(1) var<storage, read_write> phCount: atomic<u32>;
+@group(2) @binding(1) var<storage, read_write> phCount: PoolCount;
 
 // Pion pool (packed)
 @group(3) @binding(0) var<storage, read_write> pions: array<Pion>;
-@group(3) @binding(1) var<storage, read_write> piCount: atomic<u32>;
+@group(3) @binding(1) var<storage, read_write> piCount: PoolCount;
 
 // Photon drift: move at c=1, apply gravitational lensing via pairwise fallback
 @compute @workgroup_size(64)
 fn updatePhotons(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if (i >= atomicLoad(&phCount)) { return; }
+    if (i >= atomicLoad(&phCount.n)) { return; }
 
     // Load photon state into local once (avoid redundant global memory reads)
     var ph = photons[i];
+    if (waitPhoton(&ph, u.dt)) { photons[i] = ph; return; }
     if ((ph.flags & 1u) == 0u) { return; } // not alive
 
     let dt = u.dt;
@@ -81,10 +82,11 @@ fn updatePhotons(@builtin(global_invocation_id) gid: vec3u) {
 @compute @workgroup_size(64)
 fn updatePions(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if (i >= atomicLoad(&piCount)) { return; }
+    if (i >= atomicLoad(&piCount.n)) { return; }
 
     // Load pion state once
     var pi = pions[i];
+    if (waitPion(&pi, u.dt)) { pions[i] = pi; return; }
     if ((pi.flags & 1u) == 0u) { return; } // not alive
 
     let dt = u.dt;
@@ -145,8 +147,7 @@ fn updatePions(@builtin(global_invocation_id) gid: vec3u) {
 @compute @workgroup_size(64)
 fn decayPions(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    let count = atomicLoad(&piCount);
-    if (i >= count) { return; }
+    if (i >= min(atomicLoad(&piCount.n), PION_POOL_CAP)) { return; }
 
     // Load pion state once
     let piState = pions[i];
@@ -207,21 +208,9 @@ fn decayPions(@builtin(global_invocation_id) gid: vec3u) {
             let invPMag = 1.0 / pMag;
             let cosA = pxR * invPMag; let sinA = pyR * invPMag;
 
-            // Atomic append to photon pool
-            let phIdx = atomicAdd(&phCount, 1u);
-            if (phIdx < MAX_PHOTONS) {
-                let emitOffset = max(mPi * 1.5, 1.0);
-                var ph: Photon;
-                ph.posX = piDecayPosX + cosA * emitOffset;
-                ph.posY = piDecayPosY + sinA * emitOffset;
-                ph.velX = cosA; ph.velY = sinA;
-                ph.energy = pMag;
-                ph.emitterId = piDecayEmitter;
-                ph.lifetime = 0.0; ph.flags = 1u;
-                photons[phIdx] = ph;
-            } else {
-                atomicSub(&phCount, 1u);
-            }
+            let emitOffset = max(mPi * 1.5, 1.0);
+            emitPhoton(makePhoton(piDecayPosX + cosA * emitOffset, piDecayPosY + sinA * emitOffset,
+                                  cosA, sinA, pMag, piDecayEmitter, 0u));
         }
     } else {
         // pi+/- -> electron/positron + photon
@@ -236,18 +225,9 @@ fn decayPions(@builtin(global_invocation_id) gid: vec3u) {
             // Not enough rest energy — emit photon only
             let angle = atan2(vy, vx);
             let cosA = cos(angle); let sinA = sin(angle);
-            let phIdx = atomicAdd(&phCount, 1u);
-            if (phIdx < MAX_PHOTONS) {
-                let emitOffset = max(mPi * 1.5, 1.0);
-                var ph: Photon;
-                ph.posX = piDecayPosX2 + cosA * emitOffset;
-                ph.posY = piDecayPosY2 + sinA * emitOffset;
-                ph.velX = cosA; ph.velY = sinA;
-                ph.energy = piDecayEnergy;
-                ph.emitterId = piDecayEmitter2;
-                ph.lifetime = 0.0; ph.flags = 1u;
-                photons[phIdx] = ph;
-            } else { atomicSub(&phCount, 1u); }
+            let emitOffset = max(mPi * 1.5, 1.0);
+            emitPhoton(makePhoton(piDecayPosX2 + cosA * emitOffset, piDecayPosY2 + sinA * emitOffset,
+                                  cosA, sinA, piDecayEnergy, piDecayEmitter2, 0u));
         } else {
             // Rest-frame energies
             let ePhRest = (mPi * mPi - mE * mE) / (2.0 * mPi);
@@ -292,48 +272,23 @@ fn decayPions(@builtin(global_invocation_id) gid: vec3u) {
             if (phMag > EPSILON) {
                 let invPhMag = 1.0 / phMag;
                 let phCos = phPxR * invPhMag; let phSin = phPyR * invPhMag;
-                let phIdx = atomicAdd(&phCount, 1u);
-                if (phIdx < MAX_PHOTONS) {
-                    let emitOffset = max(mPi * 1.5, 1.0);
-                    var ph: Photon;
-                    ph.posX = piDecayPosX2 + phCos * emitOffset;
-                    ph.posY = piDecayPosY2 + phSin * emitOffset;
-                    ph.velX = phCos; ph.velY = phSin;
-                    ph.energy = phMag;
-                    ph.emitterId = piDecayEmitter2;
-                    ph.lifetime = 0.0; ph.flags = 1u;
-                    photons[phIdx] = ph;
-                } else { atomicSub(&phCount, 1u); }
+                let emitOffset = max(mPi * 1.5, 1.0);
+                emitPhoton(makePhoton(piDecayPosX2 + phCos * emitOffset, piDecayPosY2 + phSin * emitOffset,
+                                      phCos, phSin, phMag, piDecayEmitter2, 0u));
             }
 
             // Spawn electron/positron as lepton in the pion pool (kind=1)
             // pi+ -> positron (charge=+1), pi- -> electron (charge=-1)
+            // It keeps the pion's charge: pi+ -> positron, pi- -> electron
             if (elELab > EPSILON) {
-                let lepIdx = atomicAdd(&piCount, 1u);
-                if (lepIdx < PION_POOL_CAP) {
-                    let emitOffset = max(mPi * 1.5, 1.0);
-                    let phDir = select(vec2f(1.0, 0.0), vec2f(phPxR, phPyR) / max(phMag, EPSILON), phMag > EPSILON);
-                    var lep: Pion;
-                    lep.posX = piDecayPosX2 - phDir.x * emitOffset;
-                    lep.posY = piDecayPosY2 - phDir.y * emitOffset;
-                    lep.wX = elPxR / mE;   // proper velocity w = p/m
-                    lep.wY = elPyR / mE;
-                    lep.mass = ELECTRON_MASS;
-                    lep.charge = piDecayCharge; // +1 (positron) or -1 (electron)
-                    lep.energy = 0.0;  // repurposed as lifetime tracker
-                    lep.emitterId = piDecayEmitter2;
-                    lep.age = 0.0;
-                    lep.flags = 1u; // alive
-                    lep.kind = 1u;  // lepton
-                    lep._pad1 = 0u;
-                    pions[lepIdx] = lep;
-                } else {
-                    atomicSub(&piCount, 1u);
-                }
+                let emitOffset = max(mPi * 1.5, 1.0);
+                let phDir = select(vec2f(1.0, 0.0), vec2f(phPxR, phPyR) / max(phMag, EPSILON), phMag > EPSILON);
+                emitPion(makeLepton(piDecayPosX2 - phDir.x * emitOffset, piDecayPosY2 - phDir.y * emitOffset,
+                                    vec2(elPxR, elPyR) / mE, piDecayCharge, piDecayEmitter2));
             }
         }
     }
 
-    // Mark pion as dead
-    pions[i].flags &= ~1u;
+    // The pion is consumed: every product is in a pool, its reserve, or booked as escaped
+    pions[i].flags &= ~QUANTUM_ALIVE;
 }

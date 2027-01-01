@@ -9,7 +9,7 @@
  */
 
 /** Shader version — bump to invalidate browser cache after shader edits */
-const SHADER_VERSION = 309;
+const SHADER_VERSION = 310;
 
 /** Fetch a WGSL shader file relative to src/gpu/shaders/ */
 export async function fetchShader(filename, prepend = '') {
@@ -36,8 +36,11 @@ async function _ensureSharedCache() {
             fetchShader('shared-kernel.wgsl'),
             fetchShader('shared-metric.wgsl'),
             fetchShader('shared-near.wgsl'),
-        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, kernel, metric, near]) => {
-            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, kernel, metric, near };
+            fetchShader('shared-emit-photon.wgsl'),
+            fetchShader('shared-emit-pion.wgsl'),
+            fetchShader('shared-reserve.wgsl'),
+        ]).then(([structs, topo, treeNodes, rng, rel, worldLine, kernel, metric, near, emitPhoton, emitPion, reserve]) => {
+            _sharedCache = { structs, topo, treeNodes, rng, rel, worldLine, kernel, metric, near, emitPhoton, emitPion, reserve };
             return _sharedCache;
         });
     }
@@ -400,7 +403,7 @@ export async function createCollisionPipelines(device, wgslConstants = '') {
 
 export async function createMergePhotonPipeline(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
-    const code = await fetchShader('merge-photons.wgsl', prefix);
+    const code = await fetchShader('merge-photons.wgsl', prefix + '\n' + (await _ensureSharedCache()).emitPhoton);
     const module = device.createShaderModule({ label: 'mergePhotons', code });
 
     const bindGroupLayout = device.createBindGroupLayout({
@@ -556,7 +559,8 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     // Group 2: photonPool (rw) + phCount (rw) = 2
     // Group 3: pionPool (rw) + piCount (rw) = 2
     // Total: 10 storage buffers per stage
-    const radiationCode = await fetchShader('radiation.wgsl', prefix);
+    const pools = await _ensureSharedCache();
+    const radiationCode = await fetchShader('radiation.wgsl', prefix + '\n' + pools.emitPhoton + '\n' + pools.emitPion);
     const radiationModule = device.createShaderModule({ label: 'radiation', code: radiationCode });
 
     const radG0 = device.createBindGroupLayout({
@@ -635,7 +639,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     // Group 2: photonPool (rw) + phCount (rw) = 2
     // Group 3: pionPool (rw) + piCount (rw) = 2
     // Total: 8 storage buffers per stage
-    const quantaCode = await fetchShader('quanta.wgsl', prefix);
+    const quantaCode = await fetchShader('quanta.wgsl', prefix + '\n' + pools.reserve + '\n' + pools.emitPhoton + '\n' + pools.emitPion);
     const quantaModule = device.createShaderModule({ label: 'quanta', code: quantaCode });
 
     const bosG0 = device.createBindGroupLayout({
@@ -686,7 +690,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     // Tree-accelerated lensing using main particle BH tree.
     // Group 1 gains binding 2 (tree nodes buffer), everything else matches quanta.wgsl.
     const treePrefix = await getTreePrefix(wgslConstants);
-    const quantaTreeCode = await fetchShader('quanta-tree-walk.wgsl', treePrefix);
+    const quantaTreeCode = await fetchShader('quanta-tree-walk.wgsl', treePrefix + '\n' + pools.reserve);
     const quantaTreeModule = device.createShaderModule({ label: 'quantaTreeWalk', code: quantaTreeCode });
 
     const bosTreeG1 = device.createBindGroupLayout({
@@ -747,7 +751,7 @@ export async function createPhase4Pipelines(device, wgslConstants = '') {
     // Group 1: photonPool (rw) + phCount (rw) = 2
     // Group 2: pionPool (rw) + piCount (rw) = 2
     // Total: 3 groups, 7 storage buffers per stage
-    const quantumTreeCode = await fetchShader('quanta-tree.wgsl', prefix);
+    const quantumTreeCode = await fetchShader('quanta-tree.wgsl', prefix + '\n' + pools.emitPhoton);
     const quantumTreeModule = device.createShaderModule({ label: 'quantumTree', code: quantumTreeCode });
 
     const btG0 = device.createBindGroupLayout({
@@ -1386,7 +1390,7 @@ export async function createExpansionPipeline(device, wgslConstants = '') {
  */
 export async function createExtremalPipeline(device, wgslConstants = '') {
     const prefix = await getSharedPrefix(wgslConstants);
-    const code = await fetchShader('extremal.wgsl', prefix);
+    const code = await fetchShader('extremal.wgsl', prefix + '\n' + (await _ensureSharedCache()).emitPion);
     const module = device.createShaderModule({ label: 'extremal', code });
 
     const group0Layout = device.createBindGroupLayout({
@@ -1824,6 +1828,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         entries: [
             ...[0, 1, 2, 3, 4, 5, 6, 7].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } })),
             { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },   // a
+            { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },   // allForces
         ],
     });
     const ledgerPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [ledgerLayout] });
@@ -1831,6 +1836,7 @@ export async function createComputeStatsPipeline(device, wgslConstants = '') {
         layout: ledgerLayout,
         cull: device.createComputePipeline({ label: 'cullQuanta', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'cullQuanta' } }),
         stats: device.createComputePipeline({ label: 'statsQuanta', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'statsQuanta' } }),
+        delayed: device.createComputePipeline({ label: 'sumDelayedWork', layout: ledgerPipelineLayout, compute: { module: ledgerModule, entryPoint: 'sumDelayedWork' } }),
     };
 
     // The scalar fields' share (field-ledger.wgsl): uniforms, 4 field arrays, cosmoAccum

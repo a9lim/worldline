@@ -166,11 +166,10 @@ fn vertexPhoton(
     let px = dir * local.x + perp * local.y;
     out.position = clipPos + vec4f(px * 2.0 / vec2f(camera.canvasWidth, camera.canvasHeight), 0.0, 0.0);
 
-    // Color: ochre for EM, madder for gravitons (theme-paired inks). In a frame, light takes
-    // its Doppler factor E′/E = γ(1 − u·v̂): sienna as it reddens, indigo as it blues
-    let isGrav = (ph.flags & 2u) != 0u;
+    // Color: ochre (theme-paired inks). In a frame, light takes its Doppler factor
+    // E′/E = γ(1 − u·v̂): sienna as it reddens, indigo as it blues
     let dk = isDark > 0.5;
-    out.color = vec4f(select(dopplerInk(select(INK_OCHRE_L, INK_OCHRE_D, dk), seen.w, dk), select(INK_MADDER_L, INK_MADDER_D, dk), isGrav), alpha);
+    out.color = vec4f(dopplerInk(select(INK_OCHRE_L, INK_OCHRE_D, dk), seen.w, dk), alpha);
     out.uv = local;
     out.wave = vec2f(lam, halfL);
     out.isDark = isDark;

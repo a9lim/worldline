@@ -40,11 +40,11 @@
  *  conformal time (cosmology.js, expansion.wgsl).
  */
 import { PERF } from './gpu-profiler.js';
-import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, MERGE_RESULT_SIZE } from './gpu-buffers.js';
+import { createParticleBuffers, createWorldLineStore, STORE_TIERS, createUniformBuffer, writeFrameUniforms, writeSubstepUniforms, UNIFORM_DT_OFFSET, UNIFORM_RADIUS_MAX_OFFSET, createFieldBuffers, createGravityGridBuffers, createAtomicGridBuffer, createHeatmapBuffers, createKugelblitzBuffers, createFrameBuffers, FRAME_PARAMS_SIZE, FRAME_STATE_SIZE, FIELD_GRID_RES, PARTICLE_STATE_SIZE, PARTICLE_AUX_SIZE, RADIATION_STATE_SIZE, DERIVED_SIZE, MERGE_RESULT_SIZE, ALLFORCES_SIZE } from './gpu-buffers.js';
 import { fetchShader, createLensPipeline, createPhase2Pipelines, createGhostGenPipeline, createTreeBuildPipelines, createTreeForcePipeline, createCollisionPipelines, createMergePhotonPipeline, createDeadGCPipeline, createPhase4Pipelines, createFieldDepositPipelines, createFieldEvolvePipelines, createFieldForcesPipelines, createFieldParticleGravPipeline, createFieldGravityPipelines, createFFTPipelines, createFieldExcitationPipeline, createHeatmapPipelines, createExpansionPipeline, createExtremalPipeline, createQuantumDispatchArgsPipeline, createUpdateColorsPipeline, createHitTestPipeline, createComputeStatsPipeline, createFrameSlicePipelines } from './gpu-pipelines.js';
 import { buildWGSLConstants, FLAG_PRESCRIBED, GRAVITY_BIT, COULOMB_BIT, MAGNETIC_BIT, GRAVITOMAG_BIT, RELATIVITY_BIT, SPIN_ORBIT_BIT, RADIATION_BIT, BLACK_HOLE_BIT, EXPANSION_BIT, YUKAWA_BIT, HIGGS_BIT, DILATON_BIT, QUANTA_INTER_BIT, FIELD_GRAV_BIT_T1, HERTZ_BOUNCE_BIT_T1, WL_STRIDE, WL_META_STRIDE, OBSERVERS_PER_GROUP, STATS_LAYOUT, NEAR_LAYOUT, POTENTIALS_WORDS } from './gpu-constants.js';
 import { createGPUDispatchPlan, updateGPUDispatchPlan } from './pass-graph.js';
-import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, YUKAWA_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, holeRadius } from '../config.js';
+import { WORLDLINE_DT, WORLDLINE_LEN, GPU_MAX_PHOTONS, GPU_MAX_PIONS, GPU_MAX_LEPTONS, GPU_PHOTON_RESERVE, GPU_PION_RESERVE, GPU_MAX_PARTICLES, GPU_HEATMAP_GRID, HEATMAP_INTERVAL_MASK, COL_MERGE, COL_BOUNCE, BOUND_LOOP, TORUS, COL_NAMES, BOUND_NAMES, TOPO_NAMES, CLOCK_PERIOD, PRESCRIBED_CAP, HIGGS_COUPLING, DILATON_COUPLING, YUKAWA_COUPLING, CHARGE_QUANTUM, EPOCH_SPAN, EPOCH_STEP, STEP_GRID, MAX_STEP_LEVEL, STEP_ETA_FIELD, GPU_SCALAR_GRID, TREE_ON, TREE_OFF, TREE_ON_PERIODIC, TREE_OFF_PERIODIC, treeTheta, holeRadius } from '../config.js';
 import { installFieldMethods } from './gpu-fields.js';
 import Cosmology, { SCHEDULE_KEYS, slabVolume } from '../cosmology.js';
 import { GPU_PARAMETER_SLOTS, relativitySectors } from '../physics-contract.js';
@@ -57,10 +57,15 @@ const MAX_PARTICLES = GPU_MAX_PARTICLES;
 const TREE_SORT_BLOCK = 1024;
 const TREE_GROUP = 32;
 const PION_POOL_CAP = GPU_MAX_PIONS + GPU_MAX_LEPTONS;
+// Each pool's slots: the pool, then its reserve (shared-emit-*.wgsl)
+const PHOTON_SLOTS = GPU_MAX_PHOTONS + GPU_PHOTON_RESERVE;
+const PION_SLOTS = PION_POOL_CAP + GPU_PION_RESERVE;
 const QUANTUM_ARGS_PHOTON = 0;
 const QUANTUM_ARGS_PION = 12;
 const QUANTUM_ARGS_TOTAL = 24;
 const QUANTUM_ARGS_NODES = 36;
+const QUANTUM_ARGS_PHOTON_SLOTS = 48;   // with the reserves: the drift
+const QUANTUM_ARGS_PION_SLOTS = 60;
 
 // A new slot's ink as update-colors.wgsl would give it, so a body spawned while paused
 // shows its charge before the first step: sienna positive, prussian negative, graphite
@@ -129,10 +134,13 @@ const _ledgerAU32 = new Uint32Array(_ledgerAData.buffer);
 // escaped leptons (matter), and the work the expansion has done
 // (escapedE: culled photons and culled leptons' kinetic energy, both redshifting as 1/a, the
 // relativistic law; escapedMatterE: culled leptons' rest mass; escapedP: all their momentum,
-// which falls as 1/a at any speed), and the four-momentum the agents driving prescribed bodies
-// have added (prescribed.wgsl)
+// which falls as 1/a at any speed; escapedQ: their charge; products that found a pool and its
+// reserve full escape at once into the same accounts), the four-momentum the agents driving
+// prescribed bodies have added (prescribed.wgsl), and delayedE, the delayed fields' column: the
+// energy Liénard–Wiechert's fields have taken from the charges beyond Darwin's equal-time force
+// (pair-force.wgsl)
 const EMPTY_LEDGER = Object.freeze({ escapedE: 0, escapedPx: 0, escapedPy: 0, escapedMatterE: 0, expansionWork: 0,
-                                     agentE: 0, agentPx: 0, agentPy: 0, agentL: 0 });
+                                     agentE: 0, agentPx: 0, agentPy: 0, agentL: 0, escapedQ: 0, delayedE: 0 });
 const _curveData = new Float32Array(CURVE_FLOATS);
 const _gripData = new Float32Array(2);
 const _prescribedListData = new Uint32Array(PRESCRIBED_CAP + 1);
@@ -146,6 +154,7 @@ const _addParticleMetaBuf = new ArrayBuffer(32);       // 8 u32 for wlMeta (WL_M
 const _addParticleMetaU32 = new Uint32Array(_addParticleMetaBuf);
 const _addParticleMetaF32 = new Float32Array(_addParticleMetaBuf);
 const _zeroU32 = new Uint32Array([0]);                // reusable zero for counter resets
+const _zeroPoolCount = new Uint32Array(8);            // a PoolCount (shared-structs.wgsl)
 const _retiredFlagU32 = new Uint32Array([2]);         // FLAG_RETIRED for removeParticle
 const _frameParamsData = new ArrayBuffer(FRAME_PARAMS_SIZE);
 // The streak plate: rows (the observer's proper time) × sources (the first slots)
@@ -677,6 +686,7 @@ export default class GPUPhysics {
                     { binding: 6, resource: { buffer: this.buffers.particleState } },
                     { binding: 7, resource: { buffer: this.buffers.radiationState } },
                     { binding: 8, resource: { buffer: this._ledgerAUniform } },
+                    { binding: 9, resource: { buffer: this.buffers.allForces } },
                 ],
             });
             // Pool compaction packs into scratch pools the size of the pools, then copies back
@@ -1552,8 +1562,8 @@ export default class GPUPhysics {
             passPhotons.setBindGroup(1, g1);
             passPhotons.setBindGroup(2, bgs.bosG2);
             passPhotons.setBindGroup(3, bgs.bosG3);
-            if (useIndirect) passPhotons.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PHOTON);
-            else passPhotons.dispatchWorkgroups(Math.ceil(GPU_MAX_PHOTONS / 64));
+            if (useIndirect) passPhotons.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PHOTON_SLOTS);
+            else passPhotons.dispatchWorkgroups(Math.ceil(PHOTON_SLOTS / 64));
             passPhotons.end();
         }
 
@@ -1565,8 +1575,8 @@ export default class GPUPhysics {
             passPions.setBindGroup(1, g1);
             passPions.setBindGroup(2, bgs.bosG2);
             passPions.setBindGroup(3, bgs.bosG3);
-            if (useIndirect) passPions.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PION);
-            else passPions.dispatchWorkgroups(Math.ceil(PION_POOL_CAP / 64));
+            if (useIndirect) passPions.dispatchWorkgroupsIndirect(this._quantumDispatchArgs, QUANTUM_ARGS_PION_SLOTS);
+            else passPions.dispatchWorkgroups(Math.ceil(PION_SLOTS / 64));
             passPions.end();
         }
 
@@ -2432,7 +2442,13 @@ export default class GPUPhysics {
             l.escapedE += e;
             l.escapedPx += d[99] / aAt;
             l.escapedPy += d[100] / aAt;
-            l.escapedMatterE += d[101];
+            l.escapedMatterE += d[101] + d[115];
+            l.escapedQ += d[102] + d[114];
+            l.delayedE += d[103];
+            // What escaped a full pool and reserve: at this readback's a (it left since the last)
+            l.escapedE += d[108] + d[111];
+            l.escapedPx += d[109] + d[112];
+            l.escapedPy += d[110] + d[113];
             l.agentE += d[104];
             l.agentPx += d[105];
             l.agentPy += d[106];
@@ -2468,8 +2484,8 @@ export default class GPUPhysics {
         _expansionUniformF32[0] = ratio;
         _expansionUniformU32[1] = this._relativityEnabled ? 1 : 0;
         _expansionUniformU32[2] = this.aliveCount;
-        _expansionUniformU32[3] = GPU_MAX_PHOTONS;
-        _expansionUniformU32[4] = PION_POOL_CAP;
+        _expansionUniformU32[3] = PHOTON_SLOTS;   // the pools and their reserves
+        _expansionUniformU32[4] = PION_SLOTS;
         this.device.queue.writeBuffer(this._expansionUniformBuffer, 0, _expansionUniformData);
 
         if (!this._expansionBG) {
@@ -2494,9 +2510,9 @@ export default class GPUPhysics {
         p.setPipeline(pl.particles);
         p.dispatchWorkgroups(Math.max(1, Math.ceil(this.aliveCount / 64)));
         p.setPipeline(pl.photons);
-        p.dispatchWorkgroups(Math.ceil(GPU_MAX_PHOTONS / 64));
+        p.dispatchWorkgroups(Math.ceil(PHOTON_SLOTS / 64));
         p.setPipeline(pl.pions);
-        p.dispatchWorkgroups(Math.ceil(PION_POOL_CAP / 64));
+        p.dispatchWorkgroups(Math.ceil(PION_SLOTS / 64));
         p.end();
     }
 
@@ -2548,7 +2564,7 @@ export default class GPUPhysics {
         if (!this._quantumDispatchArgs) {
             this._quantumDispatchArgs = this.device.createBuffer({
                 label: 'quantum-dispatch-args',
-                size: 48, // four indirect dispatch records, 3 × u32 each
+                size: 72, // six indirect dispatch records, 3 × u32 each
                 usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT,
             });
         }
@@ -2946,7 +2962,7 @@ export default class GPUPhysics {
                 const p = encoder.beginComputePass({ label: 'cullQuanta' });
                 p.setPipeline(this._ledgerPipelines.cull);
                 p.setBindGroup(0, this._ledgerBindGroup);
-                p.dispatchWorkgroups(Math.ceil(Math.max(GPU_MAX_PHOTONS, PION_POOL_CAP) / 64));
+                p.dispatchWorkgroups(Math.ceil(Math.max(PHOTON_SLOTS, PION_SLOTS) / 64));
                 p.end();
             }
 
@@ -3245,7 +3261,7 @@ export default class GPUPhysics {
         }
 
         // Pass 1: resetForces (DMA clear is faster than compute dispatch for zeroing)
-        encoder.clearBuffer(this.buffers.allForces, 0, this.aliveCount * 160);
+        encoder.clearBuffer(this.buffers.allForces, 0, this.aliveCount * ALLFORCES_SIZE);
 
 
         // Pass 5: force computation — the Barnes–Hut group walk, or the pairwise pass (with
@@ -3259,6 +3275,16 @@ export default class GPUPhysics {
             pass5.setBindGroup(3, this._bg_pairForce3);
             pass5.dispatchWorkgroups(Math.ceil(this.aliveCount / OBSERVERS_PER_GROUP));
             pass5.end();
+            // The delayed fields' power the pair pass left on each body, into their column
+            if (this._relativityEnabled && this._coulombEnabled && this._ledgerPipelines) {
+                _ledgerAU32[1] = this.aliveCount;
+                this.device.queue.writeBuffer(this._ledgerAUniform, 0, _ledgerAData);
+                const pd = encoder.beginComputePass({ label: 'sumDelayedWork' });
+                pd.setPipeline(this._ledgerPipelines.delayed);
+                pd.setBindGroup(0, this._ledgerBindGroup);
+                pd.dispatchWorkgroups(1);
+                pd.end();
+            }
         }
         if (this.forceSum.tree) {
             // Tree walk force computation (O(N log N))
@@ -3674,10 +3700,10 @@ export default class GPUPhysics {
         this.resetFields();
         // Clear the pools of quanta (reuse pre-allocated zero buffer)
         if (this.buffers.phCount) {
-            this.device.queue.writeBuffer(this.buffers.phCount, 0, _zeroU32);
+            this.device.queue.writeBuffer(this.buffers.phCount, 0, _zeroPoolCount);   // and its escapes
         }
         if (this.buffers.piCount) {
-            this.device.queue.writeBuffer(this.buffers.piCount, 0, _zeroU32);
+            this.device.queue.writeBuffer(this.buffers.piCount, 0, _zeroPoolCount);
         }
         // Clear the heatmap buffers (batch into one encoder/submit)
         if (this._heatmapBuffers) {
@@ -3919,6 +3945,11 @@ export default class GPUPhysics {
         encoder.clearBuffer(this._cosmoAccum);
         encoder.copyBufferToBuffer(this.buffers.agentAccum, 0, this.buffers.statsBuffer, 104 * 4, 16);
         encoder.clearBuffer(this.buffers.agentAccum);
+        // What escaped the pools and their reserves at once (PoolCount.esc, shared-emit-*.wgsl)
+        encoder.copyBufferToBuffer(this.buffers.phCount, 4, this.buffers.statsBuffer, 108 * 4, 12);
+        encoder.copyBufferToBuffer(this.buffers.piCount, 4, this.buffers.statsBuffer, 111 * 4, 20);
+        encoder.clearBuffer(this.buffers.phCount, 4, 28);
+        encoder.clearBuffer(this.buffers.piCount, 4, 28);
 
         // Copy to staging (double-buffered)
         const staging = this._statsStagingFlip
@@ -3978,6 +4009,7 @@ export default class GPUPhysics {
             pionE: d[23], pionPx: d[24], pionPy: d[25],
             pendingRadiation: d[27],
             peScale: d[26],
+            bodyCharge: d[28], poolCharge: d[29],
             ledger: this._statsLedger ?? this.ledger,
             scaleA: this._statsScaleA ?? this.scaleA,
             current: this._statsDataVersion === this.stateVersion,
